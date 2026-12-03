@@ -84,12 +84,26 @@
     }
 
     function insertCircledNumber() {
+        const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
         const selection = api.getSelection()
-        const text = selection.Type === 2 ? selection.Text.replace(/[\s\r\a]/g, '') : ''
-        const number = Number(text)
+        const selectedText = selection.Type === 2 ? selection.Text.replace(/[\s\r\a]/g, '') : ''
+        let number = 0
 
-        if (!/^\d{1,2}$/.test(text) || !(number >= 1 && number <= 20)) {
-            alert('请先选中一个 1-20 的数字')
+        if (/^\d{1,2}$/.test(selectedText)) {
+            number = Number(selectedText)
+        } else {
+            const value = prompt('输入 1-20 的数字（也可先选中数字后点击）：', '1')
+            if (value === null) return
+            number = Number(value)
+        }
+
+        if (!(number >= 1 && number <= 20)) {
+            alert('带圈序号仅支持 1-20')
+            return
+        }
+
+        if (!/^\d{1,2}$/.test(selectedText)) {
+            insertText(circled.charAt(number - 1))
             return
         }
 
@@ -106,7 +120,6 @@
                 selection.Range.ListFormat.ApplyListTemplate(template)
             } catch (e) {
                 console.warn('带圈列表失败，改用字符', e)
-                const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
                 selection.Range.Text = circled.charAt(number - 1)
             }
         })

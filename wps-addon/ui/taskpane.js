@@ -26,12 +26,11 @@
         toggleEmphasis: function () { GwFormat.toggleEmphasisMark() },
         toggleHidden: function () { GwFormat.toggleHidden() },
         fontChangeDialog: function () { GwFormat.openFontChangeDialog() },
-        fontPresetFsG2Fs: function () { GwFormat.applyFontPreset('fsG2fs') },
-        fontPresetFs2FsG: function () { GwFormat.applyFontPreset('fs2fsG') },
-        fontPresetKtG2Kt: function () { GwFormat.applyFontPreset('ktG2kt') },
-        fontPresetKt2KtG: function () { GwFormat.applyFontPreset('kt2ktG') },
-        fontPresetXbs2Ht: function () { GwFormat.applyFontPreset('xbs2ht') },
-        fontPresetHt2Xbs: function () { GwFormat.applyFontPreset('ht2xbs') },
+        applyFontPreset: function () {
+            const select = document.getElementById('fontPreset')
+            if (select) GwFormat.applyFontPreset(select.value)
+        },
+        westernTimes: function () { GwFormat.applyWesternFont('Times New Roman') },
         docStyles: function () { GwRules.createDocumentStyles() },
         autoMargins: function () { GwLayout.applyAutoMargins() },
         layout22x28: function () { GwLayout.apply22x28() },

@@ -105,7 +105,15 @@
         ktG2kt: [['楷体_GB2312', '楷体']],
         kt2ktG: [['楷体', '楷体_GB2312']],
         xbs2ht: [['方正小标宋_GBK', '黑体'], ['方正小标宋简体', '黑体']],
-        ht2xbs: [['黑体', '方正小标宋_GBK']]
+        ht2xbs: [['黑体', '方正小标宋_GBK']],
+        fs2fsGbk: [['仿宋', '方正仿宋_GBK']],
+        kt2ktGbk: [['楷体', '方正楷体_GBK']],
+        ht2htGbk: [['黑体', '方正黑体_GBK']],
+        xbs2xbsGbk: [['方正小标宋简体', '方正小标宋_GBK']],
+        fsGbk2fs: [['方正仿宋_GBK', '仿宋']],
+        ktGbk2kt: [['方正楷体_GBK', '楷体']],
+        htGbk2ht: [['方正黑体_GBK', '黑体']],
+        xbsGbk2xbs: [['方正小标宋_GBK', '方正小标宋简体']]
     }
 
     function applyFontPreset(key) {
@@ -114,6 +122,36 @@
         pairs.forEach(function (pair) {
             fontSwitch(pair[0], pair[1])
         })
+    }
+
+    function applyWesternFont(fontName) {
+        if (!fontName) return
+
+        const selection = api.getSelection()
+        const target = selection.Characters.Count > 1 ? selection : api.getDocument().Content
+
+        api.withUndo('西文字体替换', function () {
+            const patterns = ['[A-Za-z]', '[0-9]']
+            patterns.forEach(function (pattern) {
+                const find = target.Find
+                find.ClearFormatting()
+                find.Replacement.ClearFormatting()
+                find.Replacement.Font.Name = fontName
+                try { find.Replacement.Font.NameAscii = fontName } catch (e) { }
+                find.Execute(pattern, false, false, true, false, false, true, 1, true, '^&', 2)
+            })
+        })
+
+        const settings = GwSettings.get()
+        settings.general.latinFont = fontName
+        settings.general.numberFont = fontName
+        GwSettings.save(settings)
+
+        if (selection.Characters.Count <= 1) {
+            try { api.getDocument().Styles.Item(-1).Font.Name = fontName } catch (e) { }
+        }
+
+        api.getApp().StatusBar = '西文与数字字体已改为 ' + fontName
     }
 
     function openFontChangeDialog() {
@@ -139,6 +177,7 @@
         isHiddenPressed: isHiddenPressed,
         fontSwitch: fontSwitch,
         applyFontPreset: applyFontPreset,
+        applyWesternFont: applyWesternFont,
         replaceNumberFont: replaceNumberFont,
         replaceLetterFont: replaceLetterFont,
         openFontChangeDialog: openFontChangeDialog
