@@ -1,0 +1,5 @@
+node_modules/
+wps-addon-build/
+wps-addon-publish/
+dist/
+*.log
