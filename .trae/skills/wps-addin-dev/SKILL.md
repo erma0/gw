@@ -12,6 +12,16 @@ description: 维护本仓库的 WPS JS 加载项。用于 WPS 加载项功能开
 - `VBA Script/` 暂缓迁移。
 - 功能计划见 `docs/wps-addon-refactor-plan.md`。
 
+## 产品参考
+
+不坑盒子是可参考的公开产品，但只借鉴功能设计和交互，不复制代码、图片、文案或资源。
+
+- 官网 https://www.bukenghezi.com/
+- 功能列表 https://www.bukenghezi.com/%E5%85%A5%E9%97%A8/4.%E5%8A%9F%E8%83%BD%E5%88%97%E8%A1%A8.html
+- 自动排版说明 https://www.bukenghezi.com/Word%E4%B8%AD/2.%E5%86%85%E5%AE%B9%E6%8E%92%E7%89%88.html
+
+重点参考它的规则化自动排版：每条规则 = 正则匹配 + 字体/段落格式，内置规则同时绑定手动排版按钮；不要重新写死一套识别逻辑。
+
 ## 官方资料
 
 优先读官方入口，不要整份复制进仓库。
@@ -87,6 +97,9 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 大量操作前设置 `Application.ScreenUpdating = false`，`finally` 恢复。
 - UI 文案短，任务窗格优先；不要照搬原 Ribbon 的密集布局。
 - 旧 C# 逻辑按功能翻译，保持行为一致，除非计划文档明确要改进。
+- 自动排版走规则驱动：规则包含 pattern、matchType、font、paragraph 和 builtin 标记；前 6 条内置规则同时绑定手动按钮。
+- 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
+- 标题同时兼容两种模式：自动编号（多级列表）和手工序号（标题修正/提级/降级后套规则）。
 
 ## API 查找与兼容
 
@@ -98,6 +111,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 ## 已知缺口
 
 - `VBProject` 不可用，原 VBA 注入不能直接迁移；脚本体系暂缓。
+- 当前一键排版还是内置启发式规则，下一步迁移到可编辑规则引擎。
 - 没有 `SelectSimilarFormatting` 多区域选择。
 - 图片副本需要 PDF/EMF 渲染，不能直接用 System.Drawing。
 - 朗读需要 Web Speech API，中文语音依赖系统。
