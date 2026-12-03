@@ -9,21 +9,11 @@
     }
 
     function setBodyFormat() {
-        applyFontRole('body', '公文正文格式', function () {
-            const selection = api.getSelection()
-            try {
-                selection.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers)
-            } catch (e) {
-                console.warn('取消编号失败', e)
-            }
-            selection.ParagraphFormat.OutlineLevel = api.ENUM.outlineBodyText
-        })
+        GwRules.applyBuiltin('body')
     }
 
     function setTitleFormat() {
-        applyFontRole('title', '公文标题格式', function () {
-            api.getSelection().ParagraphFormat.Alignment = api.ENUM.alignCenter
-        })
+        GwRules.applyBuiltin('title')
     }
 
     function setHeadFormat() {

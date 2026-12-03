@@ -64,10 +64,144 @@
         insertFootTable(2)
     }
 
+    function insertText(text) {
+        if (!text) return
+        api.withUndo('插入符号', function () {
+            api.getSelection().TypeText(text)
+        })
+    }
+
+    function convertSymbolBrackets() {
+        const doc = api.getDocument()
+        api.withUndo('转换年份括号', function () {
+            const find = doc.Content.Find
+            find.ClearFormatting()
+            find.Replacement.ClearFormatting()
+            find.Execute('\\[([0-9]{1,4})\\]', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
+            find.Execute('【([0-9]{1,4})】', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
+        })
+        api.getApp().StatusBar = '年份括号已转换为〔〕'
+    }
+
+    function insertCircledNumber() {
+        const value = prompt('输入 1-20 的数字：', '1')
+        if (value === null) return
+        const number = Number(value)
+        if (!(number >= 1 && number <= 20)) {
+            alert('请输入 1-20 之间的数字')
+            return
+        }
+        const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+        insertText(circled.charAt(number - 1))
+    }
+
+    function insertRedHeader(multiLine) {
+        const value = prompt(multiLine ? '输入红头文字，多行用 | 分隔：' : '输入红头文字：', '××××××文件')
+        if (value === null || !value.trim()) return
+
+        const lines = multiLine ? value.split('|') : [value]
+        const text = lines.map(function (line) { return line.trim() }).filter(Boolean).join('\r')
+
+        api.withUndo('插入红头', function () {
+            const selection = api.getSelection()
+            const start = selection.Range.Start
+            selection.TypeText(text)
+
+            const range = api.getDocument().Range(start, selection.Range.End)
+            const font = api.getSettings().fonts.title
+            range.Font.Name = font.name
+            range.Font.NameFarEast = font.name
+            range.Font.Size = 36
+            range.Font.Bold = 1
+            range.Font.Color = api.ENUM.colorRed
+            range.ParagraphFormat.Alignment = api.ENUM.alignCenter
+            range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
+            range.ParagraphFormat.SpaceAfter = 6
+
+            const paragraphs = range.Paragraphs
+            const last = paragraphs.Item(paragraphs.Count)
+            const border = last.Format.Borders.Item(-3)
+            border.LineStyle = api.ENUM.lineStyleSingle
+            border.LineWidth = api.ENUM.lineWidth225pt
+            border.Color = api.ENUM.colorRed
+        })
+    }
+
+    function insertRedHeaderSingle() {
+        insertRedHeader(false)
+    }
+
+    function insertRedHeaderMulti() {
+        insertRedHeader(true)
+    }
+
+    function insertLetterLine(isTop) {
+        api.withUndo(isTop ? '插入上函线' : '插入下函线', function () {
+            const selection = api.getSelection()
+            selection.TypeText('\r')
+            const paragraph = selection.Paragraphs.Item(1)
+            const border = paragraph.Format.Borders.Item(isTop ? -1 : -3)
+            border.LineStyle = api.ENUM.lineStyleSingle
+            border.LineWidth = api.ENUM.lineWidth225pt
+            border.Color = api.ENUM.colorRed
+        })
+    }
+
+    function insertTopLetterLine() {
+        insertLetterLine(true)
+    }
+
+    function insertBottomLetterLine() {
+        insertLetterLine(false)
+    }
+
+    function processTail() {
+        const doc = api.getDocument()
+        const pages = doc.ComputeStatistics(2)
+        if (pages % 2 === 0) {
+            alert('当前页数为偶数，无需补空白页')
+            return
+        }
+        if (!confirm('当前页数为奇数，将补一页并添加“（此页无正文）”，是否继续？')) return
+
+        api.withUndo('处理公文尾部', function () {
+            const range = doc.Content
+            range.Collapse(0)
+            range.Select()
+
+            const selection = api.getSelection()
+            selection.InsertBreak(7)
+            selection.TypeText('（此页无正文）\r')
+            selection.ParagraphFormat.Alignment = api.ENUM.alignCenter
+            selection.ParagraphFormat.CharacterUnitFirstLineIndent = 0
+
+            selection.TypeText('\r')
+            const first = selection.Paragraphs.Item(1)
+            const firstBorder = first.Format.Borders.Item(-3)
+            firstBorder.LineStyle = api.ENUM.lineStyleSingle
+            firstBorder.LineWidth = api.ENUM.lineWidth100pt
+
+            selection.TypeText('\r')
+            const second = selection.Paragraphs.Item(1)
+            const secondBorder = second.Format.Borders.Item(-3)
+            secondBorder.LineStyle = api.ENUM.lineStyleSingle
+            secondBorder.LineWidth = api.ENUM.lineWidth225pt
+        })
+        api.getApp().StatusBar = '已处理公文尾部'
+    }
+
     global.GwInsert = {
         insertDate: insertDate,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
-        insertDoubleFootTable: insertDoubleFootTable
+        insertDoubleFootTable: insertDoubleFootTable,
+        insertText: insertText,
+        convertSymbolBrackets: convertSymbolBrackets,
+        insertCircledNumber: insertCircledNumber,
+        insertRedHeaderSingle: insertRedHeaderSingle,
+        insertRedHeaderMulti: insertRedHeaderMulti,
+        insertTopLetterLine: insertTopLetterLine,
+        insertBottomLetterLine: insertBottomLetterLine,
+        processTail: processTail
     }
 })(window)

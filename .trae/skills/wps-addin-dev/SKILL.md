@@ -84,8 +84,10 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `js/ribbon.js` | 按钮分发、图片映射 |
 | `js/api.js` | Application/Document/Selection、Undo、字体、路径、错误提示 |
 | `js/settings.js` | 唯一设置入口，localStorage |
+| `js/rules.js` | 规则化自动排版，默认规则和规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
 | `ui/taskpane.*` | 主任务窗格 |
+| `ui/rules.*` | 排版规则编辑页 |
 | `ui/settings.*` | 页面/字体设置 |
 | `ui/font-change.*` | 字体替换 |
 
@@ -120,7 +122,6 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 ## 已知缺口
 
 - `VBProject` 不可用，原 VBA 注入不能直接迁移；脚本体系暂缓。
-- 当前一键排版还是内置启发式规则，下一步迁移到可编辑规则引擎。
 - 没有 `SelectSimilarFormatting` 多区域选择。
 - 图片副本需要 PDF/EMF 渲染，不能直接用 System.Drawing。
 - 朗读需要 Web Speech API，中文语音依赖系统。

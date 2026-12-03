@@ -13,7 +13,9 @@
             lineSpacing: 28,
             allowLineSpacing: false,
             gongwenLayout: true,
-            embedFonts: false
+            embedFonts: false,
+            pageNumberStart: 1,
+            pageNumberMode: 'outside'
         },
         fonts: {
             title: { name: '方正小标宋简体', size: 22, bold: false, italic: false },
@@ -32,6 +34,8 @@
             numberFont: 'Times New Roman',
             dpi: 200
         },
+        rules: [],
+        rulesAutoNumber: false,
         replaceRules: []
     }
 

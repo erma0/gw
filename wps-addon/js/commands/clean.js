@@ -104,6 +104,122 @@
             .filter(function (rule) { return rule.find.length > 0 })
     }
 
+    function removePageBreaks() {
+        if (!confirm('删除文档中的手动分页符？')) return
+        api.withUndo('删除分页符', function () {
+            wordReplace(false, '^m', '', false)
+        })
+        api.getApp().StatusBar = '已删除分页符'
+    }
+
+    function removeSectionBreaks() {
+        if (!confirm('删除分节符会合并前后节，可能影响页眉页脚和页面设置。\n继续执行？')) return
+        api.withUndo('删除分节符', function () {
+            wordReplace(false, '^b', '', false)
+        })
+        api.getApp().StatusBar = '已删除分节符'
+    }
+
+    function removeBlankPages() {
+        if (!confirm('将删除手动分页符和文末空白段落，是否继续？')) return
+        const doc = api.getDocument()
+
+        api.withUndo('删除空白页', function () {
+            wordReplace(false, '^m', '', false)
+
+            const paragraphs = doc.Paragraphs
+            for (let i = paragraphs.Count - 1; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                if (paragraph.Range.Text.replace(/[\s\r\a\u3000]/g, '')) break
+                if (paragraph.Range.InlineShapes.Count > 0) break
+                paragraph.Range.Delete()
+            }
+        })
+        api.getApp().StatusBar = '已清理空白页'
+    }
+
+    function removeParagraphLeadingSpaces() {
+        const doc = api.getDocument()
+        let count = 0
+
+        api.withUndo('删除段前空格', function () {
+            const paragraphs = doc.Paragraphs
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const text = paragraph.Range.Text
+                if (!text.replace(/[\s\u3000\r\a]/g, '')) continue
+                const match = text.match(/^[ \t\u3000]+/)
+                if (!match) continue
+                doc.Range(paragraph.Range.Start, paragraph.Range.Start + match[0].length).Delete()
+                count++
+            }
+        })
+        api.getApp().StatusBar = '已处理 ' + count + ' 个段前空格'
+    }
+
+    function removeTableEmptyRows() {
+        const doc = api.getDocument()
+        let count = 0
+
+        api.withUndo('删除表中空行', function () {
+            const tables = doc.Tables
+            for (let t = tables.Count; t >= 1; t--) {
+                const rows = tables.Item(t).Rows
+                for (let r = rows.Count; r >= 1; r--) {
+                    const row = rows.Item(r)
+                    let empty = true
+                    for (let c = 1; c <= row.Cells.Count; c++) {
+                        if (row.Cells.Item(c).Range.Text.replace(/[\s\r\a\u3000]/g, '')) {
+                            empty = false
+                            break
+                        }
+                    }
+                    if (empty) {
+                        row.Delete()
+                        count++
+                    }
+                }
+            }
+        })
+        api.getApp().StatusBar = '已删除 ' + count + ' 个表中空行'
+    }
+
+    function removeHeaderWatermark() {
+        const doc = api.getDocument()
+        let count = 0
+
+        api.withUndo('删除页眉水印', function () {
+            const sections = doc.Sections
+            for (let i = 1; i <= sections.Count; i++) {
+                for (let j = 1; j <= 3; j++) {
+                    try {
+                        const shapes = sections.Item(i).Headers.Item(j).Shapes
+                        for (let s = shapes.Count; s >= 1; s--) {
+                            shapes.Item(s).Delete()
+                            count++
+                        }
+                    } catch (e) {
+                        console.warn('删除页眉水印失败', e)
+                    }
+                }
+            }
+        })
+        api.getApp().StatusBar = '已删除 ' + count + ' 个页眉图形'
+    }
+
+    function removeMessyFormatting() {
+        if (!confirm('将清除所选范围（未选中则全文）的直接格式，恢复为样式格式。\n继续执行？')) return
+        const selection = api.getSelection()
+        const selectionOnly = selection.Characters.Count > 1
+        const range = selectionOnly ? selection.Range : api.getDocument().Content
+
+        api.withUndo('删除混乱格式', function () {
+            try { range.Font.Reset() } catch (e) { console.warn('重置字体格式失败', e) }
+            try { range.ParagraphFormat.Reset() } catch (e) { console.warn('重置段落格式失败', e) }
+        })
+        api.getApp().StatusBar = '已清除混乱格式'
+    }
+
     function autoReplace(customText) {
         const selection = api.getSelection()
         const selectionOnly = selection.Characters.Count > 1
@@ -136,6 +252,13 @@
         removeEmptyLines: removeEmptyLines,
         removeHyperlinks: removeHyperlinks,
         removeGraphics: removeGraphics,
+        removePageBreaks: removePageBreaks,
+        removeSectionBreaks: removeSectionBreaks,
+        removeBlankPages: removeBlankPages,
+        removeParagraphLeadingSpaces: removeParagraphLeadingSpaces,
+        removeTableEmptyRows: removeTableEmptyRows,
+        removeHeaderWatermark: removeHeaderWatermark,
+        removeMessyFormatting: removeMessyFormatting,
         punctuationToChinese: punctuationToChinese,
         autoReplace: autoReplace
     }

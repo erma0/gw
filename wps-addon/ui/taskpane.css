@@ -142,6 +142,29 @@ body {
     transform: scale(0.98);
 }
 
+.symbols {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.symbols button {
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.symbols button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 .hint {
     margin: 12px 2px 0;
     color: var(--muted);

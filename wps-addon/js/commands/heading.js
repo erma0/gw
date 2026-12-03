@@ -9,6 +9,29 @@
         4: /^\s*[（(]\d+[）)]\s*/
     }
 
+    const MANUAL_PATTERNS = [
+        {
+            level: 1,
+            regex: /^(\s*)([一二三四五六七八九十百零〇两]+)、\s*/,
+            format: function (space, number) { return space + number + '、' }
+        },
+        {
+            level: 2,
+            regex: /^(\s*)[（(]([一二三四五六七八九十百零〇两]+)[）)]\s*/,
+            format: function (space, number) { return space + '（' + number + '）' }
+        },
+        {
+            level: 3,
+            regex: /^(\s*)(\d+)[.．、]\s*/,
+            format: function (space, number) { return space + number + '.' }
+        },
+        {
+            level: 4,
+            regex: /^(\s*)[（(](\d+)[）)]\s*/,
+            format: function (space, number) { return space + '（' + number + '）' }
+        }
+    ]
+
     function getHeadingTemplate(doc) {
         const templates = doc.ListTemplates
         for (let i = 1; i <= templates.Count; i++) {
@@ -101,16 +124,111 @@
         const selection = api.getSelection()
         const first = selection.Paragraphs.Item(1)
         const base = currentLevel(first)
+
+        if (!base && delta > 0) {
+            api.getApp().StatusBar = '当前段落不是标题，无法降级'
+            return
+        }
+
         let target = base ? base + delta : 1
         target = Math.max(1, Math.min(4, target))
         setLevel(target)
     }
 
+    function parseManual(text) {
+        for (let i = 0; i < MANUAL_PATTERNS.length; i++) {
+            const pattern = MANUAL_PATTERNS[i]
+            const match = text.match(pattern.regex)
+            if (match) {
+                return {
+                    level: pattern.level,
+                    space: match[1] || '',
+                    number: match[2],
+                    length: match[0].length,
+                    format: pattern.format
+                }
+            }
+        }
+        return null
+    }
+
+    function replaceParagraphPrefix(paragraph, length, text) {
+        const start = paragraph.Range.Start
+        api.getDocument().Range(start, start + length).Text = text
+    }
+
+    function changeManualLevel(delta) {
+        const paragraphs = api.getSelection().Paragraphs
+        let changed = 0
+
+        api.withUndo('调整标题序号', function () {
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const info = parseManual(paragraph.Range.Text)
+                if (!info) continue
+
+                const target = Math.max(1, Math.min(4, info.level + delta))
+                const next = MANUAL_PATTERNS[target - 1].format(info.space, info.number)
+                replaceParagraphPrefix(paragraph, info.length, next)
+                changed++
+            }
+        })
+
+        api.getApp().StatusBar = changed
+            ? '已调整 ' + changed + ' 个标题序号'
+            : '未找到可调整的手工标题序号'
+    }
+
+    function correctNumbers() {
+        const doc = api.getDocument()
+        let changed = 0
+
+        api.withUndo('标题序号修正', function () {
+            const paragraphs = doc.Paragraphs
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const text = paragraph.Range.Text
+
+                let match = text.match(/^(\s*)\(([一二三四五六七八九十百零〇两]+)\)\s*/)
+                if (match) {
+                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + '（' + match[2] + '）')
+                    changed++
+                    continue
+                }
+
+                match = text.match(/^(\s*)(\d+)[、。]\s*/)
+                if (match) {
+                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + match[2] + '.')
+                    changed++
+                    continue
+                }
+
+                match = text.match(/^(\s*)（(\d+)）\s*/)
+                if (match) {
+                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + '(' + match[2] + ')')
+                    changed++
+                }
+            }
+        })
+
+        api.getApp().StatusBar = '标题序号修正完成，共 ' + changed + ' 处'
+    }
+
     function promote() {
+        const first = api.getSelection().Paragraphs.Item(1)
+        if (parseManual(first.Range.Text)) {
+            changeManualLevel(-1)
+            return
+        }
         changeLevel(-1)
     }
 
     function demote() {
+        const first = api.getSelection().Paragraphs.Item(1)
+        if (parseManual(first.Range.Text)) {
+            changeManualLevel(1)
+            return
+        }
         changeLevel(1)
     }
 
@@ -118,6 +236,7 @@
         setLevel: setLevel,
         applyToRange: applyToRange,
         promote: promote,
-        demote: demote
+        demote: demote,
+        correctNumbers: correctNumbers
     }
 })(window)

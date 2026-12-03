@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>排版规则</title>
+    <link rel="stylesheet" href="rules.css">
+</head>
+<body>
+    <div class="rules-app">
+        <aside class="rule-list">
+            <div class="list-head">
+                <strong>排版规则</strong>
+                <button id="addRule">新增</button>
+            </div>
+            <div id="ruleList" class="list-body"></div>
+            <button id="resetRules" class="ghost reset">恢复默认</button>
+        </aside>
+
+        <main class="rule-detail">
+            <div class="form">
+                <div class="form-row">
+                    <label>名称<input id="ruleName"></label>
+                    <label class="check"><input id="ruleEnabled" type="checkbox">启用</label>
+                </div>
+
+                <div class="form-row">
+                    <label>匹配方式
+                        <select id="matchType">
+                            <option value="regex">正则匹配</option>
+                            <option value="firstParagraph">首个段落（文件标题）</option>
+                            <option value="fallback">正文兜底</option>
+                        </select>
+                    </label>
+                    <label>匹配规则<input id="pattern" placeholder="例如 ^[一二三四五六七八九十]+、"></label>
+                </div>
+
+                <div class="form-row">
+                    <label>字体角色
+                        <select id="fontRole">
+                            <option value="title">文件标题</option>
+                            <option value="title1">一级标题</option>
+                            <option value="title2">二级标题</option>
+                            <option value="title3">三级标题</option>
+                            <option value="title4">四级标题</option>
+                            <option value="body">正文</option>
+                            <option value="head">版头</option>
+                            <option value="name">签发人</option>
+                            <option value="foot">版记</option>
+                            <option value="pageNumber">页码</option>
+                            <option value="custom">自定义</option>
+                        </select>
+                    </label>
+                    <label>字体<input id="fontName" list="fontList"></label>
+                    <label>字号<input id="fontSize" type="number" step="0.5"></label>
+                </div>
+
+                <div class="form-row checks">
+                    <label class="check"><input id="fontBold" type="checkbox">粗体</label>
+                    <label class="check"><input id="fontItalic" type="checkbox">斜体</label>
+                    <label class="check"><input id="autoNumber" type="checkbox">识别到标题时自动编号</label>
+                </div>
+
+                <div class="form-row">
+                    <label>对齐
+                        <select id="alignment">
+                            <option value="0">左对齐</option>
+                            <option value="1">居中</option>
+                            <option value="2">右对齐</option>
+                        </select>
+                    </label>
+                    <label>首行缩进（字符）<input id="firstLineIndent" type="number" step="1"></label>
+                    <label>大纲级别
+                        <select id="outlineLevel">
+                            <option value="10">正文</option>
+                            <option value="1">一级</option>
+                            <option value="2">二级</option>
+                            <option value="3">三级</option>
+                            <option value="4">四级</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="form-row">
+                    <label>行距规则
+                        <select id="lineSpacingRule">
+                            <option value="">不设置</option>
+                            <option value="0">单倍</option>
+                            <option value="1">1.5 倍</option>
+                            <option value="2">两倍</option>
+                            <option value="4">固定值</option>
+                        </select>
+                    </label>
+                    <label>行距值<input id="lineSpacing" type="number" step="0.5"></label>
+                </div>
+
+                <div class="actions">
+                    <button id="deleteRule" class="danger">删除</button>
+                    <button id="moveUp">上移</button>
+                    <button id="moveDown">下移</button>
+                    <span class="spacer"></span>
+                    <span id="status" class="status"></span>
+                    <button id="close">关闭</button>
+                    <button id="save" class="primary">保存</button>
+                </div>
+
+                <p class="hint">内置规则与手动排版按钮对应；正则只匹配单个段落，不跨行。字体角色会同步到“设置”里的字体配置。</p>
+            </div>
+        </main>
+    </div>
+
+    <datalist id="fontList"></datalist>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/rules.js"></script>
+    <script src="rules-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,201 @@
+:root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --text: #1f2329;
+    --muted: #6b7280;
+    --border: #e3e6eb;
+    --accent: #2b6de8;
+    --danger: #c0392b;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+.rules-app {
+    display: flex;
+    height: 100vh;
+}
+
+.rule-list {
+    display: flex;
+    flex-direction: column;
+    width: 240px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+}
+
+.list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.list-head strong {
+    font-size: 14px;
+}
+
+.list-body {
+    flex: 1;
+    overflow: auto;
+    padding: 8px;
+}
+
+.rule-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+.rule-item:hover {
+    background: #f3f5f8;
+}
+
+.rule-item.active {
+    background: #eaf1ff;
+}
+
+.rule-item .name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rule-item .badge {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.rule-detail {
+    flex: 1;
+    overflow: auto;
+    padding: 18px 22px;
+}
+
+.form {
+    max-width: 640px;
+}
+
+.form-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.form-row label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    color: var(--muted);
+}
+
+.form-row label.check {
+    flex-direction: row;
+    align-items: center;
+    color: var(--text);
+}
+
+.form-row input:not([type="checkbox"]),
+.form-row select {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #fff;
+    color: var(--text);
+    font: inherit;
+    outline: none;
+}
+
+.form-row input:not([type="checkbox"]) {
+    width: 180px;
+}
+
+.form-row input:focus,
+.form-row select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(43, 109, 232, 0.12);
+}
+
+.checks {
+    gap: 22px;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.status {
+    color: #1a7f37;
+    font-size: 12px;
+}
+
+.hint {
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+button {
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #fff;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover {
+    border-color: #c8cbd0;
+}
+
+button.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+}
+
+button.primary:hover {
+    background: #1f5fd0;
+}
+
+button.danger {
+    color: var(--danger);
+}
+
+button.reset {
+    margin: 8px;
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}

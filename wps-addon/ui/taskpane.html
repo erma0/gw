@@ -46,6 +46,8 @@
                     <button data-action="headingPromote">标题升级</button>
                     <button data-action="headingDemote">标题降级</button>
                     <button data-action="bodyFormat">转为正文</button>
+                    <button data-action="correctNumbers">标题修正</button>
+                    <button data-action="openRules">排版规则</button>
                 </div>
                 <p class="hint">标题按钮使用自动编号，不需要手动选择序号。</p>
             </section>
@@ -53,6 +55,9 @@
             <section class="page" id="page-layout">
                 <div class="grid">
                     <button data-action="openSettings">页面设置</button>
+                    <button data-action="autoMargins">自动边距</button>
+                    <button data-action="layout22x28">22行28字</button>
+                    <button data-action="a3ToA4">A3转A4</button>
                     <button data-action="indentFirstLine">中文缩进</button>
                     <button data-action="alignTop">段落顶格</button>
                     <button data-action="insertLandscapePage">插入横页</button>
@@ -80,6 +85,45 @@
                     <button data-action="insertRedLine">红色间隔线</button>
                     <button data-action="insertFootSingle">单行版记</button>
                     <button data-action="insertFootDouble">双行版记</button>
+                    <button data-action="pageNumberCenter">页码居中</button>
+                    <button data-action="pageNumberOutside">页码外侧</button>
+                    <button data-action="pageNumberStart">起始页码</button>
+                    <button data-action="pageNumberRemove">删除页码</button>
+                    <button data-action="redHeaderSingle">单行红头</button>
+                    <button data-action="redHeaderMulti">多行红头</button>
+                    <button data-action="topLetterLine">上函线</button>
+                    <button data-action="bottomLetterLine">下函线</button>
+                    <button data-action="processTail">尾部处理</button>
+                </div>
+
+                <p class="field-label">常用符号</p>
+                <div class="symbols">
+                    <button data-insert="㎡">㎡</button>
+                    <button data-insert="m³">m³</button>
+                    <button data-insert="‰">‰</button>
+                    <button data-insert="℃">℃</button>
+                    <button data-insert="·">·</button>
+                    <button data-insert="……">……</button>
+                    <button data-insert="、">、</button>
+                    <button data-insert="——">——</button>
+                    <button data-insert="～">～</button>
+                    <button data-insert="〔〕">〔〕</button>
+                    <button data-insert="《》">《》</button>
+                    <button data-insert="〈〉">〈〉</button>
+                    <button data-insert="×">×</button>
+                    <button data-insert="÷">÷</button>
+                    <button data-insert="①">①</button>
+                    <button data-insert="②">②</button>
+                    <button data-insert="③">③</button>
+                    <button data-insert="④">④</button>
+                    <button data-insert="⑤">⑤</button>
+                    <button data-insert="⑥">⑥</button>
+                    <button data-insert="□">□</button>
+                    <button data-insert="★">★</button>
+                </div>
+                <div class="grid">
+                    <button data-action="convertSymbolBrackets">年份括号转〔〕</button>
+                    <button data-action="insertCircledNumber">带圈序号</button>
                 </div>
             </section>
 
@@ -89,6 +133,13 @@
                     <button data-action="removeEmptyLines">删除空行</button>
                     <button data-action="removeHyperlinks">删除超链接</button>
                     <button data-action="removeGraphics">删除图片图表</button>
+                    <button data-action="removePageBreaks">删除分页符</button>
+                    <button data-action="removeSectionBreaks">删除分节符</button>
+                    <button data-action="removeBlankPages">删除空白页</button>
+                    <button data-action="removeLeadingSpaces">删除段前空格</button>
+                    <button data-action="removeTableEmptyRows">删除表中空行</button>
+                    <button data-action="removeHeaderWatermark">删除页眉水印</button>
+                    <button data-action="removeMessyFormatting">删除混乱格式</button>
                     <button data-action="punctuationToChinese">标点英转中</button>
                     <button data-action="autoReplace">执行自动替换</button>
                 </div>
@@ -101,17 +152,22 @@
                     <strong>生成 PDF 副本</strong>
                     <span>保存到文档所在目录</span>
                 </button>
+                <div class="grid">
+                    <button data-action="saveDocCopy">生成 DOC 副本</button>
+                </div>
             </section>
         </main>
     </div>
 
     <script src="../js/settings.js"></script>
     <script src="../js/api.js"></script>
+    <script src="../js/rules.js"></script>
     <script src="../js/commands/layout.js"></script>
     <script src="../js/commands/format.js"></script>
     <script src="../js/commands/heading.js"></script>
     <script src="../js/commands/quick.js"></script>
     <script src="../js/commands/insert.js"></script>
+    <script src="../js/commands/pagenumber.js"></script>
     <script src="../js/commands/clean.js"></script>
     <script src="../js/commands/export.js"></script>
     <script src="taskpane.js"></script>

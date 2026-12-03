@@ -2,7 +2,7 @@
 <customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
     <ribbon startFromScratch="false">
         <tabs>
-            <tab id="xklTab" label="公文" keytip="XKL">
+            <tab id="xklGwTab" label="公文助手" keytip="XKL">
                 <group id="grpAssistant" label="公文助手">
                     <button id="btnOpenPanel" label="打开面板" size="large" onAction="OnAction" getImage="GetImage" screentip="打开公文助手任务窗格" />
                     <button id="btnSettings" label="设置" onAction="OnAction" getImage="GetImage" screentip="页面与字体设置" />
@@ -19,6 +19,7 @@
                     <button id="btnH4" label="四级" onAction="OnAction" getImage="GetImage" screentip="四级标题，自动编号" />
                     <button id="btnHUp" label="升级" onAction="OnAction" getImage="GetImage" screentip="标题级别升级" />
                     <button id="btnHDown" label="降级" onAction="OnAction" getImage="GetImage" screentip="标题级别降级" />
+                    <button id="btnRules" label="规则" onAction="OnAction" getImage="GetImage" screentip="编辑自动排版规则" />
                 </group>
                 <group id="grpCommon" label="常用">
                     <button id="btnPaper" label="页面设置" onAction="OnAction" getImage="GetImage" screentip="打开页面设置" />

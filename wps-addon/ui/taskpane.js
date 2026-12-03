@@ -13,6 +13,8 @@
         heading4: function () { GwHeading.setLevel(4) },
         headingPromote: function () { GwHeading.promote() },
         headingDemote: function () { GwHeading.demote() },
+        correctNumbers: function () { GwHeading.correctNumbers() },
+        openRules: function () { GwRules.openEditor() },
         bodyFormat: function () { GwFormat.setBodyFormat() },
         titleFormat: function () { GwFormat.setTitleFormat() },
         headFormat: function () { GwFormat.setHeadFormat() },
@@ -21,6 +23,9 @@
         toggleEmphasis: function () { GwFormat.toggleEmphasisMark() },
         toggleHidden: function () { GwFormat.toggleHidden() },
         fontChangeDialog: function () { GwFormat.openFontChangeDialog() },
+        autoMargins: function () { GwLayout.applyAutoMargins() },
+        layout22x28: function () { GwLayout.apply22x28() },
+        a3ToA4: function () { GwLayout.convertA3ToA4() },
         indentFirstLine: function () { GwLayout.indentFirstLine() },
         alignTop: function () { GwLayout.alignTop() },
         insertLandscapePage: function () { GwLayout.insertLandscapePage() },
@@ -30,13 +35,32 @@
         insertRedLine: function () { GwInsert.insertRedLine() },
         insertFootSingle: function () { GwInsert.insertSingleFootTable() },
         insertFootDouble: function () { GwInsert.insertDoubleFootTable() },
+        redHeaderSingle: function () { GwInsert.insertRedHeaderSingle() },
+        redHeaderMulti: function () { GwInsert.insertRedHeaderMulti() },
+        topLetterLine: function () { GwInsert.insertTopLetterLine() },
+        bottomLetterLine: function () { GwInsert.insertBottomLetterLine() },
+        processTail: function () { GwInsert.processTail() },
+        convertSymbolBrackets: function () { GwInsert.convertSymbolBrackets() },
+        insertCircledNumber: function () { GwInsert.insertCircledNumber() },
+        pageNumberCenter: function () { GwPageNumber.addCenter() },
+        pageNumberOutside: function () { GwPageNumber.addOutside() },
+        pageNumberStart: function () { GwPageNumber.setStart() },
+        pageNumberRemove: function () { GwPageNumber.remove() },
         removeAllSpaces: function () { GwClean.removeAllSpaces() },
         removeEmptyLines: function () { GwClean.removeEmptyLines() },
         removeHyperlinks: function () { GwClean.removeHyperlinks() },
         removeGraphics: function () { GwClean.removeGraphics() },
+        removePageBreaks: function () { GwClean.removePageBreaks() },
+        removeSectionBreaks: function () { GwClean.removeSectionBreaks() },
+        removeBlankPages: function () { GwClean.removeBlankPages() },
+        removeLeadingSpaces: function () { GwClean.removeParagraphLeadingSpaces() },
+        removeTableEmptyRows: function () { GwClean.removeTableEmptyRows() },
+        removeHeaderWatermark: function () { GwClean.removeHeaderWatermark() },
+        removeMessyFormatting: function () { GwClean.removeMessyFormatting() },
         punctuationToChinese: function () { GwClean.punctuationToChinese() },
         autoReplace: function () { GwClean.autoReplace(document.getElementById('replaceRules').value) },
-        savePdfCopy: function () { GwExport.savePdfCopy() }
+        savePdfCopy: function () { GwExport.savePdfCopy() },
+        saveDocCopy: function () { GwExport.saveDocCopy() }
     }
 
     function showPage(name) {
@@ -55,6 +79,17 @@
     })
 
     document.addEventListener('click', function (event) {
+        const insertButton = event.target.closest('[data-insert]')
+        if (insertButton) {
+            try {
+                GwInsert.insertText(insertButton.getAttribute('data-insert'))
+            } catch (e) {
+                console.error(e)
+                GwApi.showError(e, '插入失败')
+            }
+            return
+        }
+
         const button = event.target.closest('[data-action]')
         if (!button) return
         const action = actions[button.getAttribute('data-action')]

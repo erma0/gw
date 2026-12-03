@@ -44,6 +44,9 @@ function OnAction(control) {
             case 'btnHDown':
                 GwHeading.demote()
                 break
+            case 'btnRules':
+                GwRules.openEditor()
+                break
             case 'btnNormal':
                 GwFormat.setBodyFormat()
                 break
@@ -101,6 +104,8 @@ function GetImage(control) {
             return 'images/align-top.png'
         case 'btnHDown':
             return 'images/indent.png'
+        case 'btnRules':
+            return 'images/font-settings.png'
         case 'btnPaper':
             return 'images/page-setup.png'
         case 'btnNormal':
