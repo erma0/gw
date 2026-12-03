@@ -6,7 +6,7 @@
             const dialog = api.getApp().FileDialog(3)
             dialog.Title = '选择公章图片'
             dialog.Filters.Clear()
-            dialog.Filters.Add('图片文件', '*.png; *.gif; *.jpg; *.jpeg; *.bmp; *.tif; *.tiff')
+            dialog.Filters.Add('图片文件', '*.png;*.gif;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff')
             dialog.Filters.Add('所有文件', '*.*')
             if (dialog.Show() === 0) return ''
             const items = dialog.SelectedItems
@@ -61,7 +61,15 @@
                 const sections = doc.Sections
                 for (let i = 1; i <= sections.Count; i++) {
                     const section = sections.Item(i)
-                    const shape = section.Headers.Item(1).Shapes.AddPicture(path, link, !link)
+                    const header = section.Headers.Item(1)
+
+                    if (i > 1) {
+                        let linked = false
+                        try { linked = header.LinkToPrevious } catch (e) { }
+                        if (linked) continue
+                    }
+
+                    const shape = header.Shapes.AddPicture(path, link, !link)
                     positionShape(shape, section.PageSetup, options)
                 }
                 return

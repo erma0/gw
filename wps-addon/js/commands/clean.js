@@ -164,20 +164,24 @@
         api.withUndo('删除表中空行', function () {
             const tables = doc.Tables
             for (let t = tables.Count; t >= 1; t--) {
-                const rows = tables.Item(t).Rows
-                for (let r = rows.Count; r >= 1; r--) {
-                    const row = rows.Item(r)
-                    let empty = true
-                    for (let c = 1; c <= row.Cells.Count; c++) {
-                        if (row.Cells.Item(c).Range.Text.replace(/[\s\r\a\u3000]/g, '')) {
-                            empty = false
-                            break
+                try {
+                    const rows = tables.Item(t).Rows
+                    for (let r = rows.Count; r >= 1; r--) {
+                        const row = rows.Item(r)
+                        let empty = true
+                        for (let c = 1; c <= row.Cells.Count; c++) {
+                            if (row.Cells.Item(c).Range.Text.replace(/[\s\r\a\u3000]/g, '')) {
+                                empty = false
+                                break
+                            }
+                        }
+                        if (empty) {
+                            row.Delete()
+                            count++
                         }
                     }
-                    if (empty) {
-                        row.Delete()
-                        count++
-                    }
+                } catch (e) {
+                    console.warn('跳过无法处理的表格', e)
                 }
             }
         })

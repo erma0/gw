@@ -41,8 +41,8 @@
     function applyPageNumbers(mode) {
         const doc = api.getDocument()
         const settings = GwSettings.get()
-        const startNumber = Number(settings.pageNumberStart) || 1
-        settings.pageNumberMode = mode
+        const startNumber = Number(settings.page.pageNumberStart) || 1
+        settings.page.pageNumberMode = mode
         GwSettings.save(settings)
 
         api.withUndo('设置页码', function () {
@@ -69,7 +69,7 @@
                 }
 
                 try {
-                    odd.PageNumbers.NumberStyle = 0
+                    odd.PageNumbers.NumberStyle = 57
                     odd.PageNumbers.RestartNumberingAtSection = i === 1
                     if (i === 1) odd.PageNumbers.StartingNumber = startNumber
                 } catch (e) {
@@ -90,7 +90,8 @@
     }
 
     function setStartNumber() {
-        const value = prompt('从第几页开始，将该页设为第 1 页：', String(GwSettings.get().pageNumberStart || 1))
+        const current = GwSettings.get().page.pageNumberStart || 1
+        const value = prompt('设置文档起始页码（第 1 页显示的数字）：', String(current))
         if (value === null) return
         const number = Number(value)
         if (!Number.isFinite(number) || number < 1) {
@@ -98,9 +99,9 @@
             return
         }
         const settings = GwSettings.get()
-        settings.pageNumberStart = number
+        settings.page.pageNumberStart = number
         GwSettings.save(settings)
-        applyPageNumbers(settings.pageNumberMode || 'outside')
+        applyPageNumbers(settings.page.pageNumberMode || 'outside')
     }
 
     function removePageNumbers() {

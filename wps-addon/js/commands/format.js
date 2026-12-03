@@ -60,55 +60,12 @@
         }
     }
 
-    function applyTitleLevel(level, startAt) {
-        api.withUndo('设置标题序号', function () {
-            const selection = api.getSelection()
-            const doc = api.getDocument()
-            const template = doc.ListTemplates.Add(false)
-            const listLevel = template.ListLevels.Item(1)
-
-            listLevel.TrailingCharacter = 2
-            listLevel.TextPosition = 0
-            listLevel.NumberPosition = 0
-            listLevel.StartAt = startAt > 0 ? startAt : 1
-
-            switch (level) {
-                case 1:
-                    listLevel.NumberStyle = 39
-                    listLevel.NumberFormat = '%1、'
-                    selection.ParagraphFormat.OutlineLevel = 1
-                    break
-                case 2:
-                    listLevel.NumberStyle = 39
-                    listLevel.NumberFormat = '（%1）'
-                    selection.ParagraphFormat.OutlineLevel = 2
-                    break
-                case 3:
-                    listLevel.NumberFormat = '%1．'
-                    selection.ParagraphFormat.OutlineLevel = 3
-                    break
-                case 4:
-                    listLevel.NumberFormat = '（%1）'
-                    selection.ParagraphFormat.OutlineLevel = 4
-                    break
-                default:
-                    return
-            }
-
-            selection.Range.ListFormat.ApplyListTemplate(template)
-        })
-    }
-
-    function setTitleWithLevel(level, startAt) {
-        api.withUndo('所选文字设为标题', function () {
-            api.setFont(api.FONTS['title' + level])
-        })
-        applyTitleLevel(level, startAt)
-    }
-
     function fontSwitch(oldFont, newFont) {
+        const selection = api.getSelection()
+        const target = selection.Characters.Count > 1 ? selection : api.getDocument().Content
+
         api.withUndo('替换字体', function () {
-            const find = api.getSelection().Find
+            const find = target.Find
             find.ClearFormatting()
             find.Font.NameFarEast = oldFont
             find.Replacement.ClearFormatting()
@@ -120,8 +77,11 @@
 
     function replaceAsciiFont(findText, fontName, undoName) {
         if (!fontName) return
+        const selection = api.getSelection()
+        const target = selection.Characters.Count > 1 ? selection : api.getDocument().Content
+
         api.withUndo(undoName, function () {
-            const find = api.getSelection().Find
+            const find = target.Find
             find.ClearFormatting()
             find.Replacement.ClearFormatting()
             find.Replacement.Font.Name = fontName
@@ -160,8 +120,6 @@
         toggleHidden: toggleHidden,
         isEmphasisMarkPressed: isEmphasisMarkPressed,
         isHiddenPressed: isHiddenPressed,
-        applyTitleLevel: applyTitleLevel,
-        setTitleWithLevel: setTitleWithLevel,
         fontSwitch: fontSwitch,
         replaceNumberFont: replaceNumberFont,
         replaceLetterFont: replaceLetterFont,

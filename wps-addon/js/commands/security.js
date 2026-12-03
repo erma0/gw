@@ -17,7 +17,13 @@
         const password = prompt('限制编辑后文档只能阅读。\n可留空不设置密码，输入密码则取消限制时需要验证：', '')
         if (password === null) return
 
-        doc.Protect(PROTECT_READING, false, password)
+        try {
+            if (password) doc.Protect(PROTECT_READING, false, password)
+            else doc.Protect(PROTECT_READING, false)
+        } catch (e) {
+            api.showError(e, '限制编辑失败')
+            return
+        }
         api.getApp().StatusBar = password ? '文档已限制编辑并设置密码' : '文档已限制编辑'
     }
 
@@ -54,14 +60,24 @@
             return
         }
 
-        doc.Password = password
+        try {
+            doc.Password = password
+        } catch (e) {
+            api.showError(e, '设置打开密码失败')
+            return
+        }
         api.getApp().StatusBar = password ? '已设置打开密码，保存文档后生效' : '已清除打开密码，保存文档后生效'
     }
 
     function clearOpenPassword() {
         const doc = api.getDocument()
         if (!confirm('确定清除本文档的打开密码？\n保存文档后生效。')) return
-        doc.Password = ''
+        try {
+            doc.Password = ''
+        } catch (e) {
+            api.showError(e, '清除打开密码失败')
+            return
+        }
         api.getApp().StatusBar = '已清除打开密码，保存文档后生效'
     }
 
@@ -79,14 +95,24 @@
             return
         }
 
-        doc.WritePassword = password
+        try {
+            doc.WritePassword = password
+        } catch (e) {
+            api.showError(e, '设置修改密码失败')
+            return
+        }
         api.getApp().StatusBar = password ? '已设置修改密码，保存文档后生效' : '已清除修改密码，保存文档后生效'
     }
 
     function clearWritePassword() {
         const doc = api.getDocument()
         if (!confirm('确定清除本文档的修改密码？\n保存文档后生效。')) return
-        doc.WritePassword = ''
+        try {
+            doc.WritePassword = ''
+        } catch (e) {
+            api.showError(e, '清除修改密码失败')
+            return
+        }
         api.getApp().StatusBar = '已清除修改密码，保存文档后生效'
     }
 
