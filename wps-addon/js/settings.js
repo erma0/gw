@@ -31,7 +31,8 @@
             latinFont: 'Times New Roman',
             numberFont: 'Times New Roman',
             dpi: 200
-        }
+        },
+        replaceRules: []
     }
 
     let cache = null

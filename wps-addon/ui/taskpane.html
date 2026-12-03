@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>公文助手</title>
+    <link rel="stylesheet" href="taskpane.css">
+</head>
+<body>
+    <div class="shell">
+        <nav class="rail">
+            <button class="rail-btn active" data-page="quick">一键</button>
+            <button class="rail-btn" data-page="heading">标题</button>
+            <button class="rail-btn" data-page="layout">版面</button>
+            <button class="rail-btn" data-page="text">文字</button>
+            <button class="rail-btn" data-page="insert">插入</button>
+            <button class="rail-btn" data-page="clean">清理</button>
+            <button class="rail-btn" data-page="export">导出</button>
+            <div class="rail-spacer"></div>
+            <button class="rail-btn ghost" id="openSettings">设置</button>
+        </nav>
+
+        <main class="content">
+            <section class="page active" id="page-quick">
+                <button class="hero" data-action="fullFormat">
+                    <strong>一键全文排版</strong>
+                    <span>按预设公文格式处理全文</span>
+                </button>
+                <div class="grid">
+                    <button data-action="removeTrailingBlankPage">删表后空白页</button>
+                    <button data-action="removeGhostChars">删幽灵字符</button>
+                    <button data-action="removeHeaders">删页眉</button>
+                    <button data-action="removeFooters">删页脚</button>
+                    <button data-action="selectSimilarFormatting">同格式文本</button>
+                    <button data-action="openSettings">页面设置</button>
+                </div>
+            </section>
+
+            <section class="page" id="page-heading">
+                <div class="grid">
+                    <button data-action="heading1">一级标题</button>
+                    <button data-action="heading2">二级标题</button>
+                    <button data-action="heading3">三级标题</button>
+                    <button data-action="heading4">四级标题</button>
+                </div>
+                <div class="grid">
+                    <button data-action="headingPromote">标题升级</button>
+                    <button data-action="headingDemote">标题降级</button>
+                    <button data-action="bodyFormat">转为正文</button>
+                </div>
+                <p class="hint">标题按钮使用自动编号，不需要手动选择序号。</p>
+            </section>
+
+            <section class="page" id="page-layout">
+                <div class="grid">
+                    <button data-action="openSettings">页面设置</button>
+                    <button data-action="indentFirstLine">中文缩进</button>
+                    <button data-action="alignTop">段落顶格</button>
+                    <button data-action="insertLandscapePage">插入横页</button>
+                    <button data-action="removeHeaderLine">删页眉横线</button>
+                    <button data-action="convertNumbersToText">编号转文字</button>
+                </div>
+            </section>
+
+            <section class="page" id="page-text">
+                <div class="grid">
+                    <button data-action="titleFormat">公文标题</button>
+                    <button data-action="bodyFormat">公文正文</button>
+                    <button data-action="headFormat">三号黑体</button>
+                    <button data-action="nameFormat">三号楷体</button>
+                    <button data-action="footFormat">四号仿宋</button>
+                    <button data-action="toggleEmphasis">着重号</button>
+                    <button data-action="toggleHidden">隐藏文字</button>
+                    <button data-action="fontChangeDialog">字体替换</button>
+                </div>
+            </section>
+
+            <section class="page" id="page-insert">
+                <div class="grid">
+                    <button data-action="insertDate">插入日期</button>
+                    <button data-action="insertRedLine">红色间隔线</button>
+                    <button data-action="insertFootSingle">单行版记</button>
+                    <button data-action="insertFootDouble">双行版记</button>
+                </div>
+            </section>
+
+            <section class="page" id="page-clean">
+                <div class="grid">
+                    <button data-action="removeAllSpaces">删除所有空白</button>
+                    <button data-action="removeEmptyLines">删除空行</button>
+                    <button data-action="removeHyperlinks">删除超链接</button>
+                    <button data-action="removeGraphics">删除图片图表</button>
+                    <button data-action="punctuationToChinese">标点英转中</button>
+                    <button data-action="autoReplace">执行自动替换</button>
+                </div>
+                <label class="field-label" for="replaceRules">自定义替换（每行：查找 =&gt; 替换）</label>
+                <textarea id="replaceRules" spellcheck="false" placeholder="例如：再接再励 => 再接再厉"></textarea>
+            </section>
+
+            <section class="page" id="page-export">
+                <button class="hero" data-action="savePdfCopy">
+                    <strong>生成 PDF 副本</strong>
+                    <span>保存到文档所在目录</span>
+                </button>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/commands/layout.js"></script>
+    <script src="../js/commands/format.js"></script>
+    <script src="../js/commands/heading.js"></script>
+    <script src="../js/commands/quick.js"></script>
+    <script src="../js/commands/insert.js"></script>
+    <script src="../js/commands/clean.js"></script>
+    <script src="../js/commands/export.js"></script>
+    <script src="taskpane.js"></script>
+</body>
+</html>
