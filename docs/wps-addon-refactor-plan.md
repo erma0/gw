@@ -353,7 +353,7 @@ npm run build        # 生成 dist/
 | 标点英转中 / 中转英 | `GwClean.punctuationToChinese/punctuationToEnglish` | 替换表与原版一致，另补 `［］` 等 |
 | 公文标题、正文、一至四级标题 | `GwFormat`、`GwHeading` | 字体/字号/编号/大纲级别按原版 |
 | 着重号、隐藏文字 | `GwFormat.toggleEmphasisMark/toggleHidden` | 同原版切换逻辑 |
-| 字体更改 6 个预置 | `GwFormat.applyFontPreset` | 仿宋/楷体 GB2312、小标宋/黑体互转 |
+| 字体预置下拉 | `GwFormat.applyFontPreset` | 仿宋/楷体、小标宋/黑体、方正 GBK 系列互转；另有一键西文 Times |
 | 编号转文字 | `GwLayout.convertNumbersToText` | `ConvertNumbersToText` |
 | 三号黑体/楷体、四号仿宋 | `GwFormat` | 与原版字号一致 |
 | 公文样式 | `GwRules.createDocumentStyles` | 样式名、字体、大纲级别、编号模板对齐原版；套用由一键排版负责 |
