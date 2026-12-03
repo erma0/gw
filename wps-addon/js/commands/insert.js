@@ -1,6 +1,9 @@
 (function (global) {
     const api = global.GwApi
 
+    const SYMBOLS = ['㎡', 'm³', '‰', '℃', '·', '……', '、', '——', '～', '〔〕', '《》', '〈〉',
+        '×', '÷', '＋', '－', '①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '□', '★']
+
     function insertDate() {
         api.withUndo('插入日期', function () {
             api.setFont(api.FONTS.body)
@@ -69,6 +72,17 @@
         api.withUndo('插入符号', function () {
             api.getSelection().TypeText(text)
         })
+    }
+
+    function openSymbolsDialog() {
+        const dpr = global.devicePixelRatio || 1
+        api.getApp().ShowDialog(
+            api.getUrlPath() + '/ui/symbols.html',
+            '公文符号',
+            Math.round(520 * dpr),
+            Math.round(430 * dpr),
+            true
+        )
     }
 
     function convertSymbolBrackets() {
@@ -245,11 +259,13 @@
     }
 
     global.GwInsert = {
+        symbols: SYMBOLS,
         insertDate: insertDate,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,
+        openSymbolsDialog: openSymbolsDialog,
         convertSymbolBrackets: convertSymbolBrackets,
         insertCircledNumber: insertCircledNumber,
         insertRedHeaderSingle: insertRedHeaderSingle,

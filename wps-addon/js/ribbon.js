@@ -60,10 +60,17 @@
         btnFeedback: 'message-square',
         mnuFontPreset: 'replace',
         mnuMore: 'ellipsis',
+        mnuHeading: 'list-ordered',
+        mnuTextMore: 'ellipsis',
+        mnuLayoutMore: 'ellipsis',
+        mnuFoot: 'rows-2',
         mnuRedHeader: 'flag',
         mnuSymbols: 'sigma',
+        mnuPageMore: 'ellipsis',
         mnuClean: 'sparkles',
         mnuSecurity: 'shield-check',
+        mnuHelp: 'circle-help',
+        btnSymbolPanel: 'sigma',
         'clean.removeAllSpaces': 'eraser',
         'clean.removeSelectionSpaces': 'eraser',
         'clean.reflowParagraphs': 'wrap-text',
@@ -139,6 +146,7 @@
         btnProcessTail: function () { global.GwInsert.processTail() },
         btnBrackets: function () { global.GwInsert.convertSymbolBrackets() },
         btnCircled: function () { global.GwInsert.insertCircledNumber() },
+        btnSymbolPanel: function () { global.GwInsert.openSymbolsDialog() },
         btnSeal: function () { global.GwSeal.openDialog() },
 
         btnPageCenter: function () { global.GwPageNumber.addCenter() },
@@ -216,12 +224,6 @@
         'clearWritePassword'
     ].forEach(function (name) {
         ACTIONS['security.' + name] = function () { global.GwSecurity[name]() }
-    })
-
-    ;['㎡', 'm³', '‰', '℃', '·', '……', '、', '——', '～', '〔〕', '《》', '〈〉',
-        '×', '÷', '＋', '－', '①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '□', '★'
-    ].forEach(function (symbol, index) {
-        ACTIONS['sym.' + index] = function () { global.GwInsert.insertText(symbol) }
     })
 
     function OnAddinLoad(ribbonUI) {

@@ -19,12 +19,14 @@
 
                 <group id="grpHeading" label="标题">
                     <button id="btnH1" label="一级标题" size="large" getImage="GetImage" onAction="OnAction" screentip="一、" />
-                    <button id="btnH2" label="二级标题" size="large" getImage="GetImage" onAction="OnAction" screentip="（一）" />
-                    <button id="btnH3" label="三级标题" size="large" getImage="GetImage" onAction="OnAction" screentip="1." />
-                    <button id="btnH4" label="四级标题" size="large" getImage="GetImage" onAction="OnAction" screentip="（1）" />
-                    <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnCorrectNumbers" label="修正序号" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnH2" label="二级标题" getImage="GetImage" onAction="OnAction" screentip="（一）" />
+                    <button id="btnH3" label="三级标题" getImage="GetImage" onAction="OnAction" screentip="1." />
+                    <button id="btnH4" label="四级标题" getImage="GetImage" onAction="OnAction" screentip="（1）" />
+                    <menu id="mnuHeading" label="编号" getImage="GetImage" screentip="升级、降级与修正序号">
+                        <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnCorrectNumbers" label="修正序号" getImage="GetImage" onAction="OnAction" />
+                    </menu>
                 </group>
 
                 <group id="grpText" label="文字">
@@ -43,15 +45,17 @@
                         <button id="preset.ktGbk2kt" label="方正楷体_GBK → 楷体" onAction="OnAction" />
                         <button id="preset.htGbk2ht" label="方正黑体_GBK → 黑体" onAction="OnAction" />
                         <button id="preset.xbsGbk2xbs" label="方正小标宋_GBK → 方正小标宋简体" onAction="OnAction" />
-                        <button id="btnFontChange" label="替换字体…" getImage="GetImage" onAction="OnAction" />
-                        <button id="btnWesternTimes" label="西文改 Times New Roman" getImage="GetImage" onAction="OnAction" />
                     </menu>
                     <button id="btnHead" label="三号黑体" size="large" getImage="GetImage" onAction="OnAction" />
                     <button id="btnName" label="三号楷体" size="large" getImage="GetImage" onAction="OnAction" />
                     <button id="btnFoot" label="四号仿宋" size="large" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnSettings" label="字体设置" getImage="GetImage" onAction="OnAction" />
+                    <menu id="mnuTextMore" label="更多" getImage="GetImage" screentip="着重号、隐藏文字与字体设置">
+                        <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnWesternTimes" label="西文改 Times New Roman" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnFontChange" label="替换字体…" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnSettings" label="字体设置" getImage="GetImage" onAction="OnAction" />
+                    </menu>
                     <dialogBoxLauncher>
                         <button id="btnDlgFonts" onAction="OnAction" screentip="打开字体设置" />
                     </dialogBoxLauncher>
@@ -60,12 +64,14 @@
                 <group id="grpLayout" label="版面">
                     <button id="btnAutoMargins" label="自动边距" getImage="GetImage" onAction="OnAction" />
                     <button id="btnLayout22x28" label="22行×28字" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnA3ToA4" label="A3转A4" getImage="GetImage" onAction="OnAction" />
                     <button id="btnIndent" label="首行缩进" getImage="GetImage" onAction="OnAction" />
                     <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnLandscape" label="插入横页" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnHeaderLine" label="删页眉线" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" />
+                    <menu id="mnuLayoutMore" label="更多" getImage="GetImage" screentip="A3转A4、横页、页眉线与编号转文字">
+                        <button id="btnA3ToA4" label="A3转A4" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnLandscape" label="插入横页" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnHeaderLine" label="删页眉线" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" />
+                    </menu>
                     <dialogBoxLauncher>
                         <button id="btnDlgPage" onAction="OnAction" screentip="打开页面设置" />
                     </dialogBoxLauncher>
@@ -73,9 +79,10 @@
 
                 <group id="grpInsert" label="插入">
                     <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnRedLine" label="间隔线" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnFootSingle" label="版记单线" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnFootDouble" label="版记双线" getImage="GetImage" onAction="OnAction" />
+                    <menu id="mnuFoot" label="版记" getImage="GetImage" screentip="单行/双行版记">
+                        <button id="btnFootSingle" label="版记单线" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnFootDouble" label="版记双线" getImage="GetImage" onAction="OnAction" />
+                    </menu>
                     <menu id="mnuRedHeader" label="红头函线" getImage="GetImage" screentip="红头与函线">
                         <button id="btnRedHeaderSingle" label="红头单线" getImage="GetImage" onAction="OnAction" />
                         <button id="btnRedHeaderMulti" label="红头多行" getImage="GetImage" onAction="OnAction" />
@@ -83,46 +90,21 @@
                         <button id="btnBottomLetterLine" label="平行文红线" getImage="GetImage" onAction="OnAction" />
                         <button id="btnProcessTail" label="尾部处理" getImage="GetImage" onAction="OnAction" />
                     </menu>
-                    <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="插入常用符号">
-                        <button id="sym.0" label="㎡" onAction="OnAction" />
-                        <button id="sym.1" label="m³" onAction="OnAction" />
-                        <button id="sym.2" label="‰" onAction="OnAction" />
-                        <button id="sym.3" label="℃" onAction="OnAction" />
-                        <button id="sym.4" label="·" onAction="OnAction" />
-                        <button id="sym.5" label="……" onAction="OnAction" />
-                        <button id="sym.6" label="、" onAction="OnAction" />
-                        <button id="sym.7" label="——" onAction="OnAction" />
-                        <button id="sym.8" label="～" onAction="OnAction" />
-                        <button id="sym.9" label="〔〕" onAction="OnAction" />
-                        <button id="sym.10" label="《》" onAction="OnAction" />
-                        <button id="sym.11" label="〈〉" onAction="OnAction" />
-                        <button id="sym.12" label="×" onAction="OnAction" />
-                        <button id="sym.13" label="÷" onAction="OnAction" />
-                        <button id="sym.14" label="＋" onAction="OnAction" />
-                        <button id="sym.15" label="－" onAction="OnAction" />
-                        <button id="sym.16" label="①" onAction="OnAction" />
-                        <button id="sym.17" label="②" onAction="OnAction" />
-                        <button id="sym.18" label="③" onAction="OnAction" />
-                        <button id="sym.19" label="④" onAction="OnAction" />
-                        <button id="sym.20" label="⑤" onAction="OnAction" />
-                        <button id="sym.21" label="⑥" onAction="OnAction" />
-                        <button id="sym.22" label="⑦" onAction="OnAction" />
-                        <button id="sym.23" label="⑧" onAction="OnAction" />
-                        <button id="sym.24" label="⑨" onAction="OnAction" />
-                        <button id="sym.25" label="⑩" onAction="OnAction" />
-                        <button id="sym.26" label="□" onAction="OnAction" />
-                        <button id="sym.27" label="★" onAction="OnAction" />
+                    <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="符号面板、年份括号与带圈序号">
+                        <button id="btnSymbolPanel" label="符号面板…" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnBrackets" label="年份括号〔〕" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnCircled" label="带圈序号" getImage="GetImage" onAction="OnAction" />
                     </menu>
-                    <button id="btnBrackets" label="年份括号" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnCircled" label="带圈序号" getImage="GetImage" onAction="OnAction" />
                     <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" />
                 </group>
 
                 <group id="grpPageNumber" label="页码">
                     <button id="btnPageCenter" label="居中页码" getImage="GetImage" onAction="OnAction" />
                     <button id="btnPageOutside" label="外侧页码" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnPageStart" label="起始页码" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnPageRemove" label="删除页码" getImage="GetImage" onAction="OnAction" />
+                    <menu id="mnuPageMore" label="更多" getImage="GetImage" screentip="起始页码与删除页码">
+                        <button id="btnPageStart" label="起始页码" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnPageRemove" label="删除页码" getImage="GetImage" onAction="OnAction" />
+                    </menu>
                 </group>
 
                 <group id="grpClean" label="清理">
@@ -166,10 +148,12 @@
                 </group>
 
                 <group id="grpHelp" label="辅助">
-                    <button id="btnSimilar" label="同格式文本" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" />
-                    <button id="btnFeedback" label="反馈" getImage="GetImage" onAction="OnAction" />
+                    <menu id="mnuHelp" label="辅助工具" size="large" getImage="GetImage" screentip="同格式文本、朗读、帮助与反馈">
+                        <button id="btnSimilar" label="同格式文本" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" />
+                        <button id="btnFeedback" label="反馈" getImage="GetImage" onAction="OnAction" />
+                    </menu>
                 </group>
             </tab>
         </tabs>
