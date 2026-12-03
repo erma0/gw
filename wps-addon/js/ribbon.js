@@ -53,6 +53,12 @@ function OnAction(control) {
             case 'btnTitleHei':
                 GwFormat.setTitleFormat()
                 break
+            case 'btnSeal':
+                GwSeal.openDialog()
+                break
+            case 'btnProtect':
+                GwSecurity.protectDocument()
+                break
             case 'btnSaveAsPDF':
                 GwExport.savePdfCopy()
                 break
@@ -112,6 +118,10 @@ function GetImage(control) {
             return 'images/body.png'
         case 'btnTitleHei':
             return 'images/title.png'
+        case 'btnSeal':
+            return 'images/help.png'
+        case 'btnProtect':
+            return 'images/hidden.png'
         case 'btnSaveAsPDF':
             return 'images/pdf.png'
         case 'btnAbout':

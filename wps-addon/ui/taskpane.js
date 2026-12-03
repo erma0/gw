@@ -40,6 +40,7 @@
         topLetterLine: function () { GwInsert.insertTopLetterLine() },
         bottomLetterLine: function () { GwInsert.insertBottomLetterLine() },
         processTail: function () { GwInsert.processTail() },
+        openSeal: function () { GwSeal.openDialog() },
         convertSymbolBrackets: function () { GwInsert.convertSymbolBrackets() },
         insertCircledNumber: function () { GwInsert.insertCircledNumber() },
         pageNumberCenter: function () { GwPageNumber.addCenter() },
@@ -60,7 +61,13 @@
         punctuationToChinese: function () { GwClean.punctuationToChinese() },
         autoReplace: function () { GwClean.autoReplace(document.getElementById('replaceRules').value) },
         savePdfCopy: function () { GwExport.savePdfCopy() },
-        saveDocCopy: function () { GwExport.saveDocCopy() }
+        saveDocCopy: function () { GwExport.saveDocCopy() },
+        protectDocument: function () { GwSecurity.protectDocument() },
+        unprotectDocument: function () { GwSecurity.unprotectDocument() },
+        setOpenPassword: function () { GwSecurity.setOpenPassword() },
+        clearOpenPassword: function () { GwSecurity.clearOpenPassword() },
+        setWritePassword: function () { GwSecurity.setWritePassword() },
+        clearWritePassword: function () { GwSecurity.clearWritePassword() }
     }
 
     function showPage(name) {

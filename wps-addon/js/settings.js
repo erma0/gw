@@ -34,6 +34,16 @@
             numberFont: 'Times New Roman',
             dpi: 200
         },
+        seal: {
+            path: '',
+            mode: 'embed',
+            size: 4.2,
+            position: 'bottom-right',
+            offsetX: 0,
+            offsetY: 0,
+            everyPage: false,
+            behindText: true
+        },
         rules: [],
         rulesAutoNumber: false,
         replaceRules: []

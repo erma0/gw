@@ -94,6 +94,7 @@
                     <button data-action="topLetterLine">上函线</button>
                     <button data-action="bottomLetterLine">下函线</button>
                     <button data-action="processTail">尾部处理</button>
+                    <button data-action="openSeal">插入公章</button>
                 </div>
 
                 <p class="field-label">常用符号</p>
@@ -155,6 +156,15 @@
                 <div class="grid">
                     <button data-action="saveDocCopy">生成 DOC 副本</button>
                 </div>
+                <p class="field-label">文档安全</p>
+                <div class="grid">
+                    <button data-action="protectDocument">限制编辑</button>
+                    <button data-action="unprotectDocument">取消限制</button>
+                    <button data-action="setOpenPassword">设置打开密码</button>
+                    <button data-action="clearOpenPassword">清除打开密码</button>
+                    <button data-action="setWritePassword">设置修改密码</button>
+                    <button data-action="clearWritePassword">清除修改密码</button>
+                </div>
             </section>
         </main>
     </div>
@@ -170,6 +180,8 @@
     <script src="../js/commands/pagenumber.js"></script>
     <script src="../js/commands/clean.js"></script>
     <script src="../js/commands/export.js"></script>
+    <script src="../js/commands/seal.js"></script>
+    <script src="../js/commands/security.js"></script>
     <script src="taskpane.js"></script>
 </body>
 </html>

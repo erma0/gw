@@ -24,15 +24,49 @@
         }
     }
 
+    function fill() {
+        const general = GwSettings.get().general
+        $('numberFont').value = general.numberFont
+        $('letterFont').value = general.latinFont
+    }
+
     function apply() {
+        const doChinese = $('doChinese').checked
+        const doNumber = $('doNumber').checked
+        const doLetter = $('doLetter').checked
+        if (!doChinese && !doNumber && !doLetter) {
+            alert('请至少勾选一项替换内容')
+            return
+        }
+
         const oldFont = $('oldFont').value.trim()
         const newFont = $('newFont').value.trim()
-        if (!oldFont || !newFont) {
+        const numberFont = $('numberFont').value.trim()
+        const letterFont = $('letterFont').value.trim()
+
+        if (doChinese && (!oldFont || !newFont)) {
             alert('请填写原字体和新字体')
             return
         }
+        if (doNumber && !numberFont) {
+            alert('请填写数字字体')
+            return
+        }
+        if (doLetter && !letterFont) {
+            alert('请填写英文字母字体')
+            return
+        }
+
         try {
-            GwFormat.fontSwitch(oldFont, newFont)
+            if (doChinese) GwFormat.fontSwitch(oldFont, newFont)
+            if (doNumber) GwFormat.replaceNumberFont(numberFont)
+            if (doLetter) GwFormat.replaceLetterFont(letterFont)
+
+            const settings = GwSettings.get()
+            if (doNumber) settings.general.numberFont = numberFont
+            if (doLetter) settings.general.latinFont = letterFont
+            GwSettings.save(settings)
+
             window.close()
         } catch (e) {
             GwApi.showError(e, '替换字体失败')
@@ -42,4 +76,5 @@
     $('apply').addEventListener('click', apply)
     $('cancel').addEventListener('click', function () { window.close() })
     loadFontList()
+    fill()
 })(window)

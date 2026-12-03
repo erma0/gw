@@ -5,17 +5,21 @@
     <title>字体替换</title>
     <link rel="stylesheet" href="settings.css">
     <style>
-        main { padding: 24px; }
-        .field { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+        main { padding: 20px 24px; overflow: auto; }
+        .field { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
         .field span { width: 84px; color: var(--muted); }
         .field input { flex: 1; width: auto; height: 32px; }
-        .tip { color: var(--muted); font-size: 13px; margin: 4px 0 24px 96px; }
+        .section-title { display: flex; align-items: center; gap: 6px; margin: 16px 0 10px; font-weight: 600; }
+        .section-title:first-child { margin-top: 0; }
+        .section-title input { width: 16px; height: 16px; }
+        .tip { color: var(--muted); font-size: 13px; margin: 4px 0 16px 96px; }
         footer { justify-content: flex-end; }
     </style>
 </head>
 <body>
     <div class="app">
         <main>
+            <label class="section-title"><input id="doChinese" type="checkbox" checked>替换指定字体的中文</label>
             <div class="field">
                 <span>原字体</span>
                 <input id="oldFont" list="fontList" placeholder="例如：仿宋_GB2312">
@@ -24,7 +28,19 @@
                 <span>新字体</span>
                 <input id="newFont" list="fontList" placeholder="例如：仿宋">
             </div>
-            <p class="tip">替换整篇文档中指定的中文字体。</p>
+
+            <label class="section-title"><input id="doNumber" type="checkbox">更改数字字体</label>
+            <div class="field">
+                <span>数字字体</span>
+                <input id="numberFont" list="fontList" placeholder="例如：Times New Roman">
+            </div>
+
+            <label class="section-title"><input id="doLetter" type="checkbox">更改英文字母字体</label>
+            <div class="field">
+                <span>字母字体</span>
+                <input id="letterFont" list="fontList" placeholder="例如：Times New Roman">
+            </div>
+            <p class="tip">数字和字母按西文字体替换，仅处理所选中范围（未选中则全文）。</p>
             <datalist id="fontList"></datalist>
         </main>
         <footer>

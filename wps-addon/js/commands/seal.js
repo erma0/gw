@@ -1,0 +1,93 @@
+(function (global) {
+    const api = global.GwApi
+
+    function pickPicture() {
+        try {
+            const dialog = api.getApp().FileDialog(3)
+            dialog.Title = '选择公章图片'
+            dialog.Filters.Clear()
+            dialog.Filters.Add('图片文件', '*.png; *.gif; *.jpg; *.jpeg; *.bmp; *.tif; *.tiff')
+            dialog.Filters.Add('所有文件', '*.*')
+            if (dialog.Show() === 0) return ''
+            const items = dialog.SelectedItems
+            return items.Count > 0 ? items.Item(1) : ''
+        } catch (e) {
+            console.warn('打开文件对话框失败，改用路径输入', e)
+            return prompt('请输入公章图片的完整路径：', '') || ''
+        }
+    }
+
+    function positionShape(shape, pageSetup, options) {
+        const app = api.getApp()
+        const size = app.CentimetersToPoints(Number(options.size) || 4.2)
+        const offsetX = app.CentimetersToPoints(Number(options.offsetX) || 0)
+        const offsetY = app.CentimetersToPoints(Number(options.offsetY) || 0)
+
+        shape.LockAspectRatio = -1
+        shape.Width = size
+        shape.WrapFormat.Type = options.behindText === false ? 3 : 5
+
+        shape.RelativeHorizontalPosition = 1
+        shape.RelativeVerticalPosition = 1
+
+        if (options.position === 'center') {
+            shape.Left = (pageSetup.PageWidth - shape.Width) / 2 + offsetX
+            shape.Top = (pageSetup.PageHeight - shape.Height) / 2 + offsetY
+        } else {
+            shape.Left = pageSetup.PageWidth - pageSetup.RightMargin - shape.Width + offsetX
+            shape.Top = pageSetup.PageHeight - pageSetup.BottomMargin - shape.Height + offsetY
+        }
+
+        try { shape.ZOrder(options.behindText === false ? 4 : 5) } catch (e) { console.warn('调整公章层次失败', e) }
+    }
+
+    function insertSeal(options) {
+        const app = api.getApp()
+        const doc = api.getDocument()
+        const path = String(options.path || '').trim()
+        if (!path) {
+            alert('请先选择公章图片')
+            return
+        }
+        if (!app.FileSystem.Exists(path)) {
+            alert('找不到公章图片：\n' + path)
+            return
+        }
+
+        const link = options.mode === 'link'
+
+        api.withUndo('插入公章', function () {
+            if (options.everyPage) {
+                const sections = doc.Sections
+                for (let i = 1; i <= sections.Count; i++) {
+                    const section = sections.Item(i)
+                    const shape = section.Headers.Item(1).Shapes.AddPicture(path, link, !link)
+                    positionShape(shape, section.PageSetup, options)
+                }
+                return
+            }
+
+            const inline = api.getSelection().Range.InlineShapes.AddPicture(path, link, !link)
+            positionShape(inline.ConvertToShape(), doc.PageSetup, options)
+        })
+
+        api.getApp().StatusBar = options.everyPage ? '已在各节页眉插入公章' : '公章已插入'
+    }
+
+    function openDialog() {
+        const dpr = global.devicePixelRatio || 1
+        api.getApp().ShowDialog(
+            api.getUrlPath() + '/ui/seal.html',
+            '插入公章',
+            Math.round(520 * dpr),
+            Math.round(500 * dpr),
+            true
+        )
+    }
+
+    global.GwSeal = {
+        pickPicture: pickPicture,
+        insertSeal: insertSeal,
+        openDialog: openDialog
+    }
+})(window)

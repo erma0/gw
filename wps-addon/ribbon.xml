@@ -25,6 +25,8 @@
                     <button id="btnPaper" label="页面设置" onAction="OnAction" getImage="GetImage" screentip="打开页面设置" />
                     <button id="btnNormal" label="正文" onAction="OnAction" getImage="GetImage" screentip="三号仿宋正文" />
                     <button id="btnTitleHei" label="标题" onAction="OnAction" getImage="GetImage" screentip="二号小标宋标题，居中" />
+                    <button id="btnSeal" label="公章" onAction="OnAction" getImage="GetImage" screentip="插入公章图片" />
+                    <button id="btnProtect" label="限制编辑" onAction="OnAction" getImage="GetImage" screentip="将文档限制为只读" />
                     <button id="btnSaveAsPDF" label="PDF 副本" onAction="OnAction" getImage="GetImage" screentip="在文档目录生成 PDF" />
                 </group>
                 <group id="grpAbout" label="关于">

@@ -118,13 +118,34 @@
         api.getApp().StatusBar = '字体' + oldFont + '已替换为' + newFont
     }
 
+    function replaceAsciiFont(findText, fontName, undoName) {
+        if (!fontName) return
+        api.withUndo(undoName, function () {
+            const find = api.getSelection().Find
+            find.ClearFormatting()
+            find.Replacement.ClearFormatting()
+            find.Replacement.Font.Name = fontName
+            try { find.Replacement.Font.NameAscii = fontName } catch (e) { }
+            find.Execute(findText, false, false, true, false, false, true, 1, true, '^&', 2)
+        })
+        api.getApp().StatusBar = undoName + '完成：' + fontName
+    }
+
+    function replaceNumberFont(fontName) {
+        replaceAsciiFont('[0-9]', fontName, '数字字体替换')
+    }
+
+    function replaceLetterFont(fontName) {
+        replaceAsciiFont('[a-zA-Z]', fontName, '字母字体替换')
+    }
+
     function openFontChangeDialog() {
         const dpr = global.devicePixelRatio || 1
         api.getApp().ShowDialog(
             api.getUrlPath() + '/ui/font-change.html',
             '字体替换',
             Math.round(520 * dpr),
-            Math.round(430 * dpr),
+            Math.round(520 * dpr),
             true
         )
     }
@@ -142,6 +163,8 @@
         applyTitleLevel: applyTitleLevel,
         setTitleWithLevel: setTitleWithLevel,
         fontSwitch: fontSwitch,
+        replaceNumberFont: replaceNumberFont,
+        replaceLetterFont: replaceLetterFont,
         openFontChangeDialog: openFontChangeDialog
     }
 })(window)
