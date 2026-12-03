@@ -316,9 +316,12 @@
 ```powershell
 cd wps-addon
 npm install
+npm test
 $env:PATH = "C:\Windows\System32;$env:PATH"
 npx wpsjs debug
 ```
+
+自动化测试覆盖规则识别与迁移、Ribbon 控件注册和图标映射，不依赖 WPS 客户端；实机交互仍需人工确认。
 
 构建与离线安装：
 
@@ -333,7 +336,7 @@ npm run build        # 生成 dist/
 - 在线发布：登录 WPS 账号后运行 `npx wpsjs publish`，产物输出到 `wps-addon-publish/`。
 - 版本号同步：`package.json`、`js/ribbon.js` 关于信息、`manifest.xml` 描述。
 
-验收基线：`node --check` 全部 JS → `npm run build` → WPS 实机加载 → 任务窗格主要按钮操作 → 撤销检查 → 提交推送。
+验收基线：`node --check` 全部 JS → `npm test` → `npm run build` → WPS 实机加载 → 任务窗格主要按钮操作 → 撤销检查 → 提交推送。
 
 ## 14. 与原版小恐龙/不坑盒子对照
 

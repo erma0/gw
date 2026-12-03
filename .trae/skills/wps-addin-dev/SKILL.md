@@ -57,6 +57,7 @@ description: 维护本仓库的 WPS JS 加载项。用于 WPS 加载项功能开
 ```powershell
 npm install
 npm run build
+npm test
 ```
 
 调试前必须修正 PATH，否则 wpsjs 调用的 `REG QUERY` 会命中 Python Impacket 的 `reg.py`：
@@ -132,11 +133,12 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 每次提交前至少完成：
 
 1. `node --check` 所有改动 JS。
-2. `npm run build` 通过。
-3. WPS 实机加载，「公文助手」选项卡各分组和菜单正常。
-4. 涉及的操作在选区/全文两种场景下各测一次。
-5. 撤销可用，无控制台报错。
-6. 更新 `docs/wps-addon-refactor-plan.md` 的状态。
+2. `npm test` 通过（规则分类、Ribbon 控件与图标一致性）。
+3. `npm run build` 通过。
+4. WPS 实机加载，「公文助手」选项卡各分组和菜单正常。
+5. 涉及的操作在选区/全文两种场景下各测一次。
+6. 撤销可用，无控制台报错。
+7. 更新 `docs/wps-addon-refactor-plan.md` 的状态。
 
 ## 提交
 

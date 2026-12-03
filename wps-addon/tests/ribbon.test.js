@@ -1,0 +1,77 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { ROOT, createSandbox, loadScript } = require('./helpers/load-addon')
+
+const RIBBON_XML = path.join(ROOT, 'ribbon.xml')
+
+function readControls() {
+    const xml = fs.readFileSync(RIBBON_XML, 'utf8')
+    const controls = []
+    const re = /<(button|menu)\b([^>]*)>/g
+    let match
+    while ((match = re.exec(xml))) {
+        const attrs = match[2]
+        const id = /\bid="([^"]+)"/.exec(attrs)
+        if (id) controls.push({ tag: match[1], id: id[1], attrs: attrs })
+    }
+    return { xml: xml, controls: controls }
+}
+
+function loadRibbon() {
+    const warnings = []
+    const errors = []
+    const sandbox = createSandbox({
+        GwApi: {
+            showError(err) { errors.push(err) },
+            ribbon: null
+        },
+        console: {
+            log() {},
+            error() {},
+            warn(message) { warnings.push(String(message)) }
+        }
+    })
+    loadScript(sandbox, 'js/ribbon.js')
+    return { sandbox: sandbox, warnings: warnings, errors: errors }
+}
+
+test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
+    const { xml, controls } = readControls()
+
+    assert.equal((xml.match(/<group\b/g) || []).length, 9)
+    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 3)
+    assert.ok(controls.length > 100)
+
+    const ids = controls.map(function (item) { return item.id })
+    assert.equal(new Set(ids).size, ids.length, '存在重复控件 id')
+
+    const { sandbox, warnings } = loadRibbon()
+    controls.forEach(function (item) {
+        if (item.tag !== 'button') return
+        assert.match(item.attrs, /onAction="OnAction"/, item.id + ' 缺少 onAction')
+        sandbox.OnAction({ Id: item.id })
+    })
+    assert.deepEqual(warnings, [], '有按钮未注册到 ACTIONS')
+
+    sandbox.OnAction({ Id: 'btnNotExist' })
+    assert.equal(warnings.length, 1, '未注册控件应输出警告')
+})
+
+test('功能区：每个 getImage 控件都有对应图标文件', () => {
+    const { controls } = readControls()
+    const { sandbox } = loadRibbon()
+    const withImage = controls.filter(function (item) {
+        return /getImage="GetImage"/.test(item.attrs)
+    })
+
+    assert.ok(withImage.length >= 80)
+    withImage.forEach(function (item) {
+        const relative = sandbox.GetImage({ Id: item.id })
+        assert.ok(relative.startsWith('images/icons/'), item.id + ' 未映射图标')
+        assert.ok(fs.existsSync(path.join(ROOT, relative)), item.id + ' 图标缺失：' + relative)
+    })
+
+    assert.equal(sandbox.GetImage({ Id: 'btnNotExist' }), '')
+})

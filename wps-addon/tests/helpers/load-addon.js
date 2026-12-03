@@ -1,0 +1,25 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+const ROOT = path.resolve(__dirname, '..', '..')
+
+function createSandbox(overrides) {
+    const sandbox = Object.assign({
+        console: { log() {}, warn() {}, error() {} },
+        alert() {},
+        confirm: () => true,
+        prompt: () => null
+    }, overrides)
+    sandbox.window = sandbox
+    vm.createContext(sandbox)
+    return sandbox
+}
+
+function loadScript(sandbox, relativePath) {
+    const file = path.join(ROOT, relativePath)
+    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: file })
+    return sandbox
+}
+
+module.exports = { ROOT, createSandbox, loadScript }

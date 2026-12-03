@@ -414,6 +414,11 @@
         applyBuiltin: applyBuiltin,
         createDocumentStyles: createDocumentStyles,
         fullFormat: fullFormat,
-        openEditor: openEditor
+        openEditor: openEditor,
+        getParagraphInfo: getParagraphInfo,
+        isHeadingMatch: isHeadingMatch,
+        isTitleCandidate: isTitleCandidate,
+        detectRule: detectRule,
+        isWholeDocument: isWholeDocument
     }
 })(window)

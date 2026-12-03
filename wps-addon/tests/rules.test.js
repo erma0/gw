@@ -1,0 +1,157 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { createSandbox, loadScript } = require('./helpers/load-addon')
+
+function clone(value) {
+    return JSON.parse(JSON.stringify(value))
+}
+
+function loadRules(initialSettings) {
+    const state = {
+        data: initialSettings || { fonts: {}, rules: [], rulesVersion: 1 },
+        saves: 0
+    }
+    const GwSettings = {
+        get() { return state.data },
+        save(next) {
+            state.data = next
+            state.saves += 1
+            return next
+        }
+    }
+    const sandbox = createSandbox({ GwApi: {}, GwSettings: GwSettings })
+    loadScript(sandbox, 'js/rules.js')
+    return { rules: sandbox.GwRules, state }
+}
+
+function paragraphInfo(text, listString) {
+    return {
+        text: text,
+        listString: listString || '',
+        full: ((listString || '') + text).trim()
+    }
+}
+
+test('默认规则：文件标题居中，一至四级标题首行缩进 2 字符', () => {
+    const { rules } = loadRules()
+    const byId = {}
+    rules.DEFAULT_RULES.forEach(function (rule) { byId[rule.id] = rule })
+
+    assert.equal(byId.title.paragraph.alignment, 1)
+    assert.equal(byId.title.paragraph.firstLineIndent, 0)
+
+    ;['title1', 'title2', 'title3', 'title4'].forEach(function (id, index) {
+        assert.equal(byId[id].paragraph.alignment, 0, id + ' 应左对齐')
+        assert.equal(byId[id].paragraph.firstLineIndent, 2, id + ' 应缩进 2 字符')
+        assert.equal(byId[id].paragraph.outlineLevel, index + 1)
+    })
+
+    assert.equal(byId.body.paragraph.firstLineIndent, 2)
+})
+
+test('段落信息：清理控制符并读取自动编号', () => {
+    const { rules } = loadRules()
+
+    const info = rules.getParagraphInfo({
+        Range: { Text: '总体要求\r\a', ListFormat: { ListString: '一、' } }
+    })
+    assert.equal(info.text, '总体要求')
+    assert.equal(info.listString, '一、')
+    assert.equal(info.full, '一、总体要求')
+
+    const noList = rules.getParagraphInfo({
+        Range: {
+            Text: '正文内容\r',
+            get ListFormat() { throw new Error('无列表') }
+        }
+    })
+    assert.equal(noList.listString, '')
+    assert.equal(noList.full, '正文内容')
+})
+
+test('规则识别：文件标题与一至四级标题', () => {
+    const { rules } = loadRules()
+    const list = rules.DEFAULT_RULES
+    const detect = function (text, listString, first, selectionOnly) {
+        return rules.detectRule(list, paragraphInfo(text, listString), !!first, !!selectionOnly).id
+    }
+
+    assert.equal(detect('关于印发安全生产责任清单的通知', '', true), 'title')
+    assert.equal(detect('一、总体要求', '', false), 'title1')
+    assert.equal(detect('（二）工作目标', '', false), 'title2')
+    assert.equal(detect('1.加强组织领导', '', false), 'title3')
+    assert.equal(detect('（3）具体措施', '', false), 'title4')
+    assert.equal(detect('总体要求', '一、', false), 'title1')
+    assert.equal(detect('总体要求', '一、', true), 'title1')
+})
+
+test('规则识别：长正文、句号结尾不误判为标题', () => {
+    const { rules } = loadRules()
+    const list = rules.DEFAULT_RULES
+    const detect = function (text, first, selectionOnly) {
+        return rules.detectRule(list, paragraphInfo(text), !!first, !!selectionOnly).id
+    }
+
+    assert.equal(detect('一、' + '甲'.repeat(60), false), 'body')
+    assert.equal(detect('（一）本段为正文内容。', false), 'body')
+    assert.equal(detect('这是普通正文内容。', false), 'body')
+    assert.equal(detect('关于印发安全生产责任清单的通知', true, true), 'body')
+})
+
+test('全选判定：仅覆盖整篇文档才算全文', () => {
+    const { rules } = loadRules()
+    const doc = { Content: { Start: 0, End: 100 } }
+
+    assert.equal(rules.isWholeDocument({ Start: 1, End: 98 }, doc), true)
+    assert.equal(rules.isWholeDocument({ Start: 20, End: 50 }, doc), false)
+    assert.equal(rules.isWholeDocument(null, doc), false)
+})
+
+test('旧设置迁移：标题缩进 0 改为 2，自定义缩进保持不变', () => {
+    const { rules: loaded } = loadRules()
+    const legacy = clone(loaded.DEFAULT_RULES)
+    legacy.forEach(function (rule) {
+        if (rule.id === 'title1') rule.paragraph.firstLineIndent = 0
+        if (rule.id === 'title2') rule.paragraph.firstLineIndent = 0
+        if (rule.id === 'title3') rule.paragraph.firstLineIndent = 3
+    })
+    legacy.push({
+        id: 'custom', name: '自定义', enabled: true,
+        matchType: 'regex', pattern: '^【.*】', fontRole: 'body',
+        paragraph: { alignment: 0, firstLineIndent: 0, outlineLevel: 10 }
+    })
+
+    const { rules, state } = loadRules({ fonts: {}, rules: legacy, rulesVersion: 1 })
+    const migrated = rules.getRules()
+    const byId = {}
+    migrated.forEach(function (rule) { byId[rule.id] = rule })
+
+    assert.equal(byId.title1.paragraph.firstLineIndent, 2)
+    assert.equal(byId.title2.paragraph.firstLineIndent, 2)
+    assert.equal(byId.title3.paragraph.firstLineIndent, 3)
+    assert.equal(byId.custom.paragraph.firstLineIndent, 0)
+    assert.equal(state.data.rulesVersion, 2)
+    assert.ok(state.saves >= 1)
+})
+
+test('缺少 rulesVersion 的旧设置同样迁移', () => {
+    const { rules: loaded } = loadRules()
+    const legacy = clone(loaded.DEFAULT_RULES)
+    legacy.forEach(function (rule) {
+        if (rule.id === 'title4') rule.paragraph.firstLineIndent = 0
+    })
+
+    const { rules, state } = loadRules({ fonts: {}, rules: legacy })
+    const title4 = rules.getRules().find(function (rule) { return rule.id === 'title4' })
+
+    assert.equal(title4.paragraph.firstLineIndent, 2)
+    assert.equal(state.data.rulesVersion, 2)
+})
+
+test('空规则自动补全内置规则', () => {
+    const { rules } = loadRules({ fonts: {}, rules: [], rulesVersion: 2 })
+    const result = rules.getRules()
+
+    assert.equal(result.map(function (rule) { return rule.id }).join(','),
+        'title,title1,title2,title3,title4,body')
+})
