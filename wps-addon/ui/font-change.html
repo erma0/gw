@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>字体替换</title>
+    <link rel="stylesheet" href="settings.css">
+    <style>
+        main { padding: 24px; }
+        .field { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+        .field span { width: 84px; color: var(--muted); }
+        .field input { flex: 1; width: auto; height: 32px; }
+        .tip { color: var(--muted); font-size: 13px; margin: 4px 0 24px 96px; }
+        footer { justify-content: flex-end; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <main>
+            <div class="field">
+                <span>原字体</span>
+                <input id="oldFont" list="fontList" placeholder="例如：仿宋_GB2312">
+            </div>
+            <div class="field">
+                <span>新字体</span>
+                <input id="newFont" list="fontList" placeholder="例如：仿宋">
+            </div>
+            <p class="tip">替换整篇文档中指定的中文字体。</p>
+            <datalist id="fontList"></datalist>
+        </main>
+        <footer>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="apply" class="primary">开始替换</button>
+        </footer>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/commands/format.js"></script>
+    <script src="font-change.js"></script>
+</body>
+</html>

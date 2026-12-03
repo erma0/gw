@@ -7,13 +7,26 @@
                     <button id="btnPaper" label="页面设置" size="large" onAction="OnAction" getImage="GetImage" screentip="套用 GB/T 9704—2012 页面版式" supertip="A4，上37mm、下35mm、左28mm、右26mm，每页22行、每行28字" />
                     <button id="btnInsert2" label="中文缩进" onAction="OnAction" getImage="GetImage" screentip="首行缩进2字符" />
                     <button id="btnLeft" label="段落顶格" onAction="OnAction" getImage="GetImage" screentip="取消首行缩进和左缩进" />
+                    <button id="btnHeadNoLine" label="删除页眉横线" onAction="OnAction" getImage="GetImage" screentip="删除当前页页眉横线" />
                     <button id="btnInsertPaper" label="插入横页" onAction="OnAction" getImage="GetImage" screentip="在当前页之后插入一个横向 A4 页面" />
                 </group>
-                <group id="grpFormat" label="文字格式">
+                <group id="grpTitle" label="公文标题">
                     <button id="btnTitleHei" label="公文标题" size="large" onAction="OnAction" getImage="GetImage" screentip="二号小标宋，居中" />
+                    <dynamicMenu id="mnuTitle1" label="标题一、" keytip="1" getContent="GetTitleMenuContent" getImage="GetImage" screentip="选中文字时设置序号和格式；未选中时只设置序号" />
+                    <dynamicMenu id="mnuTitle2" label="标题(一)" keytip="2" getContent="GetTitleMenuContent" getImage="GetImage" screentip="选中文字时设置序号和格式；未选中时只设置序号" />
+                    <dynamicMenu id="mnuTitle3" label="标题1." keytip="3" getContent="GetTitleMenuContent" getImage="GetImage" screentip="选中文字时设置序号和格式；未选中时只设置序号" />
+                    <dynamicMenu id="mnuTitle4" label="标题(1)" keytip="4" getContent="GetTitleMenuContent" getImage="GetImage" screentip="选中文字时设置序号和格式；未选中时只设置序号" />
+                </group>
+                <group id="grpFormat" label="文字格式">
                     <button id="btnNormal" label="公文正文" size="large" onAction="OnAction" getImage="GetImage" screentip="三号仿宋" />
+                    <button id="btnHead" label="三号黑体" onAction="OnAction" getImage="GetImage" screentip="版头、密级等文字" />
+                    <button id="btnName" label="三号楷体" onAction="OnAction" getImage="GetImage" screentip="签发人姓名" />
+                    <button id="btnFoot" label="四号仿宋" onAction="OnAction" getImage="GetImage" screentip="版记部分文字" />
                     <toggleButton id="btnUnderDot" label="着重号" onAction="OnAction" getImage="GetImage" getPressed="OnGetPressed" screentip="给所选文字加着重号" />
                     <toggleButton id="btnHideFont" label="隐藏文字" onAction="OnAction" getImage="GetImage" getPressed="OnGetPressed" screentip="显示或隐藏所选文字" />
+                    <button id="btnFontSettings" label="字体设置" onAction="OnAction" getImage="GetImage" screentip="设置公文各级字体" />
+                    <button id="btnFontChangeDialog" label="字体替换" onAction="OnAction" getImage="GetImage" screentip="批量替换文档字体" />
+                    <button id="btnNum2Txt" label="编号转文字" onAction="OnAction" getImage="GetImage" screentip="将自动编号转换为文字" />
                 </group>
                 <group id="grpInsert" label="插入">
                     <button id="btnDate" label="插入日期" onAction="OnAction" getImage="GetImage" screentip="插入公文格式日期，例如 2026年12月3日" />
@@ -30,3 +43,4 @@
         </tabs>
     </ribbon>
 </customUI>
+

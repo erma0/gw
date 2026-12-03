@@ -22,35 +22,12 @@
         exportCreateHeadingBookmarks: 1
     }
 
-    const DEFAULT_FONTS = {
-        title: { name: '方正小标宋简体', size: 21.75 },
-        title1: { name: '黑体', size: 15.75 },
-        title2: { name: '楷体', size: 15.75 },
-        title3: { name: '仿宋', size: 15.75 },
-        title4: { name: '仿宋', size: 15.75 },
-        body: { name: '仿宋', size: 15.75 },
-        head: { name: '黑体', size: 15.75 },
-        name: { name: '楷体', size: 15.75 },
-        foot: { name: '仿宋', size: 14.25 },
-        pageNumber: { name: '宋体', size: 14.25 }
-    }
-
-    const DEFAULT_PAGE = {
-        top: 37,
-        bottom: 35,
-        left: 28,
-        right: 26,
-        footer: 24.7,
-        chars: 28,
-        lines: 22,
-        fixedLineSpacing: 0,
-        gongwenLayout: true,
-        bodyFont: DEFAULT_FONTS.body.name,
-        latinFont: 'Times New Roman'
-    }
-
     function getApp() {
         return global.Application
+    }
+
+    function getSettings() {
+        return global.GwSettings.get()
     }
 
     function getDocument() {
@@ -105,6 +82,11 @@
         return dot > 0 ? name.substring(0, dot) : name
     }
 
+    function getUrlPath() {
+        const url = document.location.toString()
+        return url.substring(0, url.lastIndexOf('/'))
+    }
+
     function showError(err, title) {
         const text = err && err.message ? err.message : String(err)
         try { getApp().StatusBar = text } catch (e) { }
@@ -127,14 +109,16 @@
     function applyPageSetup(options) {
         const app = getApp()
         const doc = getDocument()
-        const cfg = Object.assign({}, DEFAULT_PAGE, options)
+        const settings = getSettings()
+        const cfg = Object.assign({}, settings.page, options)
+        const bodyFont = settings.fonts.body
 
         withUndo('公文页面设置', function () {
             try {
                 const normal = doc.Styles.Item(-1)
-                normal.Font.NameFarEast = cfg.bodyFont
-                if (cfg.latinFont) normal.Font.Name = cfg.latinFont
-                if (cfg.gongwenLayout) normal.Font.Size = 16
+                normal.Font.NameFarEast = bodyFont.name
+                if (settings.general.latinFont) normal.Font.Name = settings.general.latinFont
+                if (cfg.gongwenLayout) normal.Font.Size = bodyFont.size
             } catch (e) {
                 console.warn('默认字体设置失败', e)
             }
@@ -159,23 +143,27 @@
                         pageSetup.CharsLine = cfg.chars
                         pageSetup.LinesPage = cfg.lines
                     }
-                    if (cfg.fixedLineSpacing > 0) {
+                    if (cfg.allowLineSpacing) {
                         section.Range.ParagraphFormat.LineSpacingRule = ENUM.lineSpaceExactly
-                        section.Range.ParagraphFormat.LineSpacing = cfg.fixedLineSpacing
+                        section.Range.ParagraphFormat.LineSpacing = cfg.lineSpacing
                     }
                 } else {
                     pageSetup.PageWidth = app.CentimetersToPoints(29.7)
                     pageSetup.PageHeight = app.CentimetersToPoints(21)
                 }
             }
+
+            if (cfg.embedFonts) {
+                doc.EmbedTrueTypeFonts = true
+                doc.SaveSubsetFonts = true
+            }
         })
     }
 
-    global.GwApi = {
+    const api = {
         ENUM: ENUM,
-        FONTS: DEFAULT_FONTS,
-        PAGE: DEFAULT_PAGE,
         getApp: getApp,
+        getSettings: getSettings,
         getDocument: getDocument,
         getSelection: getSelection,
         withUndo: withUndo,
@@ -184,9 +172,19 @@
         cmToPoints: cmToPoints,
         joinPath: joinPath,
         getDocumentBaseName: getDocumentBaseName,
+        getUrlPath: getUrlPath,
         showError: showError,
         openUrl: openUrl,
         hasSelection: hasSelection,
         applyPageSetup: applyPageSetup
     }
+
+    Object.defineProperty(api, 'FONTS', {
+        get: function () { return getSettings().fonts }
+    })
+    Object.defineProperty(api, 'PAGE', {
+        get: function () { return getSettings().page }
+    })
+
+    global.GwApi = api
 })(window)

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>公文设置</title>
+    <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+    <div class="app">
+        <header class="tabs">
+            <button class="tab active" data-tab="page">页面</button>
+            <button class="tab" data-tab="fonts">字体</button>
+            <button class="tab" data-tab="general">常规</button>
+        </header>
+
+        <main>
+            <section id="page" class="panel active">
+                <div class="grid">
+                    <label>上边距(mm)<input id="top" type="number" step="0.1"></label>
+                    <label>下边距(mm)<input id="bottom" type="number" step="0.1"></label>
+                    <label>左边距(mm)<input id="left" type="number" step="0.1"></label>
+                    <label>右边距(mm)<input id="right" type="number" step="0.1"></label>
+                    <label>页脚距离(mm)<input id="footer" type="number" step="0.1"></label>
+                </div>
+
+                <div class="row">
+                    <label class="check"><input id="gongwenLayout" type="checkbox">公文版式（22行×28字）</label>
+                    <label class="check"><input id="embedFonts" type="checkbox">嵌入字体</label>
+                </div>
+
+                <div class="grid">
+                    <label>每页行数<input id="lines" type="number"></label>
+                    <label>每行字数<input id="chars" type="number"></label>
+                </div>
+
+                <div class="row">
+                    <label class="check"><input id="allowLineSpacing" type="checkbox">固定行距</label>
+                    <label>磅值<input id="lineSpacing" type="number" step="0.5"></label>
+                </div>
+            </section>
+
+            <section id="fonts" class="panel">
+                <div class="font-table" id="fontTable"></div>
+            </section>
+
+            <section id="general" class="panel">
+                <div class="grid single">
+                    <label>西文字体<input id="latinFont" list="fontList"></label>
+                    <label>数字字体<input id="numberFont" list="fontList"></label>
+                    <label>图片 DPI<input id="dpi" type="number"></label>
+                </div>
+            </section>
+
+            <datalist id="fontList"></datalist>
+        </main>
+
+        <footer>
+            <button id="reset" class="ghost">恢复默认</button>
+            <div class="spacer"></div>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="save" class="primary">保存并应用</button>
+        </footer>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/commands/layout.js"></script>
+    <script src="settings-page.js"></script>
+</body>
+</html>
