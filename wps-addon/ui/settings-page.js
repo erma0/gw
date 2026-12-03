@@ -47,6 +47,7 @@
         $('latinFont').value = general.latinFont
         $('numberFont').value = general.numberFont
         $('dpi').value = general.dpi
+        $('speakRate').value = general.speakRate || 1
     }
 
     function renderFonts() {
@@ -97,6 +98,7 @@
         settings.general.latinFont = $('latinFont').value.trim() || settings.general.latinFont
         settings.general.numberFont = $('numberFont').value.trim() || settings.general.numberFont
         settings.general.dpi = readNumber('dpi', settings.general.dpi)
+        settings.general.speakRate = readNumber('speakRate', 1)
 
         const invalid = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'pageNumberStart'].filter(function (key) {
             return !(settings.page[key] > 0)

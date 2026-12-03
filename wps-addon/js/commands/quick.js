@@ -147,7 +147,7 @@
 
         const utterance = new global.SpeechSynthesisUtterance(text)
         utterance.lang = 'zh-CN'
-        utterance.rate = 1
+        utterance.rate = Number(api.getSettings().general.speakRate) || 1
         utterance.onend = function () {
             try { api.getApp().StatusBar = '朗读结束' } catch (e) { }
         }

@@ -32,7 +32,8 @@
         general: {
             latinFont: 'Times New Roman',
             numberFont: 'Times New Roman',
-            dpi: 200
+            dpi: 200,
+            speakRate: 1
         },
         seal: {
             path: '',

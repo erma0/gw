@@ -27,7 +27,8 @@
             path: $('path').value.trim(),
             mode: $('mode').value,
             size: size > 0 ? size : current.size,
-            position: $('position').value,            offsetX: readNumber('offsetX', 0),
+            position: $('position').value,
+            offsetX: readNumber('offsetX', 0),
             offsetY: readNumber('offsetY', 0),
             everyPage: $('everyPage').checked,
             behindText: $('behindText').checked
