@@ -27,5 +27,6 @@ VBA 脚本可以实现自动排版等复杂的且个性化的操作.
 - `src/`：原 VSTO 版本，保留作迁移参考。
 - `wps-addon/`：基于 WPS 官方 JSAPI 的新版本，使用 `wpsjs` 开发和调试。
 - 重构方案与功能矩阵：`docs/wps-addon-refactor-plan.md`
+- WPS API 索引与查询工具：`docs/wps-api-index.md`、`scripts/wps-api-lookup.ps1`
 - WPS 加载项开发规范：`.trae/skills/wps-addin-dev/SKILL.md`
 

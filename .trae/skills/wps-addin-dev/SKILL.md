@@ -41,6 +41,15 @@ description: 维护本仓库的 WPS JS 加载项。用于 WPS 加载项功能开
 - `wps-addon/node_modules/wps-jsapi-declare/index.d.ts`（加载项能力、FileSystem、TaskPane 等）
 - `wps-addon/node_modules/wps-jsapi-declare/addon.wps.d.ts`（ApiEvent 事件）
 
+需要查官方语义或方法页时用目录查询脚本：
+
+```powershell
+.\scripts\wps-api-lookup.ps1 "PageSetup"
+.\scripts\wps-api-lookup.ps1 "Document 对象成员" -Open
+```
+
+索引见 `docs/wps-api-index.md`。目录缓存到 `.cache/`，不要提交。
+
 ## 环境与命令
 
 在 `wps-addon/` 下执行。
