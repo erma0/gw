@@ -12,7 +12,7 @@
         { key: 'pageNumber', label: '页码' }
     ]
 
-    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing']
+    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing', 'pageNumberStart']
 
     function $(id) {
         return document.getElementById(id)
@@ -39,6 +39,7 @@
         $('embedFonts').checked = !!page.embedFonts
         $('allowLineSpacing').checked = !!page.allowLineSpacing
         $('lineSpacing').disabled = !page.allowLineSpacing
+        $('pageNumberMode').value = page.pageNumberMode || 'outside'
     }
 
     function fillGeneral() {
@@ -87,6 +88,8 @@
         settings.page.lines = readNumber('lines', settings.page.lines)
         settings.page.chars = readNumber('chars', settings.page.chars)
         settings.page.lineSpacing = readNumber('lineSpacing', settings.page.lineSpacing)
+        settings.page.pageNumberStart = readNumber('pageNumberStart', settings.page.pageNumberStart)
+        settings.page.pageNumberMode = $('pageNumberMode').value
         settings.page.gongwenLayout = $('gongwenLayout').checked
         settings.page.embedFonts = $('embedFonts').checked
         settings.page.allowLineSpacing = $('allowLineSpacing').checked
@@ -95,11 +98,11 @@
         settings.general.numberFont = $('numberFont').value.trim() || settings.general.numberFont
         settings.general.dpi = readNumber('dpi', settings.general.dpi)
 
-        const invalid = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars'].filter(function (key) {
+        const invalid = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'pageNumberStart'].filter(function (key) {
             return !(settings.page[key] > 0)
         })
         if (invalid.length) {
-            alert('页边距、行数和字数必须大于 0')
+            alert('页边距、行数、字数和起始页码必须大于 0')
             return null
         }
 

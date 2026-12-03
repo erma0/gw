@@ -1,6 +1,6 @@
 (function (global) {
     const api = global.GwApi
-    const PAGE_FIELD = 33
+    const EMPTY_FIELD = -1
     const ALIGN_LEFT = 0
     const ALIGN_CENTER = 1
     const ALIGN_RIGHT = 2
@@ -15,33 +15,51 @@
         }
     }
 
-    function addPageField(footer, alignment) {
+    function addPageField(footer, alignment, rightIndent, firstLineIndent) {
         const font = GwSettings.get().fonts.pageNumber
         const range = footer.Range
 
         clearRange(range)
         range.ParagraphFormat.Alignment = alignment
         try {
-            footer.PageNumbers.NumberStyle = 57
-            footer.PageNumbers.Add(alignment, false)
-        } catch (e) {
-            range.Collapse(0)
-            range.Fields.Add(range, PAGE_FIELD)
-            footer.Range.InsertBefore('— ')
-            footer.Range.InsertAfter(' —')
-        }
+            if (rightIndent) range.ParagraphFormat.CharacterUnitRightIndent = rightIndent
+            if (firstLineIndent) range.ParagraphFormat.CharacterUnitFirstLineIndent = firstLineIndent
+        } catch (e) { }
+
+        range.Text = '— '
+        range.Collapse(0)
+        range.Fields.Add(range, EMPTY_FIELD, 'PAGE \\* Arabic')
+
+        const tail = footer.Range
+        tail.Collapse(0)
+        tail.InsertAfter(' —')
 
         try {
-            footer.Range.Font.Name = font.name
-            footer.Range.Font.NameFarEast = font.name
-            footer.Range.Font.Size = font.size
-        } catch (e) { }
+            const full = footer.Range
+            full.Font.Name = font.name
+            full.Font.NameFarEast = font.name
+            full.Font.Size = font.size
+            full.Font.Bold = font.bold ? 1 : 0
+            full.Font.Italic = font.italic ? 1 : 0
+        } catch (e) {
+            console.warn('设置页码字体失败', e)
+        }
     }
 
     function applyPageNumbers(mode) {
         const doc = api.getDocument()
         const settings = GwSettings.get()
         const startNumber = Number(settings.page.pageNumberStart) || 1
+
+        if (mode === 'outside') {
+            let pages = 1
+            try { pages = doc.ComputeStatistics(2) } catch (e) { }
+            if (pages <= 1) {
+                alert('文档仅一页时无法设置外侧页码')
+                return
+            }
+        }
+
         settings.page.pageNumberMode = mode
         GwSettings.save(settings)
 
@@ -64,12 +82,11 @@
                     addPageField(odd, ALIGN_CENTER)
                 } else {
                     section.PageSetup.OddAndEvenPagesHeaderFooter = true
-                    addPageField(odd, ALIGN_RIGHT)
-                    addPageField(even, ALIGN_LEFT)
+                    addPageField(odd, ALIGN_RIGHT, 1)
+                    addPageField(even, ALIGN_LEFT, 0, 1)
                 }
 
                 try {
-                    odd.PageNumbers.NumberStyle = 57
                     odd.PageNumbers.RestartNumberingAtSection = i === 1
                     if (i === 1) odd.PageNumbers.StartingNumber = startNumber
                 } catch (e) {

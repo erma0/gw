@@ -13,7 +13,7 @@
         $('path').value = seal.path || ''
         $('mode').value = seal.mode || 'embed'
         $('size').value = seal.size
-        $('position').value = seal.position || 'bottom-right'
+        $('position').value = seal.position || 'cursor'
         $('offsetX').value = seal.offsetX
         $('offsetY').value = seal.offsetY
         $('everyPage').checked = !!seal.everyPage
@@ -27,8 +27,7 @@
             path: $('path').value.trim(),
             mode: $('mode').value,
             size: size > 0 ? size : current.size,
-            position: $('position').value,
-            offsetX: readNumber('offsetX', 0),
+            position: $('position').value,            offsetX: readNumber('offsetX', 0),
             offsetY: readNumber('offsetY', 0),
             everyPage: $('everyPage').checked,
             behindText: $('behindText').checked

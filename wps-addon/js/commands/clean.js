@@ -224,8 +224,28 @@
         api.getApp().StatusBar = '已清除混乱格式'
     }
 
-    function convertLineBreaksToParagraphs() {
-        if (!hasSelectionOrConfirm('换行符转回车')) return
+    function reflowParagraphs() {
+        if (!hasSelectionOrConfirm('断行重排')) return
+        const selectionOnly = api.getSelection().Characters.Count > 1
+        api.withUndo('断行重排', function () {
+            wordReplace(true, '([!。：！？])^13@', '\\1', selectionOnly)
+        })
+        api.getApp().StatusBar = '断行重排完成'
+    }
+
+    function removeSelectionSpaces() {
+        const selection = api.getSelection()
+        if (selection.Characters.Count <= 1) {
+            alert('请先选定要删除空格的范围')
+            return
+        }
+        api.withUndo('删除选定空格', function () {
+            wordReplace(false, ' ', '', true)
+        })
+        api.getApp().StatusBar = '已删除选定范围内的半角空格'
+    }
+
+    function convertLineBreaksToParagraphs() {        if (!hasSelectionOrConfirm('换行符转回车')) return
         const selectionOnly = api.getSelection().Characters.Count > 1
         api.withUndo('换行符转回车', function () {
             wordReplace(false, '^l', '^p', selectionOnly)
@@ -277,9 +297,9 @@
             wordReplace(true, '([0-9])。([0-9])', '\\1.\\2', selectionOnly)
             const pairs = [
                 ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
-                ['（', '('], ['）', ')'], ['【', '['], ['】', ']'],
+                ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
                 ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"],
-                ['——', '--'], ['……', '...'], ['～', '~'], ['、', ',']
+                ['——', '--'], ['—', '-'], ['……', '...'], ['～', '~'], ['、', ',']
             ]
             pairs.forEach(function (pair) {
                 wordReplace(false, pair[0], pair[1], selectionOnly)
@@ -327,6 +347,8 @@
         removeTableEmptyRows: removeTableEmptyRows,
         removeHeaderWatermark: removeHeaderWatermark,
         removeMessyFormatting: removeMessyFormatting,
+        reflowParagraphs: reflowParagraphs,
+        removeSelectionSpaces: removeSelectionSpaces,
         convertLineBreaksToParagraphs: convertLineBreaksToParagraphs,
         addSpaceBetweenChineseAndLatin: addSpaceBetweenChineseAndLatin,
         punctuationToChinese: punctuationToChinese,

@@ -38,11 +38,11 @@
             path: '',
             mode: 'embed',
             size: 4.2,
-            position: 'bottom-right',
+            position: 'cursor',
             offsetX: 0,
             offsetY: 0,
             everyPage: false,
-            behindText: true
+            behindText: false
         },
         rules: [],
         rulesAutoNumber: false,

@@ -76,7 +76,19 @@
             }
 
             const inline = api.getSelection().Range.InlineShapes.AddPicture(path, link, !link)
-            positionShape(inline.ConvertToShape(), doc.PageSetup, options)
+            const shape = inline.ConvertToShape()
+
+            if (options.position === 'cursor') {
+                shape.LockAspectRatio = -1
+                if (Number(options.size) > 0) {
+                    shape.Width = app.CentimetersToPoints(Number(options.size))
+                }
+                shape.WrapFormat.Type = options.behindText === false ? 3 : 5
+                try { shape.ZOrder(options.behindText === false ? 4 : 5) } catch (e) { }
+                return
+            }
+
+            positionShape(shape, doc.PageSetup, options)
         })
 
         api.getApp().StatusBar = options.everyPage ? '已在各节页眉插入公章' : '公章已插入'

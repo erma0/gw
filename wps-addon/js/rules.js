@@ -35,12 +35,12 @@
     ]
 
     const STYLE_NAMES = {
-        title: '公文标题',
-        title1: '公文一级标题',
-        title2: '公文二级标题',
-        title3: '公文三级标题',
-        title4: '公文四级标题',
-        body: '公文正文'
+        title: '公文:标题',
+        title1: '公文:1级标题',
+        title2: '公文:2级标题',
+        title3: '公文:3级标题',
+        title4: '公文:4级标题',
+        body: '公文:正文(缩进)'
     }
 
     function clone(value) {
@@ -165,91 +165,85 @@
         })
     }
 
-    function ensureDocumentStyles() {
-        const doc = api.getDocument()
-        const styles = {}
-
-        getRules().forEach(function (rule) {
-            const name = STYLE_NAMES[rule.id]
-            if (!name) return
-
-            let style
-            try {
-                style = doc.Styles.Item(name)
-            } catch (e) {
-                style = doc.Styles.Add(name, 1)
-            }
-
-            const font = resolveFont(rule)
-            if (font) {
-                style.Font.Name = font.name
-                style.Font.NameFarEast = font.name
-                style.Font.Size = font.size
-                style.Font.Bold = font.bold ? 1 : 0
-                style.Font.Italic = font.italic ? 1 : 0
-            }
-
-            const paragraph = rule.paragraph || {}
-            const format = style.ParagraphFormat
-            if (typeof paragraph.alignment === 'number') format.Alignment = paragraph.alignment
-            if (typeof paragraph.firstLineIndent === 'number') format.CharacterUnitFirstLineIndent = paragraph.firstLineIndent
-            if (typeof paragraph.outlineLevel === 'number') format.OutlineLevel = paragraph.outlineLevel
-            if (paragraph.lineSpacingRule !== undefined) format.LineSpacingRule = paragraph.lineSpacingRule
-            if (paragraph.lineSpacing !== undefined) format.LineSpacing = paragraph.lineSpacing
-
-            styles[rule.id] = style
-        })
-
-        return styles
+    function getOrCreateStyle(doc, name) {
+        try {
+            return { style: doc.Styles.Item(name), created: false }
+        } catch (e) {
+            return { style: doc.Styles.Add(name, 1), created: true }
+        }
     }
 
-    function applyDocumentStyles() {
-        if (!confirm('将创建或更新“公文标题、公文正文、公文各级标题”样式，并按当前规则套用到全文。是否继续？')) return
+    function setStyleFont(style, font) {
+        if (!font) return
+        style.Font.NameFarEast = font.name
+        style.Font.Size = font.size
+        style.Font.Bold = font.bold ? 1 : 0
+        style.Font.Italic = font.italic ? 1 : 0
+        try { style.BaseStyle = -1 } catch (e) { }
+    }
+
+    function ensureDocumentStyles() {
+        const doc = api.getDocument()
+        const fonts = api.getSettings().fonts
+        const result = {}
+
+        const title = getOrCreateStyle(doc, STYLE_NAMES.title)
+        setStyleFont(title.style, fonts.title)
+        title.style.ParagraphFormat.Alignment = api.ENUM.alignCenter
+        result.title = title.style
+
+        const headings = [
+            { id: 'title1', outline: 1, numberStyle: 39, format: '%1、' },
+            { id: 'title2', outline: 2, numberStyle: 39, format: '（%1）' },
+            { id: 'title3', outline: 3, numberStyle: 0, format: '%1．' },
+            { id: 'title4', outline: 4, numberStyle: 0, format: '（%1）' }
+        ]
+
+        headings.forEach(function (def) {
+            const item = getOrCreateStyle(doc, STYLE_NAMES[def.id])
+            setStyleFont(item.style, fonts[def.id])
+            item.style.ParagraphFormat.OutlineLevel = def.outline
+
+            if (item.created) {
+                try {
+                    const template = doc.ListTemplates.Add(false)
+                    const level = template.ListLevels.Item(1)
+                    level.NumberStyle = def.numberStyle
+                    level.NumberFormat = def.format
+                    level.TrailingCharacter = 2
+                    level.TextPosition = 0
+                    level.NumberPosition = 0
+                    item.style.LinkToListTemplate(template)
+                } catch (e) {
+                    console.warn('创建样式编号失败：' + STYLE_NAMES[def.id], e)
+                }
+            }
+
+            result[def.id] = item.style
+        })
+
+        const body = getOrCreateStyle(doc, '公文:正文')
+        setStyleFont(body.style, fonts.body)
+        try { body.style.ParagraphFormat.CharacterUnitFirstLineIndent = 0 } catch (e) { }
+
+        const bodyIndent = getOrCreateStyle(doc, '公文:正文(缩进)')
+        setStyleFont(bodyIndent.style, fonts.body)
+        bodyIndent.style.ParagraphFormat.CharacterUnitFirstLineIndent = 2
+        result.body = bodyIndent.style
+
+        return result
+    }
+
+    function createDocumentStyles() {
+        if (!confirm('将创建或更新“公文:标题、公文:正文、公文:正文(缩进)、公文:各级标题”样式。是否继续？')) return
 
         const app = api.getApp()
-        const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
-        const paragraphs = selectionOnly ? selection.Paragraphs : api.getDocument().Paragraphs
-        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-        const settings = GwSettings.get()
-        let firstContentHandled = false
-        let count = 0
-
         app.ScreenUpdating = false
         try {
-            api.withUndo('应用公文样式', function () {
-                const styles = ensureDocumentStyles()
-                for (let i = 1; i <= paragraphs.Count; i++) {
-                    const paragraph = paragraphs.Item(i)
-
-                    try {
-                        if (paragraph.Range.Information(12)) continue
-                    } catch (e) { }
-
-                    const text = paragraph.Range.Text.replace(/[\r\a]/g, '').trim()
-                    if (!text) continue
-
-                    const matched = detectRule(rules, text, !firstContentHandled, selectionOnly)
-                    firstContentHandled = true
-                    if (!matched) continue
-
-                    const style = styles[matched.id]
-                    if (style) {
-                        paragraph.Style = style
-                        count++
-                        if (matched.id === 'body') {
-                            try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
-                        }
-                    } else {
-                        applyRule(matched, paragraph)
-                    }
-
-                    if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
-                        GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
-                    }
-                }
+            api.withUndo('创建公文样式', function () {
+                ensureDocumentStyles()
             })
-            app.StatusBar = '已应用公文样式，共 ' + count + ' 段'
+            app.StatusBar = '公文样式已创建或更新，可在样式库中选用'
         } finally {
             app.ScreenUpdating = true
         }
@@ -322,7 +316,7 @@
         resolveFont: resolveFont,
         applyRule: applyRule,
         applyBuiltin: applyBuiltin,
-        applyDocumentStyles: applyDocumentStyles,
+        createDocumentStyles: createDocumentStyles,
         fullFormat: fullFormat,
         openEditor: openEditor
     }

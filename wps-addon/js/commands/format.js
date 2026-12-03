@@ -99,6 +99,23 @@
         replaceAsciiFont('[a-zA-Z]', fontName, '字母字体替换')
     }
 
+    const FONT_PRESETS = {
+        fsG2fs: [['仿宋_GB2312', '仿宋']],
+        fs2fsG: [['仿宋', '仿宋_GB2312']],
+        ktG2kt: [['楷体_GB2312', '楷体']],
+        kt2ktG: [['楷体', '楷体_GB2312']],
+        xbs2ht: [['方正小标宋_GBK', '黑体'], ['方正小标宋简体', '黑体']],
+        ht2xbs: [['黑体', '方正小标宋_GBK']]
+    }
+
+    function applyFontPreset(key) {
+        const pairs = FONT_PRESETS[key]
+        if (!pairs) return
+        pairs.forEach(function (pair) {
+            fontSwitch(pair[0], pair[1])
+        })
+    }
+
     function openFontChangeDialog() {
         const dpr = global.devicePixelRatio || 1
         api.getApp().ShowDialog(
@@ -121,6 +138,7 @@
         isEmphasisMarkPressed: isEmphasisMarkPressed,
         isHiddenPressed: isHiddenPressed,
         fontSwitch: fontSwitch,
+        applyFontPreset: applyFontPreset,
         replaceNumberFont: replaceNumberFont,
         replaceLetterFont: replaceLetterFont,
         openFontChangeDialog: openFontChangeDialog

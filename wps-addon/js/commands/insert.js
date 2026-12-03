@@ -84,15 +84,32 @@
     }
 
     function insertCircledNumber() {
-        const value = prompt('输入 1-20 的数字：', '1')
-        if (value === null) return
-        const number = Number(value)
-        if (!(number >= 1 && number <= 20)) {
-            alert('请输入 1-20 之间的数字')
+        const selection = api.getSelection()
+        const text = selection.Type === 2 ? selection.Text.replace(/[\s\r\a]/g, '') : ''
+        const number = Number(text)
+
+        if (!/^\d{1,2}$/.test(text) || !(number >= 1 && number <= 20)) {
+            alert('请先选中一个 1-20 的数字')
             return
         }
-        const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
-        insertText(circled.charAt(number - 1))
+
+        api.withUndo('带圈序号', function () {
+            try {
+                const template = api.getDocument().ListTemplates.Add(false)
+                const level = template.ListLevels.Item(1)
+                level.NumberFormat = '%1'
+                level.NumberStyle = 18
+                level.TrailingCharacter = 2
+                level.TextPosition = 0
+                level.NumberPosition = 0
+                level.StartAt = number
+                selection.Range.ListFormat.ApplyListTemplate(template)
+            } catch (e) {
+                console.warn('带圈列表失败，改用字符', e)
+                const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+                selection.Range.Text = circled.charAt(number - 1)
+            }
+        })
     }
 
     function insertRedHeader(multiLine) {
