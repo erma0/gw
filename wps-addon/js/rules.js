@@ -10,22 +10,22 @@
         {
             id: 'title1', name: '一级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[一二三四五六七八九十百零〇两]+、', fontRole: 'title1',
-            paragraph: { alignment: 0, firstLineIndent: 0, outlineLevel: 1 }
+            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 1 }
         },
         {
             id: 'title2', name: '二级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(][一二三四五六七八九十百零〇两]+[）)]', fontRole: 'title2',
-            paragraph: { alignment: 0, firstLineIndent: 0, outlineLevel: 2 }
+            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 2 }
         },
         {
             id: 'title3', name: '三级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^\\d+[.．、]', fontRole: 'title3',
-            paragraph: { alignment: 0, firstLineIndent: 0, outlineLevel: 3 }
+            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 3 }
         },
         {
             id: 'title4', name: '四级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(]\\d+[）)]', fontRole: 'title4',
-            paragraph: { alignment: 0, firstLineIndent: 0, outlineLevel: 4 }
+            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 4 }
         },
         {
             id: 'body', name: '正文', builtin: true, enabled: true,
@@ -60,6 +60,8 @@
         return merged
     }
 
+    const RULES_VERSION = 2
+
     function getRules() {
         const settings = GwSettings.get()
         let changed = false
@@ -75,6 +77,16 @@
                 changed = true
             }
         })
+
+        if ((settings.rulesVersion || 1) < RULES_VERSION) {
+            settings.rules.forEach(function (rule) {
+                if (/^title[1-4]$/.test(rule.id) && rule.paragraph && rule.paragraph.firstLineIndent === 0) {
+                    rule.paragraph.firstLineIndent = 2
+                }
+            })
+            settings.rulesVersion = RULES_VERSION
+            changed = true
+        }
 
         if (changed) GwSettings.save(settings)
         return settings.rules.map(normalizeRule)
@@ -279,6 +291,8 @@
             const item = getOrCreateStyle(doc, STYLE_NAMES[def.id])
             setStyleFont(item.style, fonts[def.id])
             item.style.ParagraphFormat.OutlineLevel = def.outline
+            item.style.ParagraphFormat.Alignment = 0
+            item.style.ParagraphFormat.CharacterUnitFirstLineIndent = 2
 
             if (item.created) {
                 try {

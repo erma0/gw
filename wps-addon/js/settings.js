@@ -46,6 +46,7 @@
             behindText: false
         },
         rules: [],
+        rulesVersion: 1,
         rulesAutoNumber: false,
         replaceRules: []
     }

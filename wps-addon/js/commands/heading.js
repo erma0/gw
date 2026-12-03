@@ -99,6 +99,8 @@
             stripManualNumber(paragraph, level)
             setParagraphFont(paragraph, font)
             paragraph.OutlineLevel = level
+            paragraph.Alignment = 0
+            paragraph.CharacterUnitFirstLineIndent = 2
         }
 
         const template = getHeadingTemplate(api.getDocument())

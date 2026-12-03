@@ -105,6 +105,8 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 错误统一用 `GwApi.showError(err, title)`，不要静默失败。
 - 大量操作前设置 `Application.ScreenUpdating = false`，`finally` 恢复。
 - 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格；UI 文案短。
+- 控件图标统一用 `images/icons/*.png`（32px 单色蓝），每个可见控件都写 `getImage="GetImage"`，未映射时返回空字符串而不是占位图。
+- 组右下角用 `<dialogBoxLauncher>` 放设置类入口（排版规则、字体设置、页面设置），不要做成侧边栏。
 - 旧 C# 逻辑按功能翻译，保持行为一致，除非计划文档明确要改进。
 - 自动排版走规则驱动：规则包含 pattern、matchType、font、paragraph 和 builtin 标记；前 6 条内置规则同时绑定手动按钮。
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
