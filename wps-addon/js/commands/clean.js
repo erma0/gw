@@ -43,7 +43,7 @@
             for (let i = paragraphs.Count; i >= 1; i--) {
                 if (!selectionOnly && i === paragraphs.Count) continue
                 const paragraph = paragraphs.Item(i)
-                if (paragraph.Range.Text.trim()) continue
+                if (paragraph.Range.Text.replace(/[\s\u3000]/g, '')) continue
                 if (paragraph.Range.InlineShapes.Count > 0) continue
                 paragraph.Range.Delete()
                 count++

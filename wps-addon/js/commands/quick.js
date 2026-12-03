@@ -112,6 +112,7 @@
             tail.ParagraphFormat.LineSpacing = 1
             tail.ParagraphFormat.SpaceBefore = 0
             tail.ParagraphFormat.SpaceAfter = 0
+            tail.ParagraphFormat.PageBreakBefore = 0
             tail.Font.Size = 1
         })
         api.getApp().StatusBar = '已将表后段落行距设为 1 磅'
@@ -207,10 +208,14 @@
         let paneId = app.PluginStorage.getItem(key)
 
         if (paneId) {
-            const pane = app.GetTaskPane(Number(paneId))
-            if (pane) {
-                pane.Visible = !pane.Visible
-                return
+            try {
+                const pane = app.GetTaskPane(Number(paneId))
+                if (pane) {
+                    pane.Visible = !pane.Visible
+                    return
+                }
+            } catch (e) {
+                console.warn('读取任务窗格失败，将重新创建', e)
             }
         }
 
