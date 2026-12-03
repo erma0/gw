@@ -1,6 +1,8 @@
 (function () {
     const $ = function (id) { return document.getElementById(id) }
     let rules = JSON.parse(JSON.stringify(GwRules.getRules()))
+    const originalSettings = GwSettings.get()
+    const fontDraft = JSON.parse(JSON.stringify(originalSettings.fonts))
     let selected = 0
 
     function current() {
@@ -15,7 +17,10 @@
     }
 
     function fontOf(rule) {
-        return GwRules.resolveFont(rule) || { name: '仿宋', size: 16, bold: false, italic: false }
+        if (rule.fontRole && rule.fontRole !== 'custom') {
+            return fontDraft[rule.fontRole] || { name: '仿宋', size: 16, bold: false, italic: false }
+        }
+        return rule.font || { name: '仿宋', size: 16, bold: false, italic: false }
     }
 
     function loadFontList() {
@@ -44,6 +49,7 @@
         $('ruleList').querySelectorAll('.rule-item').forEach(function (item) {
             item.addEventListener('click', function (event) {
                 if (event.target.classList.contains('rule-enabled')) return
+                if (!readForm(true)) return
                 selected = Number(item.getAttribute('data-index'))
                 renderList()
                 fillForm()
@@ -91,55 +97,89 @@
         $('lineSpacing').disabled = $('lineSpacingRule').value === ''
     }
 
-    function readForm() {
+    function readForm(showErrors) {
         const rule = current()
-        if (!rule) return
+        if (!rule) return null
 
-        rule.name = $('ruleName').value.trim() || '未命名规则'
+        function fail(message) {
+            if (showErrors) alert(message)
+            return null
+        }
+
+        const name = $('ruleName').value.trim()
+        const pattern = $('pattern').value
+        const fontSize = Number($('fontSize').value)
+        const firstLineIndent = Number($('firstLineIndent').value)
+        const lineSpacing = $('lineSpacing').value === '' ? null : Number($('lineSpacing').value)
+
+        if (!name) return fail('规则名称不能为空')
+        if (!Number.isFinite(fontSize) || fontSize < 1 || fontSize > 200) {
+            return fail('字号必须是 1-200 的数字')
+        }
+        if (!Number.isFinite(firstLineIndent) || firstLineIndent < 0 || firstLineIndent > 20) {
+            return fail('首行缩进必须是 0-20 字符')
+        }
+        if (lineSpacing !== null && (!Number.isFinite(lineSpacing) || lineSpacing < 1 || lineSpacing > 200)) {
+            return fail('行距必须是 1-200 磅')
+        }
+        if ($('matchType').value === 'regex' && pattern) {
+            try {
+                new RegExp(pattern)
+            } catch (e) {
+                return fail('正则表达式无效：\n' + e.message)
+            }
+        }
+
+        rule.name = name
         rule.enabled = $('ruleEnabled').checked
         rule.matchType = $('matchType').value
-        rule.pattern = $('pattern').value
+        rule.pattern = pattern
         rule.fontRole = $('fontRole').value
 
         const font = {
             name: $('fontName').value.trim() || '仿宋',
-            size: Number($('fontSize').value) || 16,
+            size: fontSize,
             bold: $('fontBold').checked,
             italic: $('fontItalic').checked
         }
         if (rule.fontRole === 'custom') {
             rule.font = font
         } else {
-            GwSettings.get().fonts[rule.fontRole] = font
+            fontDraft[rule.fontRole] = font
         }
 
         rule.paragraph = {
             alignment: Number($('alignment').value),
-            firstLineIndent: Number($('firstLineIndent').value) || 0,
+            firstLineIndent: firstLineIndent,
             outlineLevel: Number($('outlineLevel').value)
         }
         if ($('lineSpacingRule').value !== '') {
             rule.paragraph.lineSpacingRule = Number($('lineSpacingRule').value)
-            if ($('lineSpacing').value !== '') {
-                rule.paragraph.lineSpacing = Number($('lineSpacing').value)
-            }
+            if (lineSpacing !== null) rule.paragraph.lineSpacing = lineSpacing
         }
 
         $('status').textContent = ''
         renderList()
+        return rule
     }
 
     function save() {
-        readForm()
-        GwSettings.get().rulesAutoNumber = $('autoNumber').checked
-        GwRules.saveRules(rules)
-        GwSettings.save(GwSettings.get())
-        $('status').textContent = '已保存'
+        if (!readForm(true)) return
+        try {
+            GwRules.saveRules(rules)
+            const settings = GwSettings.get()
+            settings.fonts = fontDraft
+            settings.rulesAutoNumber = $('autoNumber').checked
+            GwSettings.save(settings)
+            $('status').textContent = '已保存'
+        } catch (e) {
+            GwApi.showError(e, '保存规则失败')
+        }
     }
 
     function addRule() {
-        readForm()
-        const bodyFont = GwSettings.get().fonts.body || { name: '仿宋', size: 16 }
+        if (!readForm(true)) return
+        const bodyFont = fontDraft.body || { name: '仿宋', size: 16 }
         rules.push({
             id: 'custom_' + Date.now(),
             name: '自定义规则',
@@ -167,7 +207,7 @@
     }
 
     function move(offset) {
-        readForm()
+        if (!readForm(true)) return
         const target = selected + offset
         if (target < 0 || target >= rules.length) return
         const temp = rules[selected]
@@ -179,8 +219,8 @@
     }
 
     function reset() {
-        if (!confirm('恢复默认排版规则？')) return
-        rules = JSON.parse(JSON.stringify(GwRules.resetRules()))
+        if (!confirm('恢复默认排版规则？\n点击“保存”后才会真正生效。')) return
+        rules = JSON.parse(JSON.stringify(GwRules.DEFAULT_RULES))
         selected = 0
         renderList()
         fillForm()
@@ -192,23 +232,15 @@
     })
 
     $('matchType').addEventListener('change', function () {
-        readForm()
+        readForm(false)
         updateControlState()
     })
 
     $('fontRole').addEventListener('change', function () {
-        const rule = current()
-        if (!rule) return
-        const previousRole = rule.fontRole
-        if (previousRole === 'custom') {
-            rule.font = {
-                name: $('fontName').value.trim() || '仿宋',
-                size: Number($('fontSize').value) || 16,
-                bold: $('fontBold').checked,
-                italic: $('fontItalic').checked
-            }
+        if (!readForm(true)) {
+            fillForm()
+            return
         }
-        rule.fontRole = $('fontRole').value
         renderList()
         fillForm()
     })

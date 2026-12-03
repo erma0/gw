@@ -56,25 +56,34 @@
         return JSON.parse(JSON.stringify(value))
     }
 
-    function merge(base, patch) {
-        if (!patch || typeof patch !== 'object') return base
-        Object.keys(patch).forEach(function (key) {
-            const value = patch[key]
-            if (Array.isArray(value)) {
-                base[key] = value.slice()
-            } else if (value && typeof value === 'object') {
-                base[key] = merge(base[key] && typeof base[key] === 'object' ? base[key] : {}, value)
-            } else if (value !== undefined) {
-                base[key] = value
-            }
-        })
-        return base
+    function normalizeByType(base, patch) {
+        if (Array.isArray(base)) {
+            return Array.isArray(patch) ? patch.slice() : base.slice()
+        }
+        if (base && typeof base === 'object') {
+            if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return clone(base)
+            const result = {}
+            Object.keys(base).forEach(function (key) {
+                result[key] = normalizeByType(base[key], patch[key])
+            })
+            Object.keys(patch).forEach(function (key) {
+                if (!(key in result)) result[key] = patch[key]
+            })
+            return result
+        }
+        if (typeof base === 'number') {
+            return typeof patch === 'number' && Number.isFinite(patch) ? patch : base
+        }
+        if (typeof base === 'boolean') return typeof patch === 'boolean' ? patch : base
+        if (typeof base === 'string') return typeof patch === 'string' ? patch : base
+        return patch === undefined ? base : patch
     }
 
     function load() {
         try {
             const raw = localStorage.getItem(KEY)
-            return raw ? merge(clone(DEFAULTS), JSON.parse(raw)) : clone(DEFAULTS)
+            if (!raw) return clone(DEFAULTS)
+            return normalizeByType(DEFAULTS, JSON.parse(raw))
         } catch (e) {
             console.warn('读取设置失败', e)
             return clone(DEFAULTS)
@@ -87,7 +96,7 @@
     }
 
     function save(settings) {
-        cache = merge(clone(DEFAULTS), settings || {})
+        cache = normalizeByType(DEFAULTS, settings || {})
         localStorage.setItem(KEY, JSON.stringify(cache))
         return cache
     }

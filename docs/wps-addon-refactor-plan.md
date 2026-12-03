@@ -404,3 +404,27 @@ npm run build        # 生成 dist/
 | 字体预置 | 6 条固定规则 | 下拉选择 + 方正 GBK 系列 + 西文 Times 一键 | 规则可扩展，UI 不堆按钮 |
 | 朗读 | Windows SAPI + 语音/语速 | Web Speech + 语速设置 | WPS 加载项无法直接使用 SAPI |
 
+## 16. 系统性复盘修复记录（第二轮）
+
+命令层与 UI 层并行审计后修复的确定缺陷：
+
+| 问题 | 影响 | 修复 |
+| --- | --- | --- |
+| `wordReplace` 选区模式仍传 `Wrap=1` | 选区替换会扩散到全文 | 选区传 `0`（wdFindStop），全文传 `1` |
+| `saveDocCopy` 用 `SaveAs2` 重开原文档 | 副本操作可能丢失原文档状态 | 改为 `doc.SaveCopyAs(output, 0)` |
+| `convertA3ToA4` 仅按宽度判断 | A4 横版被误转成 A4 竖版 | 同时校验高度与 35cm 宽度阈值 |
+| 页码删除/重设清空整个页脚 | 页脚其他内容（单位名等）被抹掉 | 以书签定位，仅删除 PAGE 域 |
+| `removeHyperlinks` 调 `Fields.Unlink()` | 会解除目录、页码等所有域 | 仅处理 `field.Type === 88` 的超链接域 |
+| `fullFormat` 选区模式仍改页面设置 | 选区排版意外改整篇页面 | 选区模式跳过 `applyPageSetup()` |
+| 自动编号后未补套段落格式 | 标题字体/缩进不生效 | 编号后调用 `applyRule(..., true)` |
+| `removeHeaderLine` 异常不退出页眉视图 | 光标停在页眉 | `finally` 恢复 `previousSeekView` |
+| 标题跨级出现“一.”“（1）” | 中文/阿拉伯序号混用 | 升级/降级时按目标级别转换数字 |
+| 设置页 `reset()` 直接落盘、失败仍关窗 | 误操作不可撤销，保存失败无提示 | 表单草稿 + 校验失败不关窗 |
+| 规则页直接改共享缓存、可保存非法正则 | 取消无法还原，正则错误运行时报错 | 草稿 + `new RegExp` 校验 |
+| `settings` 合并不校验类型 | 损坏的 localStorage 破坏默认结构 | `normalizeByType` 递归按默认值类型合并 |
+| 公章设置先保存后插入 | 插入失败但设置已改 | 插入成功后再保存设置 |
+| `removeSelectionSpaces`/`reflowParagraphs` 缺失 | 与原版能力不对齐 | 补实现并接入任务窗格 |
+| 设置/规则页窄窗格不可用 | 任务窗格宽度受限时表单溢出 | 增加 560/640px 响应式断点 |
+
+待实机确认项：多级列表续号、重复 `ApplyListTemplateWithLevel`、多节页眉链接、合并单元格删行、页码外侧一字线、公章光标处置顶。
+

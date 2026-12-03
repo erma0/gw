@@ -5,28 +5,49 @@
     const ALIGN_CENTER = 1
     const ALIGN_RIGHT = 2
 
-    function clearRange(range) {
-        try { range.Text = '' } catch (e) { }
+    function bookmarkName(sectionIndex, footerIndex) {
+        return 'GW_PAGENUM_' + sectionIndex + '_' + footerIndex
     }
 
-    function clearFooters(section) {
-        for (let i = 1; i <= 3; i++) {
-            try { clearRange(section.Footers.Item(i).Range) } catch (e) { }
+    function removePageFields(footer) {
+        const fields = footer.Range.Fields
+        for (let i = fields.Count; i >= 1; i--) {
+            const field = fields.Item(i)
+            let code = ''
+            try { code = field.Code.Text || '' } catch (e) { }
+            if (field.Type === 33 || /\bPAGE\b/i.test(code)) field.Delete()
         }
     }
 
-    function addPageField(footer, alignment, rightIndent, firstLineIndent) {
+    function removeOldPageNumber(doc, sectionIndex, footer) {
+        const name = bookmarkName(sectionIndex, footer.Index)
+        try {
+            if (doc.Bookmarks.Exists(name)) {
+                const bookmark = doc.Bookmarks.Item(name)
+                bookmark.Range.Delete()
+                bookmark.Delete()
+                return
+            }
+        } catch (e) {
+            console.warn('删除旧页码书签失败', e)
+        }
+        removePageFields(footer)
+    }
+
+    function hasFooterText(footer) {
+        return footer.Range.Text.replace(/[\s\r\a\u3000]/g, '').length > 0
+    }
+
+    function addPageField(doc, sectionIndex, footer, alignment, rightIndent, firstLineIndent) {
         const font = GwSettings.get().fonts.pageNumber
         const range = footer.Range
+        const needNewParagraph = hasFooterText(footer)
 
-        clearRange(range)
-        range.ParagraphFormat.Alignment = alignment
-        try {
-            if (rightIndent) range.ParagraphFormat.CharacterUnitRightIndent = rightIndent
-            if (firstLineIndent) range.ParagraphFormat.CharacterUnitFirstLineIndent = firstLineIndent
-        } catch (e) { }
+        range.Collapse(0)
+        if (needNewParagraph) range.InsertAfter('\r')
+        const start = range.Start
 
-        range.Text = '— '
+        range.InsertAfter('— ')
         range.Collapse(0)
         range.Fields.Add(range, EMPTY_FIELD, 'PAGE \\* Arabic')
 
@@ -34,15 +55,27 @@
         tail.Collapse(0)
         tail.InsertAfter(' —')
 
+        const pageRange = doc.Range(start, footer.Range.End - 1)
+        pageRange.ParagraphFormat.Alignment = alignment
         try {
-            const full = footer.Range
-            full.Font.Name = font.name
-            full.Font.NameFarEast = font.name
-            full.Font.Size = font.size
-            full.Font.Bold = font.bold ? 1 : 0
-            full.Font.Italic = font.italic ? 1 : 0
+            if (rightIndent) pageRange.ParagraphFormat.CharacterUnitRightIndent = rightIndent
+            if (firstLineIndent) pageRange.ParagraphFormat.CharacterUnitFirstLineIndent = firstLineIndent
+        } catch (e) { }
+
+        try {
+            pageRange.Font.Name = font.name
+            pageRange.Font.NameFarEast = font.name
+            pageRange.Font.Size = font.size
+            pageRange.Font.Bold = font.bold ? 1 : 0
+            pageRange.Font.Italic = font.italic ? 1 : 0
         } catch (e) {
             console.warn('设置页码字体失败', e)
+        }
+
+        try {
+            doc.Bookmarks.Add(bookmarkName(sectionIndex, footer.Index), pageRange)
+        } catch (e) {
+            console.warn('添加页码书签失败', e)
         }
     }
 
@@ -60,9 +93,6 @@
             }
         }
 
-        settings.page.pageNumberMode = mode
-        GwSettings.save(settings)
-
         api.withUndo('设置页码', function () {
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
@@ -75,15 +105,16 @@
                     try { even.LinkToPrevious = false } catch (e) { }
                 }
 
-                clearFooters(section)
+                removeOldPageNumber(doc, i, odd)
+                removeOldPageNumber(doc, i, even)
 
                 if (mode === 'center') {
                     section.PageSetup.OddAndEvenPagesHeaderFooter = false
-                    addPageField(odd, ALIGN_CENTER)
+                    addPageField(doc, i, odd, ALIGN_CENTER)
                 } else {
                     section.PageSetup.OddAndEvenPagesHeaderFooter = true
-                    addPageField(odd, ALIGN_RIGHT, 1)
-                    addPageField(even, ALIGN_LEFT, 0, 1)
+                    addPageField(doc, i, odd, ALIGN_RIGHT, 1)
+                    addPageField(doc, i, even, ALIGN_LEFT, 0, 1)
                 }
 
                 try {
@@ -95,6 +126,8 @@
             }
         })
 
+        settings.page.pageNumberMode = mode
+        GwSettings.save(settings)
         api.getApp().StatusBar = mode === 'center' ? '已设置居中页码' : '已设置外侧页码'
     }
 
@@ -116,9 +149,15 @@
             return
         }
         const settings = GwSettings.get()
+        const previous = settings.page.pageNumberStart
         settings.page.pageNumberStart = number
+        try {
+            applyPageNumbers(settings.page.pageNumberMode || 'outside')
+        } catch (e) {
+            settings.page.pageNumberStart = previous
+            throw e
+        }
         GwSettings.save(settings)
-        applyPageNumbers(settings.page.pageNumberMode || 'outside')
     }
 
     function removePageNumbers() {
@@ -126,10 +165,13 @@
         api.withUndo('删除页码', function () {
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
-                clearFooters(sections.Item(i))
+                const section = sections.Item(i)
+                for (let f = 1; f <= 3; f++) {
+                    try { removeOldPageNumber(doc, i, section.Footers.Item(f)) } catch (e) { }
+                }
             }
         })
-        api.getApp().StatusBar = '已删除页码'
+        api.getApp().StatusBar = '已删除页码，页脚其他内容已保留'
     }
 
     global.GwPageNumber = {

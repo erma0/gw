@@ -3,9 +3,11 @@
         return document.getElementById(id)
     }
 
-    function readNumber(id, fallback) {
-        const value = Number($(id).value)
-        return Number.isFinite(value) ? value : fallback
+    function readNumber(id, fallback, min, max) {
+        const raw = $(id).value.trim()
+        if (!raw) return fallback
+        const value = Number(raw)
+        return Number.isFinite(value) && value >= min && value <= max ? value : NaN
     }
 
     function fill() {
@@ -22,14 +24,26 @@
 
     function collect() {
         const current = GwSettings.get().seal
-        const size = readNumber('size', current.size)
+        const size = readNumber('size', current.size, 0.5, 30)
+        const offsetX = readNumber('offsetX', 0, -30, 30)
+        const offsetY = readNumber('offsetY', 0, -30, 30)
+
+        if (Number.isNaN(size)) {
+            alert('公章大小必须是 0.5-30 cm')
+            return null
+        }
+        if (Number.isNaN(offsetX) || Number.isNaN(offsetY)) {
+            alert('偏移量必须是 -30 到 30 cm 之间的数字')
+            return null
+        }
+
         return {
             path: $('path').value.trim(),
             mode: $('mode').value,
-            size: size > 0 ? size : current.size,
+            size: size,
             position: $('position').value,
-            offsetX: readNumber('offsetX', 0),
-            offsetY: readNumber('offsetY', 0),
+            offsetX: offsetX,
+            offsetY: offsetY,
             everyPage: $('everyPage').checked,
             behindText: $('behindText').checked
         }
@@ -37,21 +51,27 @@
 
     function apply() {
         const options = collect()
+        if (!options) return
         if (!options.path) {
             alert('请先选择公章图片')
             return
         }
 
-        const settings = GwSettings.get()
-        settings.seal = options
-        GwSettings.save(settings)
-
         try {
             GwSeal.insertSeal(options)
-            window.close()
         } catch (e) {
-            GwApi.showError(e, '插入公章失败')
+            GwApi.showError(e, '插入公章失败，设置未保存')
+            return
         }
+
+        try {
+            const settings = GwSettings.get()
+            settings.seal = options
+            GwSettings.save(settings)
+        } catch (e) {
+            console.warn('保存公章设置失败', e)
+        }
+        window.close()
     }
 
     $('browse').addEventListener('click', function () {

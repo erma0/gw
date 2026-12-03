@@ -205,3 +205,22 @@ button.primary {
 button.primary:hover {
     background: #1f5fd0;
 }
+
+@media (max-width: 560px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .font-row {
+        grid-template-columns: 76px minmax(0, 1fr) 64px;
+    }
+
+    .font-row .check {
+        grid-row: 2;
+    }
+
+    .row {
+        flex-wrap: wrap;
+        gap: 10px 20px;
+    }
+}

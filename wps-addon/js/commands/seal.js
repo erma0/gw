@@ -45,14 +45,8 @@
         const app = api.getApp()
         const doc = api.getDocument()
         const path = String(options.path || '').trim()
-        if (!path) {
-            alert('请先选择公章图片')
-            return
-        }
-        if (!app.FileSystem.Exists(path)) {
-            alert('找不到公章图片：\n' + path)
-            return
-        }
+        if (!path) throw new Error('请先选择公章图片')
+        if (!app.FileSystem.Exists(path)) throw new Error('找不到公章图片：\n' + path)
 
         const link = options.mode === 'link'
 
@@ -92,6 +86,7 @@
         })
 
         api.getApp().StatusBar = options.everyPage ? '已在各节页眉插入公章' : '公章已插入'
+        return true
     }
 
     function openDialog() {

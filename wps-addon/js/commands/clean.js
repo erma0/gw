@@ -19,7 +19,7 @@
         const find = target.Find
         find.ClearFormatting()
         find.Replacement.ClearFormatting()
-        find.Execute(findText, false, false, wildcard, false, false, true, 1, false, replaceText, 2)
+        find.Execute(findText, false, false, wildcard, false, false, true, selectionOnly ? 0 : 1, false, replaceText, 2)
     }
 
     function removeAllSpaces() {
@@ -55,11 +55,19 @@
     function removeHyperlinks() {
         const selection = api.getSelection()
         const selectionOnly = selection.Characters.Count > 1
+        if (!selectionOnly && !confirm('未选定范围，将删除全文超链接（保留页码、目录等其他域）。继续？')) return
+
+        let count = 0
         api.withUndo('删除超链接', function () {
             const fields = selectionOnly ? selection.Fields : api.getDocument().Fields
-            fields.Unlink()
+            for (let i = fields.Count; i >= 1; i--) {
+                const field = fields.Item(i)
+                if (field.Type !== 88) continue
+                field.Unlink()
+                count++
+            }
         })
-        api.getApp().StatusBar = '已删除超链接'
+        api.getApp().StatusBar = '已删除 ' + count + ' 个超链接'
     }
 
     function removeGraphics() {
@@ -76,6 +84,7 @@
         const selectionOnly = api.getSelection().Characters.Count > 1
 
         api.withUndo('标点符号英转中', function () {
+            wordReplace(true, '([!0-9])\\.([!0-9])', '\\1。\\2', selectionOnly)
             wordReplace(true, '([!0-9])\\.([!0-9])', '\\1。\\2', selectionOnly)
             const pairs = [
                 [',', '，'], [';', '；'], [':', '：'], ['?', '？'], ['!', '！'],

@@ -60,9 +60,21 @@
         }
     }
 
+    function replaceInRange(target, findText, replaceText, wildcard, fontName) {
+        const find = target.Find
+        find.ClearFormatting()
+        find.Replacement.ClearFormatting()
+        if (fontName) {
+            find.Replacement.Font.Name = fontName
+            try { find.Replacement.Font.NameAscii = fontName } catch (e) { }
+        }
+        find.Execute(findText, false, false, !!wildcard, false, false, true, 0, true, replaceText, 2)
+    }
+
     function fontSwitch(oldFont, newFont) {
         const selection = api.getSelection()
-        const target = selection.Characters.Count > 1 ? selection : api.getDocument().Content
+        const selectionOnly = selection.Characters.Count > 1
+        const target = selectionOnly ? selection : api.getDocument().Content
 
         api.withUndo('替换字体', function () {
             const find = target.Find
@@ -70,7 +82,7 @@
             find.Font.NameFarEast = oldFont
             find.Replacement.ClearFormatting()
             find.Replacement.Font.NameFarEast = newFont
-            find.Execute('', false, false, false, false, false, true, 1, true, '', 2)
+            find.Execute('', false, false, false, false, false, true, selectionOnly ? 0 : 1, true, '', 2)
         })
         api.getApp().StatusBar = '字体' + oldFont + '已替换为' + newFont
     }
@@ -78,15 +90,11 @@
     function replaceAsciiFont(findText, fontName, undoName) {
         if (!fontName) return
         const selection = api.getSelection()
-        const target = selection.Characters.Count > 1 ? selection : api.getDocument().Content
+        const selectionOnly = selection.Characters.Count > 1
+        const target = selectionOnly ? selection : api.getDocument().Content
 
         api.withUndo(undoName, function () {
-            const find = target.Find
-            find.ClearFormatting()
-            find.Replacement.ClearFormatting()
-            find.Replacement.Font.Name = fontName
-            try { find.Replacement.Font.NameAscii = fontName } catch (e) { }
-            find.Execute(findText, false, false, true, false, false, true, 1, true, '^&', 2)
+            replaceInRange(target, findText, '^&', true, fontName)
         })
         api.getApp().StatusBar = undoName + '完成：' + fontName
     }
@@ -128,18 +136,12 @@
         if (!fontName) return
 
         const selection = api.getSelection()
-        const target = selection.Characters.Count > 1 ? selection : api.getDocument().Content
+        const selectionOnly = selection.Characters.Count > 1
+        const target = selectionOnly ? selection : api.getDocument().Content
 
         api.withUndo('西文字体替换', function () {
-            const patterns = ['[A-Za-z]', '[0-9]']
-            patterns.forEach(function (pattern) {
-                const find = target.Find
-                find.ClearFormatting()
-                find.Replacement.ClearFormatting()
-                find.Replacement.Font.Name = fontName
-                try { find.Replacement.Font.NameAscii = fontName } catch (e) { }
-                find.Execute(pattern, false, false, true, false, false, true, 1, true, '^&', 2)
-            })
+            replaceInRange(target, '[A-Za-z]', '^&', true, fontName)
+            replaceInRange(target, '[0-9]', '^&', true, fontName)
         })
 
         const settings = GwSettings.get()
@@ -147,7 +149,7 @@
         settings.general.numberFont = fontName
         GwSettings.save(settings)
 
-        if (selection.Characters.Count <= 1) {
+        if (!selectionOnly) {
             try { api.getDocument().Styles.Item(-1).Font.Name = fontName } catch (e) { }
         }
 

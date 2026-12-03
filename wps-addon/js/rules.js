@@ -98,15 +98,17 @@
         return rule.font
     }
 
-    function applyRule(rule, paragraph) {
-        const font = resolveFont(rule)
-        if (font) {
-            const rangeFont = paragraph.Range.Font
-            rangeFont.Name = font.name
-            rangeFont.NameFarEast = font.name
-            rangeFont.Size = font.size
-            rangeFont.Bold = font.bold ? 1 : 0
-            rangeFont.Italic = font.italic ? 1 : 0
+    function applyRule(rule, paragraph, paragraphOnly) {
+        if (!paragraphOnly) {
+            const font = resolveFont(rule)
+            if (font) {
+                const rangeFont = paragraph.Range.Font
+                rangeFont.Name = font.name
+                rangeFont.NameFarEast = font.name
+                rangeFont.Size = font.size
+                rangeFont.Bold = font.bold ? 1 : 0
+                rangeFont.Italic = font.italic ? 1 : 0
+            }
         }
 
         const format = rule.paragraph || {}
@@ -250,12 +252,13 @@
     }
 
     function fullFormat() {
-        if (!confirm('将按当前排版规则处理全文，是否继续？')) return
+        const selection = api.getSelection()
+        const selectionOnly = selection.Characters.Count > 1
+        const scope = selectionOnly ? '所选范围' : '全文（含页面设置）'
+        if (!confirm('将按当前排版规则处理' + scope + '，是否继续？')) return
 
         const app = api.getApp()
         const doc = api.getDocument()
-        const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
         const settings = GwSettings.get()
@@ -263,9 +266,9 @@
 
         app.ScreenUpdating = false
         try {
-            api.applyPageSetup()
+            if (!selectionOnly) api.applyPageSetup()
 
-            api.withUndo('规则化全文排版', function () {
+            api.withUndo('规则化排版', function () {
                 for (let i = 1; i <= paragraphs.Count; i++) {
                     const paragraph = paragraphs.Item(i)
 
@@ -282,6 +285,7 @@
 
                     if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
                         GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
+                        applyRule(matched, paragraph, true)
                     } else {
                         applyRule(matched, paragraph)
                         if (matched.id === 'body') {

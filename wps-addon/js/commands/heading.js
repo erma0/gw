@@ -157,6 +157,47 @@
         api.getDocument().Range(start, start + length).Text = text
     }
 
+    function chineseToNumber(text) {
+        if (/^\d+$/.test(text)) return Number(text)
+        const digits = { '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+        let total = 0
+        let section = 0
+        let number = 0
+
+        for (let i = 0; i < text.length; i++) {
+            const ch = text.charAt(i)
+            if (digits[ch] !== undefined) {
+                number = digits[ch]
+            } else if (ch === '十') {
+                section += (number || 1) * 10
+                number = 0
+            } else if (ch === '百') {
+                section += (number || 1) * 100
+                number = 0
+            }
+        }
+        total += section + number
+        return total
+    }
+
+    function numberToChinese(value) {
+        const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
+        if (value <= 10) return value === 10 ? '十' : digits[value]
+        if (value < 20) return '十' + digits[value % 10]
+        if (value < 100) {
+            const tens = Math.floor(value / 10)
+            const ones = value % 10
+            return digits[tens] + '十' + (ones ? digits[ones] : '')
+        }
+        return String(value)
+    }
+
+    function convertNumberForLevel(number, targetLevel) {
+        const value = chineseToNumber(number)
+        if (!value || value < 1) return number
+        return targetLevel <= 2 ? numberToChinese(value) : String(value)
+    }
+
     function changeManualLevel(delta) {
         const paragraphs = api.getSelection().Paragraphs
         let changed = 0
@@ -168,7 +209,8 @@
                 if (!info) continue
 
                 const target = Math.max(1, Math.min(4, info.level + delta))
-                const next = MANUAL_PATTERNS[target - 1].format(info.space, info.number)
+                const number = convertNumberForLevel(info.number, target)
+                const next = MANUAL_PATTERNS[target - 1].format(info.space, number)
                 replaceParagraphPrefix(paragraph, info.length, next)
                 changed++
             }
@@ -203,9 +245,9 @@
                     continue
                 }
 
-                match = text.match(/^(\s*)（(\d+)）\s*/)
+                match = text.match(/^(\s*)[（(](\d+)[）)]\s*/)
                 if (match) {
-                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + '(' + match[2] + ')')
+                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + '（' + match[2] + '）')
                     changed++
                 }
             }

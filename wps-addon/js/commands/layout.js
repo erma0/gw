@@ -34,7 +34,9 @@
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
                 const pageSetup = sections.Item(i).PageSetup
-                const isA3 = pageSetup.PaperSize === 6 || pageSetup.PageWidth > app.CentimetersToPoints(25)
+                const isA3 = pageSetup.PaperSize === 6 ||
+                    (pageSetup.PageWidth > app.CentimetersToPoints(35) &&
+                        pageSetup.PageHeight > app.CentimetersToPoints(25))
                 if (!isA3) continue
 
                 pageSetup.PaperSize = api.ENUM.paperA4
@@ -69,16 +71,18 @@
     }
 
     function removeHeaderLine() {
+        const app = api.getApp()
+        const view = app.ActiveWindow.ActivePane.View
+        const previousSeekView = view.SeekView
+
         api.withUndo('删除页眉横线', function () {
-            const app = api.getApp()
-            const view = app.ActiveWindow.ActivePane.View
             app.ScreenUpdating = false
             try {
-                if (view.SeekView !== 9) view.SeekView = 9
+                if (previousSeekView !== 9) view.SeekView = 9
                 app.Selection.WholeStory()
                 app.Selection.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone
-                view.SeekView = 0
             } finally {
+                try { view.SeekView = previousSeekView } catch (e) { }
                 app.ScreenUpdating = true
             }
         })

@@ -41,21 +41,9 @@
             return
         }
 
-        const original = doc.FullName
-        const output = api.joinPath(doc.Path, api.getDocumentBaseName() + '.doc')
-        if (app.FileSystem.Exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) {
-            return
-        }
-
         app.StatusBar = '正在生成 DOC 格式副本...'
-        doc.SaveAs2(output, 0)
+        doc.SaveCopyAs(output, 0)
         app.StatusBar = '已生成 DOC 格式副本：' + output
-
-        try {
-            app.Documents.Open(original)
-        } catch (e) {
-            console.warn('重新打开原文档失败', e)
-        }
     }
 
     global.GwExport = {
