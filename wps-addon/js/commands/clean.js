@@ -220,6 +220,70 @@
         api.getApp().StatusBar = '已清除混乱格式'
     }
 
+    function convertLineBreaksToParagraphs() {
+        if (!hasSelectionOrConfirm('换行符转回车')) return
+        const selectionOnly = api.getSelection().Characters.Count > 1
+        api.withUndo('换行符转回车', function () {
+            wordReplace(false, '^l', '^p', selectionOnly)
+        })
+        api.getApp().StatusBar = '换行符已转为段落标记'
+    }
+
+    function addSpaceBetweenChineseAndLatin() {
+        if (!hasSelectionOrConfirm('中英文之间加空格')) return
+        const selection = api.getSelection()
+        const selectionOnly = selection.Characters.Count > 1
+        const doc = api.getDocument()
+        const range = selectionOnly ? selection.Range : doc.Content
+        const start = range.Start
+        const text = range.Text
+        const isChinese = function (ch) {
+            return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
+        }
+        const isLatin = function (ch) {
+            return /[A-Za-z]/.test(ch)
+        }
+
+        const positions = []
+        for (let i = 0; i < text.length - 1; i++) {
+            const current = text.charAt(i)
+            const next = text.charAt(i + 1)
+            if ((isChinese(current) && isLatin(next)) || (isLatin(current) && isChinese(next))) {
+                positions.push(i + 1)
+            }
+        }
+        if (!positions.length) {
+            api.getApp().StatusBar = '未发现需要加空格的中英文边界'
+            return
+        }
+
+        api.withUndo('中英文之间加空格', function () {
+            for (let i = positions.length - 1; i >= 0; i--) {
+                doc.Range(start + positions[i], start + positions[i]).Text = ' '
+            }
+        })
+        api.getApp().StatusBar = '已在中英文之间补充 ' + positions.length + ' 个空格'
+    }
+
+    function punctuationToEnglish() {
+        if (!hasSelectionOrConfirm('标点符号中转英')) return
+        const selectionOnly = api.getSelection().Characters.Count > 1
+
+        api.withUndo('标点符号中转英', function () {
+            wordReplace(true, '([0-9])。([0-9])', '\\1.\\2', selectionOnly)
+            const pairs = [
+                ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
+                ['（', '('], ['）', ')'], ['【', '['], ['】', ']'],
+                ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"],
+                ['——', '--'], ['……', '...'], ['～', '~'], ['、', ',']
+            ]
+            pairs.forEach(function (pair) {
+                wordReplace(false, pair[0], pair[1], selectionOnly)
+            })
+        })
+        api.getApp().StatusBar = '标点符号已转换为英文'
+    }
+
     function autoReplace(customText) {
         const selection = api.getSelection()
         const selectionOnly = selection.Characters.Count > 1
@@ -259,7 +323,10 @@
         removeTableEmptyRows: removeTableEmptyRows,
         removeHeaderWatermark: removeHeaderWatermark,
         removeMessyFormatting: removeMessyFormatting,
+        convertLineBreaksToParagraphs: convertLineBreaksToParagraphs,
+        addSpaceBetweenChineseAndLatin: addSpaceBetweenChineseAndLatin,
         punctuationToChinese: punctuationToChinese,
+        punctuationToEnglish: punctuationToEnglish,
         autoReplace: autoReplace
     }
 })(window)

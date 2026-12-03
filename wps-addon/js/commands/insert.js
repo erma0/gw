@@ -99,18 +99,22 @@
         const value = prompt(multiLine ? '输入红头文字，多行用 | 分隔：' : '输入红头文字：', '××××××文件')
         if (value === null || !value.trim()) return
 
+        const docNumber = prompt('输入发文字号（可留空）：', '')
+        if (docNumber === null) return
+
         const lines = multiLine ? value.split('|') : [value]
         const text = lines.map(function (line) { return line.trim() }).filter(Boolean).join('\r')
 
         api.withUndo('插入红头', function () {
+            const doc = api.getDocument()
             const selection = api.getSelection()
             const start = selection.Range.Start
             selection.TypeText(text)
 
-            const range = api.getDocument().Range(start, selection.Range.End)
-            const font = api.getSettings().fonts.title
-            range.Font.Name = font.name
-            range.Font.NameFarEast = font.name
+            const range = doc.Range(start, selection.Range.End)
+            const titleFont = api.getSettings().fonts.title
+            range.Font.Name = titleFont.name
+            range.Font.NameFarEast = titleFont.name
             range.Font.Size = 36
             range.Font.Bold = 1
             range.Font.Color = api.ENUM.colorRed
@@ -118,12 +122,31 @@
             range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
             range.ParagraphFormat.SpaceAfter = 6
 
-            const paragraphs = range.Paragraphs
-            const last = paragraphs.Item(paragraphs.Count)
-            const border = last.Format.Borders.Item(-3)
+            let lineParagraph = range.Paragraphs.Item(range.Paragraphs.Count)
+
+            if (docNumber.trim()) {
+                selection.TypeText('\r')
+                const numberStart = selection.Range.Start
+                selection.TypeText(docNumber.trim())
+                const numberRange = doc.Range(numberStart, selection.Range.End)
+                const bodyFont = api.getSettings().fonts.body
+                numberRange.Font.Name = bodyFont.name
+                numberRange.Font.NameFarEast = bodyFont.name
+                numberRange.Font.Size = bodyFont.size
+                numberRange.Font.Bold = 0
+                numberRange.Font.Color = 0
+                numberRange.ParagraphFormat.Alignment = api.ENUM.alignCenter
+                numberRange.ParagraphFormat.CharacterUnitFirstLineIndent = 0
+                numberRange.ParagraphFormat.SpaceAfter = 6
+                lineParagraph = numberRange.Paragraphs.Item(numberRange.Paragraphs.Count)
+            }
+
+            const border = lineParagraph.Format.Borders.Item(-3)
             border.LineStyle = api.ENUM.lineStyleSingle
             border.LineWidth = api.ENUM.lineWidth225pt
             border.Color = api.ENUM.colorRed
+
+            selection.TypeText('\r')
         })
     }
 
@@ -171,6 +194,7 @@
 
             const selection = api.getSelection()
             selection.InsertBreak(7)
+            api.setFont(api.FONTS.body)
             selection.TypeText('（此页无正文）\r')
             selection.ParagraphFormat.Alignment = api.ENUM.alignCenter
             selection.ParagraphFormat.CharacterUnitFirstLineIndent = 0

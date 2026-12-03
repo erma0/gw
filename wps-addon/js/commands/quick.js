@@ -117,6 +117,53 @@
         app.StatusBar = found ? '已选择下一个同格式文本' : '未找到同格式文本'
     }
 
+    function speakSelection() {
+        const synth = global.speechSynthesis
+        if (!synth || typeof global.SpeechSynthesisUtterance !== 'function') {
+            alert('当前环境不支持语音朗读')
+            return
+        }
+
+        if (synth.speaking) {
+            synth.cancel()
+            api.getApp().StatusBar = '已停止朗读'
+            return
+        }
+
+        const selection = api.getSelection()
+        let text = selection.Type === 2 && selection.Text.trim()
+            ? selection.Text
+            : api.getDocument().Content.Text
+        text = text.replace(/[\r\a\v\f\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+
+        if (!text) {
+            alert('没有可朗读的内容')
+            return
+        }
+        if (text.length > 20000) {
+            if (!confirm('内容较长，将只朗读前 20000 个字符。继续？')) return
+            text = text.substring(0, 20000)
+        }
+
+        const utterance = new global.SpeechSynthesisUtterance(text)
+        utterance.lang = 'zh-CN'
+        utterance.rate = 1
+        utterance.onend = function () {
+            try { api.getApp().StatusBar = '朗读结束' } catch (e) { }
+        }
+        synth.cancel()
+        synth.speak(utterance)
+        api.getApp().StatusBar = '正在朗读，再次点击可停止'
+    }
+
+    function openHelp() {
+        api.openUrl('https://gw.xkonglong.com')
+    }
+
+    function openFeedback() {
+        api.openUrl('https://github.com/erma0/gw/issues')
+    }
+
     function toggleTaskPane() {
         const app = api.getApp()
         const key = 'xkl_taskpane_id'
@@ -146,6 +193,9 @@
         removeHeaders: removeHeaders,
         removeFooters: removeFooters,
         selectSimilarFormatting: selectSimilarFormatting,
+        speakSelection: speakSelection,
+        openHelp: openHelp,
+        openFeedback: openFeedback,
         toggleTaskPane: toggleTaskPane
     }
 })(window)

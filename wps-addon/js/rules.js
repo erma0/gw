@@ -34,6 +34,15 @@
         }
     ]
 
+    const STYLE_NAMES = {
+        title: '公文标题',
+        title1: '公文一级标题',
+        title2: '公文二级标题',
+        title3: '公文三级标题',
+        title4: '公文四级标题',
+        body: '公文正文'
+    }
+
     function clone(value) {
         return JSON.parse(JSON.stringify(value))
     }
@@ -119,6 +128,27 @@
         }
     }
 
+    function detectRule(rules, text, isFirstContent, selectionOnly) {
+        let matched = null
+
+        if (!selectionOnly && isFirstContent) {
+            const titleRule = rules.find(function (rule) { return rule.matchType === 'firstParagraph' })
+            const isHeading = rules.some(function (rule) {
+                return rule.matchType === 'regex' && matches(rule, text)
+            })
+            if (titleRule && !isHeading) matched = titleRule
+        }
+        if (!matched) {
+            matched = rules.find(function (rule) {
+                return rule.matchType === 'regex' && matches(rule, text)
+            })
+        }
+        if (!matched) {
+            matched = rules.find(function (rule) { return rule.matchType === 'fallback' })
+        }
+        return matched
+    }
+
     function applyBuiltin(id) {
         const rule = getRules().find(function (item) { return item.id === id })
         if (!rule) return
@@ -133,6 +163,96 @@
                 }
             }
         })
+    }
+
+    function ensureDocumentStyles() {
+        const doc = api.getDocument()
+        const styles = {}
+
+        getRules().forEach(function (rule) {
+            const name = STYLE_NAMES[rule.id]
+            if (!name) return
+
+            let style
+            try {
+                style = doc.Styles.Item(name)
+            } catch (e) {
+                style = doc.Styles.Add(name, 1)
+            }
+
+            const font = resolveFont(rule)
+            if (font) {
+                style.Font.Name = font.name
+                style.Font.NameFarEast = font.name
+                style.Font.Size = font.size
+                style.Font.Bold = font.bold ? 1 : 0
+                style.Font.Italic = font.italic ? 1 : 0
+            }
+
+            const paragraph = rule.paragraph || {}
+            const format = style.ParagraphFormat
+            if (typeof paragraph.alignment === 'number') format.Alignment = paragraph.alignment
+            if (typeof paragraph.firstLineIndent === 'number') format.CharacterUnitFirstLineIndent = paragraph.firstLineIndent
+            if (typeof paragraph.outlineLevel === 'number') format.OutlineLevel = paragraph.outlineLevel
+            if (paragraph.lineSpacingRule !== undefined) format.LineSpacingRule = paragraph.lineSpacingRule
+            if (paragraph.lineSpacing !== undefined) format.LineSpacing = paragraph.lineSpacing
+
+            styles[rule.id] = style
+        })
+
+        return styles
+    }
+
+    function applyDocumentStyles() {
+        if (!confirm('将创建或更新“公文标题、公文正文、公文各级标题”样式，并按当前规则套用到全文。是否继续？')) return
+
+        const app = api.getApp()
+        const selection = api.getSelection()
+        const selectionOnly = selection.Characters.Count > 1
+        const paragraphs = selectionOnly ? selection.Paragraphs : api.getDocument().Paragraphs
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+        const settings = GwSettings.get()
+        let firstContentHandled = false
+        let count = 0
+
+        app.ScreenUpdating = false
+        try {
+            api.withUndo('应用公文样式', function () {
+                const styles = ensureDocumentStyles()
+                for (let i = 1; i <= paragraphs.Count; i++) {
+                    const paragraph = paragraphs.Item(i)
+
+                    try {
+                        if (paragraph.Range.Information(12)) continue
+                    } catch (e) { }
+
+                    const text = paragraph.Range.Text.replace(/[\r\a]/g, '').trim()
+                    if (!text) continue
+
+                    const matched = detectRule(rules, text, !firstContentHandled, selectionOnly)
+                    firstContentHandled = true
+                    if (!matched) continue
+
+                    const style = styles[matched.id]
+                    if (style) {
+                        paragraph.Style = style
+                        count++
+                        if (matched.id === 'body') {
+                            try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                        }
+                    } else {
+                        applyRule(matched, paragraph)
+                    }
+
+                    if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
+                        GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
+                    }
+                }
+            })
+            app.StatusBar = '已应用公文样式，共 ' + count + ' 段'
+        } finally {
+            app.ScreenUpdating = true
+        }
     }
 
     function fullFormat() {
@@ -162,25 +282,8 @@
                     const text = paragraph.Range.Text.replace(/[\r\a]/g, '').trim()
                     if (!text) continue
 
-                    let matched = null
-
-                    if (!selectionOnly && !firstContentHandled) {
-                        firstContentHandled = true
-                        const titleRule = rules.find(function (rule) { return rule.matchType === 'firstParagraph' })
-                        const isHeading = rules.some(function (rule) {
-                            return rule.matchType === 'regex' && matches(rule, text)
-                        })
-                        if (titleRule && !isHeading) matched = titleRule
-                    }
-
-                    if (!matched) {
-                        matched = rules.find(function (rule) {
-                            return rule.matchType === 'regex' && matches(rule, text)
-                        })
-                    }
-                    if (!matched) {
-                        matched = rules.find(function (rule) { return rule.matchType === 'fallback' })
-                    }
+                    const matched = detectRule(rules, text, !firstContentHandled, selectionOnly)
+                    firstContentHandled = true
                     if (!matched) continue
 
                     if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
@@ -219,6 +322,7 @@
         resolveFont: resolveFont,
         applyRule: applyRule,
         applyBuiltin: applyBuiltin,
+        applyDocumentStyles: applyDocumentStyles,
         fullFormat: fullFormat,
         openEditor: openEditor
     }
