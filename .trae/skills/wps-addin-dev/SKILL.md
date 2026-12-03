@@ -86,7 +86,6 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `js/settings.js` | 唯一设置入口，localStorage |
 | `js/rules.js` | 规则化自动排版，默认规则和规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
-| `ui/taskpane.*` | 主任务窗格 |
 | `ui/rules.*` | 排版规则编辑页 |
 | `ui/settings.*` | 页面/字体设置 |
 | `ui/font-change.*` | 字体替换 |
@@ -95,9 +94,8 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 1. 在 `js/commands/` 实现命令并暴露 `GwXxx`。
 2. 在 `main.js` 加载该模块。
-3. 在 `ui/taskpane.html` 增加按钮，`data-action` 在 `ui/taskpane.js` 注册。
-4. 需要 Ribbon 快捷入口时改 `ribbon.xml` 和 `js/ribbon.js`。
-5. 跑 `node --check` 和 `npm run build`，再到 WPS 实机验证。
+3. 在 `ribbon.xml` 对应分组加按钮或菜单项，`js/ribbon.js` 的 `ACTIONS` 注册同名 id。
+4. 跑 `node --check` 和 `npm run build`，再到 WPS 实机验证。
 
 ## 实现约定
 
@@ -106,7 +104,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 设置统一走 `GwSettings.get()` / `GwSettings.save()`，不要新增零散 localStorage key。
 - 错误统一用 `GwApi.showError(err, title)`，不要静默失败。
 - 大量操作前设置 `Application.ScreenUpdating = false`，`finally` 恢复。
-- UI 文案短，任务窗格优先；不要照搬原 Ribbon 的密集布局。
+- 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格；UI 文案短。
 - 旧 C# 逻辑按功能翻译，保持行为一致，除非计划文档明确要改进。
 - 自动排版走规则驱动：规则包含 pattern、matchType、font、paragraph 和 builtin 标记；前 6 条内置规则同时绑定手动按钮。
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
@@ -133,7 +131,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 1. `node --check` 所有改动 JS。
 2. `npm run build` 通过。
-3. WPS 实机加载，公文选项卡和任务窗格正常。
+3. WPS 实机加载，「公文助手」选项卡各分组和菜单正常。
 4. 涉及的操作在选区/全文两种场景下各测一次。
 5. 撤销可用，无控制台报错。
 6. 更新 `docs/wps-addon-refactor-plan.md` 的状态。

@@ -2,36 +2,163 @@
 <customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
     <ribbon startFromScratch="false">
         <tabs>
-            <tab id="xklGwTab" label="公文助手" keytip="XKL">
-                <group id="grpAssistant" label="公文助手">
-                    <button id="btnOpenPanel" label="打开面板" size="large" onAction="OnAction" getImage="GetImage" screentip="打开公文助手任务窗格" />
-                    <button id="btnSettings" label="设置" onAction="OnAction" getImage="GetImage" screentip="页面与字体设置" />
+            <tab id="xklGwTab" label="公文助手">
+                <group id="grpFormat" label="排版">
+                    <button id="btnFullFormat" label="全文排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" />
+                    <button id="btnTitleFormat" label="公文标题" size="large" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnBodyFormat" label="公文正文" size="large" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnPaper" label="页面设置" size="large" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnRules" label="排版规则" size="large" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnDocStyles" label="创建样式" onAction="OnAction" />
                 </group>
-                <group id="grpQuick" label="一键">
-                    <button id="btnFullFormat" label="全文排版" size="large" onAction="OnAction" getImage="GetImage" screentip="按预设公文格式排版全文" />
-                    <button id="btnRemoveBlankPage" label="删表后空白页" onAction="OnAction" getImage="GetImage" screentip="将表格后的空段落行距设为1磅" />
-                    <button id="btnRemoveGhost" label="删幽灵字符" onAction="OnAction" getImage="GetImage" screentip="删除零宽字符等不可见字符" />
+
+                <group id="grpHeading" label="标题编号">
+                    <button id="btnH1" label="一级标题" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnH2" label="二级标题" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnH3" label="三级标题" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnH4" label="四级标题" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnPromote" label="升级" onAction="OnAction" />
+                    <button id="btnDemote" label="降级" onAction="OnAction" />
+                    <button id="btnCorrectNumbers" label="修正序号" onAction="OnAction" />
                 </group>
-                <group id="grpHeading" label="标题">
-                    <button id="btnH1" label="一级" onAction="OnAction" getImage="GetImage" screentip="一级标题，自动编号" />
-                    <button id="btnH2" label="二级" onAction="OnAction" getImage="GetImage" screentip="二级标题，自动编号" />
-                    <button id="btnH3" label="三级" onAction="OnAction" getImage="GetImage" screentip="三级标题，自动编号" />
-                    <button id="btnH4" label="四级" onAction="OnAction" getImage="GetImage" screentip="四级标题，自动编号" />
-                    <button id="btnHUp" label="升级" onAction="OnAction" getImage="GetImage" screentip="标题级别升级" />
-                    <button id="btnHDown" label="降级" onAction="OnAction" getImage="GetImage" screentip="标题级别降级" />
-                    <button id="btnRules" label="规则" onAction="OnAction" getImage="GetImage" screentip="编辑自动排版规则" />
+
+                <group id="grpText" label="文字">
+                    <button id="btnHead" label="三号黑体" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnName" label="三号楷体" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnFoot" label="四号仿宋" getImage="GetImage" onAction="OnAction" />
+                    <menu id="mnuFontPreset" label="字体预置">
+                        <button id="preset.fsG2fs" label="仿宋_GB2312 → 仿宋" onAction="OnAction" />
+                        <button id="preset.fs2fsG" label="仿宋 → 仿宋_GB2312" onAction="OnAction" />
+                        <button id="preset.ktG2kt" label="楷体_GB2312 → 楷体" onAction="OnAction" />
+                        <button id="preset.kt2ktG" label="楷体 → 楷体_GB2312" onAction="OnAction" />
+                        <button id="preset.xbs2ht" label="方正小标宋 → 黑体" onAction="OnAction" />
+                        <button id="preset.ht2xbs" label="黑体 → 方正小标宋_GBK" onAction="OnAction" />
+                        <button id="preset.fs2fsGbk" label="仿宋 → 方正仿宋_GBK" onAction="OnAction" />
+                        <button id="preset.kt2ktGbk" label="楷体 → 方正楷体_GBK" onAction="OnAction" />
+                        <button id="preset.ht2htGbk" label="黑体 → 方正黑体_GBK" onAction="OnAction" />
+                        <button id="preset.xbs2xbsGbk" label="方正小标宋简体 → 方正小标宋_GBK" onAction="OnAction" />
+                        <button id="preset.fsGbk2fs" label="方正仿宋_GBK → 仿宋" onAction="OnAction" />
+                        <button id="preset.ktGbk2kt" label="方正楷体_GBK → 楷体" onAction="OnAction" />
+                        <button id="preset.htGbk2ht" label="方正黑体_GBK → 黑体" onAction="OnAction" />
+                        <button id="preset.xbsGbk2xbs" label="方正小标宋_GBK → 方正小标宋简体" onAction="OnAction" />
+                        <button id="btnFontChange" label="替换字体…" onAction="OnAction" />
+                        <button id="btnWesternTimes" label="西文改 Times New Roman" onAction="OnAction" />
+                    </menu>
+                    <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnSettings" label="字体设置" getImage="GetImage" onAction="OnAction" />
                 </group>
-                <group id="grpCommon" label="常用">
-                    <button id="btnPaper" label="页面设置" onAction="OnAction" getImage="GetImage" screentip="打开页面设置" />
-                    <button id="btnNormal" label="正文" onAction="OnAction" getImage="GetImage" screentip="三号仿宋正文" />
-                    <button id="btnTitleHei" label="标题" onAction="OnAction" getImage="GetImage" screentip="二号小标宋标题，居中" />
-                    <button id="btnSeal" label="公章" onAction="OnAction" getImage="GetImage" screentip="插入公章图片" />
-                    <button id="btnProtect" label="限制编辑" onAction="OnAction" getImage="GetImage" screentip="将文档限制为只读" />
-                    <button id="btnSaveAsPDF" label="PDF 副本" onAction="OnAction" getImage="GetImage" screentip="在文档目录生成 PDF" />
+
+                <group id="grpLayout" label="版面">
+                    <button id="btnAutoMargins" label="自动边距" onAction="OnAction" />
+                    <button id="btnLayout22x28" label="22行×28字" onAction="OnAction" />
+                    <button id="btnA3ToA4" label="A3转A4" onAction="OnAction" />
+                    <button id="btnIndent" label="首行缩进" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnLandscape" label="插入横页" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnHeaderLine" label="删页眉线" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" />
                 </group>
-                <group id="grpAbout" label="关于">
-                    <button id="btnAbout" label="关于" onAction="OnAction" getImage="GetImage" screentip="关于小恐龙公文排版助手" />
-                    <button id="btnXkonglong" label="访问网站" onAction="OnAction" getImage="GetImage" screentip="访问 https://gw.xkonglong.com" />
+
+                <group id="grpInsert" label="插入">
+                    <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnRedLine" label="间隔线" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnFootSingle" label="版记单线" onAction="OnAction" />
+                    <button id="btnFootDouble" label="版记双线" onAction="OnAction" />
+                    <menu id="mnuRedHeader" label="红头函线">
+                        <button id="btnRedHeaderSingle" label="红头单线" onAction="OnAction" />
+                        <button id="btnRedHeaderMulti" label="红头多行" onAction="OnAction" />
+                        <button id="btnTopLetterLine" label="上行文红线" onAction="OnAction" />
+                        <button id="btnBottomLetterLine" label="平行文红线" onAction="OnAction" />
+                        <button id="btnProcessTail" label="尾部处理" onAction="OnAction" />
+                    </menu>
+                    <menu id="mnuSymbols" label="符号">
+                        <button id="sym.0" label="㎡" onAction="OnAction" />
+                        <button id="sym.1" label="m³" onAction="OnAction" />
+                        <button id="sym.2" label="‰" onAction="OnAction" />
+                        <button id="sym.3" label="℃" onAction="OnAction" />
+                        <button id="sym.4" label="·" onAction="OnAction" />
+                        <button id="sym.5" label="……" onAction="OnAction" />
+                        <button id="sym.6" label="、" onAction="OnAction" />
+                        <button id="sym.7" label="——" onAction="OnAction" />
+                        <button id="sym.8" label="～" onAction="OnAction" />
+                        <button id="sym.9" label="〔〕" onAction="OnAction" />
+                        <button id="sym.10" label="《》" onAction="OnAction" />
+                        <button id="sym.11" label="〈〉" onAction="OnAction" />
+                        <button id="sym.12" label="×" onAction="OnAction" />
+                        <button id="sym.13" label="÷" onAction="OnAction" />
+                        <button id="sym.14" label="＋" onAction="OnAction" />
+                        <button id="sym.15" label="－" onAction="OnAction" />
+                        <button id="sym.16" label="①" onAction="OnAction" />
+                        <button id="sym.17" label="②" onAction="OnAction" />
+                        <button id="sym.18" label="③" onAction="OnAction" />
+                        <button id="sym.19" label="④" onAction="OnAction" />
+                        <button id="sym.20" label="⑤" onAction="OnAction" />
+                        <button id="sym.21" label="⑥" onAction="OnAction" />
+                        <button id="sym.22" label="⑦" onAction="OnAction" />
+                        <button id="sym.23" label="⑧" onAction="OnAction" />
+                        <button id="sym.24" label="⑨" onAction="OnAction" />
+                        <button id="sym.25" label="⑩" onAction="OnAction" />
+                        <button id="sym.26" label="□" onAction="OnAction" />
+                        <button id="sym.27" label="★" onAction="OnAction" />
+                    </menu>
+                    <button id="btnBrackets" label="年份括号" onAction="OnAction" />
+                    <button id="btnCircled" label="带圈序号" onAction="OnAction" />
+                    <button id="btnSeal" label="插入公章" onAction="OnAction" />
+                </group>
+
+                <group id="grpPageNumber" label="页码">
+                    <button id="btnPageCenter" label="居中页码" onAction="OnAction" />
+                    <button id="btnPageOutside" label="外侧页码" onAction="OnAction" />
+                    <button id="btnPageStart" label="起始页码" onAction="OnAction" />
+                    <button id="btnPageRemove" label="删除页码" onAction="OnAction" />
+                </group>
+
+                <group id="grpClean" label="清理">
+                    <button id="btnRemoveTrailingBlank" label="删表后空页" onAction="OnAction" />
+                    <button id="btnRemoveGhost" label="删幽灵字符" onAction="OnAction" />
+                    <button id="btnAutoReplace" label="自定义替换" onAction="OnAction" />
+                    <menu id="mnuClean" label="批量清理">
+                        <button id="clean.removeAllSpaces" label="删除所有空格" onAction="OnAction" />
+                        <button id="clean.removeSelectionSpaces" label="删除选区空格" onAction="OnAction" />
+                        <button id="clean.reflowParagraphs" label="合并断行" onAction="OnAction" />
+                        <button id="clean.removeEmptyLines" label="删除空行" onAction="OnAction" />
+                        <button id="clean.removeHyperlinks" label="删除超链接" onAction="OnAction" />
+                        <button id="clean.removeGraphics" label="删除图片" onAction="OnAction" />
+                        <button id="clean.removePageBreaks" label="删除分页符" onAction="OnAction" />
+                        <button id="clean.removeSectionBreaks" label="删除分节符" onAction="OnAction" />
+                        <button id="clean.removeBlankPages" label="删除空白页" onAction="OnAction" />
+                        <button id="clean.removeLeadingSpaces" label="删除段首空格" onAction="OnAction" />
+                        <button id="clean.removeTableEmptyRows" label="删除表格空行" onAction="OnAction" />
+                        <button id="clean.removeHeaderWatermark" label="删除页眉水印" onAction="OnAction" />
+                        <button id="clean.removeMessyFormatting" label="清除杂乱格式" onAction="OnAction" />
+                        <button id="clean.convertLineBreaks" label="换行转段落" onAction="OnAction" />
+                        <button id="clean.chineseLatinSpace" label="中英文加空格" onAction="OnAction" />
+                        <button id="clean.punctuationToChinese" label="标点转中文" onAction="OnAction" />
+                        <button id="clean.punctuationToEnglish" label="标点转英文" onAction="OnAction" />
+                        <button id="clean.removeHeaders" label="删除页眉" onAction="OnAction" />
+                        <button id="clean.removeFooters" label="删除页脚" onAction="OnAction" />
+                    </menu>
+                </group>
+
+                <group id="grpExport" label="导出与保护">
+                    <button id="btnPdf" label="PDF 副本" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnDoc" label="DOC 副本" onAction="OnAction" />
+                    <menu id="mnuSecurity" label="文档保护">
+                        <button id="security.protectDocument" label="限制编辑" onAction="OnAction" />
+                        <button id="security.unprotectDocument" label="取消限制" onAction="OnAction" />
+                        <button id="security.setOpenPassword" label="设置打开密码" onAction="OnAction" />
+                        <button id="security.clearOpenPassword" label="清除打开密码" onAction="OnAction" />
+                        <button id="security.setWritePassword" label="设置修改密码" onAction="OnAction" />
+                        <button id="security.clearWritePassword" label="清除修改密码" onAction="OnAction" />
+                    </menu>
+                </group>
+
+                <group id="grpHelp" label="辅助">
+                    <button id="btnSimilar" label="同格式文本" onAction="OnAction" />
+                    <button id="btnSpeak" label="朗读" onAction="OnAction" />
+                    <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" />
+                    <button id="btnFeedback" label="反馈" onAction="OnAction" />
                 </group>
             </tab>
         </tabs>

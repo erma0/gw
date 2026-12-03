@@ -164,28 +164,6 @@
         api.openUrl('https://github.com/erma0/gw/issues')
     }
 
-    function toggleTaskPane() {
-        const app = api.getApp()
-        const key = 'xkl_taskpane_id'
-        let paneId = app.PluginStorage.getItem(key)
-
-        if (paneId) {
-            try {
-                const pane = app.GetTaskPane(Number(paneId))
-                if (pane) {
-                    pane.Visible = !pane.Visible
-                    return
-                }
-            } catch (e) {
-                console.warn('读取任务窗格失败，将重新创建', e)
-            }
-        }
-
-        const pane = app.CreateTaskPane(api.getUrlPath() + '/ui/taskpane.html', '公文助手')
-        app.PluginStorage.setItem(key, pane.ID)
-        pane.Visible = true
-    }
-
     global.GwQuick = {
         fullFormat: fullFormat,
         removeTrailingBlankPage: removeTrailingBlankPage,
@@ -195,7 +173,6 @@
         selectSimilarFormatting: selectSimilarFormatting,
         speakSelection: speakSelection,
         openHelp: openHelp,
-        openFeedback: openFeedback,
-        toggleTaskPane: toggleTaskPane
+        openFeedback: openFeedback
     }
 })(window)

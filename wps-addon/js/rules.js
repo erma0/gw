@@ -130,25 +130,99 @@
         }
     }
 
-    function detectRule(rules, text, isFirstContent, selectionOnly) {
+    const HEADING_MAX_LENGTH = 50
+
+    function getParagraphInfo(paragraph) {
+        const text = paragraph.Range.Text.replace(/[\r\a]/g, '').trim()
+        let listString = ''
+        try {
+            listString = String(paragraph.Range.ListFormat.ListString || '')
+                .replace(/[\r\a\t]/g, '')
+                .trim()
+        } catch (e) {
+            // 非列表段落读取 ListString 可能报错
+        }
+        return {
+            text: text,
+            listString: listString,
+            full: (listString + text).trim()
+        }
+    }
+
+    function isHeadingMatch(rule, text) {
+        if (!/^title[1-4]$/.test(rule.fontRole || '')) return true
+        let plain = text
+        if (rule.pattern) {
+            try { plain = text.replace(new RegExp(rule.pattern), '') } catch (e) { }
+        }
+        if (plain.length > HEADING_MAX_LENGTH) return false
+        if (plain.indexOf('。') >= 0) return false
+        return true
+    }
+
+    function isTitleCandidate(info) {
+        if (info.listString) return false
+        if (!info.text || info.text.length > 60) return false
+        return !/[。；;，,]$/.test(info.text)
+    }
+
+    function detectRule(rules, info, isFirstContent, selectionOnly) {
         let matched = null
 
         if (!selectionOnly && isFirstContent) {
             const titleRule = rules.find(function (rule) { return rule.matchType === 'firstParagraph' })
-            const isHeading = rules.some(function (rule) {
-                return rule.matchType === 'regex' && matches(rule, text)
-            })
-            if (titleRule && !isHeading) matched = titleRule
+            if (titleRule && isTitleCandidate(info)) matched = titleRule
         }
         if (!matched) {
             matched = rules.find(function (rule) {
-                return rule.matchType === 'regex' && matches(rule, text)
+                return rule.matchType === 'regex' && matches(rule, info.full) && isHeadingMatch(rule, info.full)
             })
         }
         if (!matched) {
             matched = rules.find(function (rule) { return rule.matchType === 'fallback' })
         }
         return matched
+    }
+
+    function isWholeDocument(selection, doc) {
+        try {
+            const content = doc.Content
+            return selection.Start <= content.Start + 1 && selection.End >= content.End - 2
+        } catch (e) {
+            return false
+        }
+    }
+
+    let fontWarningShown = false
+
+    function checkMissingFonts() {
+        if (fontWarningShown) return true
+
+        const fonts = GwSettings.get().fonts || {}
+        const names = []
+        Object.keys(fonts).forEach(function (key) {
+            const name = fonts[key] && fonts[key].name
+            if (name && names.indexOf(name) < 0) names.push(name)
+        })
+
+        const installed = {}
+        try {
+            const fontNames = api.getApp().FontNames
+            for (let i = 1; i <= fontNames.Count; i++) {
+                installed[String(fontNames.Item(i)).toLowerCase()] = true
+            }
+        } catch (e) {
+            return true
+        }
+
+        const missing = names.filter(function (name) {
+            return !installed[name.toLowerCase()]
+        })
+        fontWarningShown = true
+        if (!missing.length) return true
+
+        return confirm('以下字体未安装，排版后会由系统替代显示：\n' +
+            missing.join('、') + '\n\n建议安装后再排版。是否继续？')
     }
 
     function applyBuiltin(id) {
@@ -253,12 +327,14 @@
 
     function fullFormat() {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const doc = api.getDocument()
+        const selectionOnly = selection.Characters.Count > 1 && !isWholeDocument(selection, doc)
         const scope = selectionOnly ? '所选范围' : '全文（含页面设置）'
+
+        if (!checkMissingFonts()) return
         if (!confirm('将按当前排版规则处理' + scope + '，是否继续？')) return
 
         const app = api.getApp()
-        const doc = api.getDocument()
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
         const settings = GwSettings.get()
@@ -276,21 +352,23 @@
                         if (paragraph.Range.Information(12)) continue
                     } catch (e) { }
 
-                    const text = paragraph.Range.Text.replace(/[\r\a]/g, '').trim()
-                    if (!text) continue
+                    const info = getParagraphInfo(paragraph)
+                    if (!info.text) continue
 
-                    const matched = detectRule(rules, text, !firstContentHandled, selectionOnly)
+                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
                     firstContentHandled = true
                     if (!matched) continue
 
                     if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
-                        GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
-                        applyRule(matched, paragraph, true)
+                        const alreadyNumbered = !!info.listString || matches(matched, info.text)
+                        if (alreadyNumbered) {
+                            applyRule(matched, paragraph)
+                        } else {
+                            GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
+                            applyRule(matched, paragraph, true)
+                        }
                     } else {
                         applyRule(matched, paragraph)
-                        if (matched.id === 'body') {
-                            try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
-                        }
                     }
                 }
             })
