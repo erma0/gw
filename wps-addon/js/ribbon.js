@@ -17,6 +17,7 @@
         btnPromote: 'arrow-up',
         btnDemote: 'arrow-down',
         btnCorrectNumbers: 'list-ordered',
+        'quick.bracketToCircle': 'circle-dashed',
         btnHead: 'bold',
         btnName: 'type',
         btnFoot: 'text',
