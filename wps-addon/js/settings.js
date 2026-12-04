@@ -14,7 +14,6 @@
             allowLineSpacing: false,
             gongwenLayout: true,
             embedFonts: false,
-            pageNumberStart: 1,
             pageNumberMode: 'outside'
         },
         fonts: {
@@ -84,7 +83,9 @@
         try {
             const raw = localStorage.getItem(KEY)
             if (!raw) return clone(DEFAULTS)
-            return normalizeByType(DEFAULTS, JSON.parse(raw))
+            const data = normalizeByType(DEFAULTS, JSON.parse(raw))
+            if (data.page) delete data.page.pageNumberStart
+            return data
         } catch (e) {
             console.warn('读取设置失败', e)
             return clone(DEFAULTS)

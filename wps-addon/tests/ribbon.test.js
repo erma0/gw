@@ -59,6 +59,20 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('功能区：标题按钮归组、页码只保留三个常用入口', () => {
+    const { xml } = readControls()
+    const heading = xml.match(/<group id="grpHeading"[\s\S]*?<\/group>/)[0]
+    const pages = xml.match(/<group id="grpPageNumber"[\s\S]*?<\/group>/)[0]
+
+    assert.match(heading, /id="btnTitleFormat"/)
+    assert.match(heading, /id="btnBodyFormat"/)
+    assert.match(heading, /id="mnuNumberTools"/)
+    assert.equal((pages.match(/<button\b/g) || []).length, 3)
+    assert.ok(!xml.includes('mnuPageMore'))
+    assert.ok(!xml.includes('btnPageStart'))
+    assert.ok(!xml.includes('btnPageHere'))
+})
+
 test('功能区：所有按钮和菜单都有悬浮提示', () => {
     const { controls } = readControls()
     controls.forEach(function (item) {

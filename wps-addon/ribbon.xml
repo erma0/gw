@@ -5,31 +5,32 @@
             <tab id="xklGwTab" label="公文助手">
                 <group id="grpFormat" label="排版">
                     <button id="btnFullFormat" label="一键排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
-                    <button id="btnTitleFormat" label="公文标题" size="large" getImage="GetImage" onAction="OnAction" screentip="套用文件标题格式并清除编号" supertip="二号小标宋、居中；自动编号会被清除。" />
-                    <button id="btnBodyFormat" label="公文正文" size="large" getImage="GetImage" onAction="OnAction" screentip="套用正文格式" supertip="三号仿宋、首行缩进 2 字符，并清除自动编号。" />
                     <button id="btnIndent" label="首行缩进" getImage="GetImage" onAction="OnAction" screentip="两端对齐并首行缩进 2 字符" supertip="同时清除左缩进。" />
                     <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" screentip="取消缩进，段落顶格" supertip="清除首行缩进和左右缩进。" />
                     <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、22 行×28 字版式和页脚距离，参数可在页面设置中修改。" />
                     <dialogBoxLauncher>
-                        <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和起始页码，保存后「公文页面」使用新值。" />
+                        <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和页码位置，保存后「公文页面」使用新值。" />
                     </dialogBoxLauncher>
                 </group>
 
                 <group id="grpHeading" label="标题">
                     <separator id="sepGroup1" />
-                    <button id="btnH1" label="一级标题" size="large" getImage="GetImage" onAction="OnAction" screentip="一级标题（一、）" supertip="套用一级标题格式并自动编号。" />
+                    <button id="btnTitleFormat" label="公文标题" size="large" getImage="GetImage" onAction="OnAction" screentip="套用文件标题格式并清除编号" supertip="二号小标宋、居中；自动编号会被清除。" />
+                    <button id="btnBodyFormat" label="公文正文" size="large" getImage="GetImage" onAction="OnAction" screentip="套用正文格式" supertip="三号仿宋、首行缩进 2 字符，并清除自动编号。" />
+                    <button id="btnH1" label="一级标题" getImage="GetImage" onAction="OnAction" screentip="一级标题（一、）" supertip="套用一级标题格式并自动编号。" />
                     <button id="btnH2" label="二级标题" getImage="GetImage" onAction="OnAction" screentip="二级标题（（一））" supertip="套用二级标题格式并自动编号。" />
                     <button id="btnH3" label="三级标题" getImage="GetImage" onAction="OnAction" screentip="三级标题（1.）" supertip="套用三级标题格式并自动编号。" />
                     <button id="btnH4" label="四级标题" getImage="GetImage" onAction="OnAction" screentip="四级标题（（1））" supertip="套用四级标题格式并自动编号。" />
                     <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" screentip="标题级别升一级" supertip="自动编号按大纲级别调整，手工序号按文字规则调整。" />
                     <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" screentip="标题级别降一级" supertip="自动编号按大纲级别调整，手工序号按文字规则调整。" />
-                    <button id="btnCorrectNumbers" label="修正序号" getImage="GetImage" onAction="OnAction" screentip="统一序号括号与标点" supertip="例如 (一) 改为（一）、1、 改为 1.。" />
-                    <menu id="mnuQuickReplace" label="一键替换" getImage="GetImage" screentip="批量转换标题级别和序号样式" supertip="将所选内容中的标题降一级、转为正文，或把括号序号转为带圈序号。" >
+                    <menu id="mnuNumberTools" label="序号处理" getImage="GetImage" screentip="统一序号格式、转换标题级别" supertip="修正序号标点，或将标题级别、括号序号转换为目标形式。" >
+                        <button id="btnCorrectNumbers" label="修正序号" getImage="GetImage" onAction="OnAction" screentip="统一序号括号与标点" supertip="例如 (一) 改为（一）、1、 改为 1.。" />
+                        <menuSeparator id="sepNumber1" />
                         <button id="quick.h1ToH2" label="一级标题 → 二级标题" onAction="OnAction" screentip="一级标题改为二级标题" supertip="序号由“一、”改为“（一）”，并套用二级标题格式。" />
                         <button id="quick.h2ToH3" label="二级标题 → 三级标题" onAction="OnAction" screentip="二级标题改为三级标题" supertip="序号由“（一）”改为“1.”，并套用三级标题格式。" />
                         <button id="quick.h3ToH4" label="三级标题 → 四级标题" onAction="OnAction" screentip="三级标题改为四级标题" supertip="序号由“1.”改为“（1）”，并套用四级标题格式。" />
                         <button id="quick.h4ToBody" label="四级标题 → 正文" onAction="OnAction" screentip="四级标题转为正文" supertip="清除标题序号和编号，并套用正文格式。" />
-                        <menuSeparator id="sepQuick1" />
+                        <menuSeparator id="sepNumber2" />
                         <button id="quick.bracketToCircle" label="括号序号 → 圆圈序号" onAction="OnAction" screentip="（1）转为①" supertip="将（1）、(1)、[1]、【1】等转为带圈序号，仅支持 1-20。" />
                         <button id="quick.bracketToYear" label="年份括号 → 〔〕" onAction="OnAction" screentip="将 [2024]、【2024】 转为〔2024〕" supertip="只处理 1-4 位数字的年份括号。" />
                     </menu>
@@ -45,7 +46,7 @@
                     <button id="btnHead" label="三号黑体" getImage="GetImage" onAction="OnAction" screentip="三号黑体" supertip="常用于版头、密级等文字。" />
                     <button id="btnName" label="三号楷体" getImage="GetImage" onAction="OnAction" screentip="三号楷体" supertip="常用于签发人姓名。" />
                     <button id="btnFoot" label="四号仿宋" getImage="GetImage" onAction="OnAction" screentip="四号仿宋" supertip="常用于版记。" />
-                    <button id="btnBracket" label="〔  〕" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
+                    <button id="btnBracket" label="六角括号" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
                     <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" screentip="添加或取消着重号" supertip="给所选文字添加实心圆点着重号。" />
                     <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" screentip="隐藏或显示文字" supertip="切换所选文字的隐藏格式。" />
                     <menu id="mnuFontPreset" label="字体替换" size="large" getImage="GetImage" screentip="字体互转与指定字体替换" supertip="按字体系列平铺常用互转，也可指定任意已安装字体替换。" >
@@ -115,10 +116,6 @@
                     <button id="btnPageCenter" label="居中页码" getImage="GetImage" onAction="OnAction" screentip="每页底部居中显示页码" supertip="插入前会先清除已有页码。" />
                     <button id="btnPageRight" label="右侧页码" getImage="GetImage" onAction="OnAction" screentip="每页底部右侧显示页码" supertip="插入前会先清除已有页码。" />
                     <button id="btnPageOutside" label="两侧页码" getImage="GetImage" onAction="OnAction" screentip="奇数页右侧、偶数页左侧" supertip="文档仅一页时无法设置，插入前会先清除已有页码。" />
-                    <menu id="mnuPageMore" label="更多页码" getImage="GetImage" screentip="起始页码与光标处插入" supertip="两个低频页码操作集中在这里。" >
-                        <button id="btnPageStart" label="起始页码" getImage="GetImage" onAction="OnAction" screentip="设置页码起始值" supertip="打开页面设置修改起始页码。" />
-                        <button id="btnPageHere" label="光标处插入页码" getImage="GetImage" onAction="OnAction" screentip="在光标位置插入页码" supertip="插入前会先清除页脚中已有的页码。" />
-                    </menu>
                 </group>
 
                 <group id="grpClean" label="清理">

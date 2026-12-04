@@ -80,20 +80,6 @@
         }
     }
 
-    function setSectionStartNumber(doc, startNumber) {
-        try {
-            const first = doc.Sections.Item(1)
-            first.PageNumbers.RestartNumberingAtSection = true
-            first.PageNumbers.StartingNumber = startNumber
-        } catch (e) {
-            console.warn('设置起始页码失败', e)
-        }
-    }
-
-    function startNumber() {
-        return Number(GwSettings.get().page.pageNumberStart) || 1
-    }
-
     function withFooter(mode, action) {
         const app = api.getApp()
         const view = app.ActiveWindow.ActivePane.View
@@ -131,8 +117,6 @@
             withFooter(SEEK_CURRENT_FOOTER, function () {
                 insertNumber()
             })
-
-            setSectionStartNumber(doc, startNumber())
         })
 
         saveMode('center')
@@ -169,8 +153,6 @@
                 } catch (e) { }
                 insertNumber()
             })
-
-            setSectionStartNumber(doc, startNumber())
         })
 
         saveMode('outside')
@@ -197,31 +179,16 @@
             withFooter(SEEK_CURRENT_FOOTER, function () {
                 insertNumber()
             })
-
-            setSectionStartNumber(doc, startNumber())
         })
 
         saveMode('right')
         api.getApp().StatusBar = '已设置居右页码'
     }
 
-    function insertAtCursor() {
-        const doc = api.getDocument()
-        api.withUndo('光标处插入页码', function () {
-            clearPageNumbers(doc)
-            insertNumber()
-        })
-        api.getApp().StatusBar = '已在光标处插入页码'
-    }
-
     function saveMode(mode) {
         const settings = GwSettings.get()
         settings.page.pageNumberMode = mode
         GwSettings.save(settings)
-    }
-
-    function setStartNumber() {
-        global.GwLayout.openSettings('page')
     }
 
     function hasPageNumber(doc) {
@@ -264,8 +231,6 @@
         addCenter: applyCenter,
         addOutside: applyOutside,
         addRight: applyRight,
-        insertHere: insertAtCursor,
-        setStart: setStartNumber,
         applyFromSettings: applyFromSettings,
         remove: remove
     }

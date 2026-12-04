@@ -12,7 +12,7 @@
         { key: 'pageNumber', label: '页码' }
     ]
 
-    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing', 'pageNumberStart']
+    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing']
 
     let settings = clone(GwSettings.get())
 
@@ -101,7 +101,6 @@
         page.lines = readNumber('lines', page.lines)
         page.chars = readNumber('chars', page.chars)
         page.lineSpacing = readNumber('lineSpacing', page.lineSpacing)
-        page.pageNumberStart = readNumber('pageNumberStart', page.pageNumberStart)
         page.pageNumberMode = $('pageNumberMode').value
         page.gongwenLayout = $('gongwenLayout').checked
         page.embedFonts = $('embedFonts').checked
@@ -114,8 +113,7 @@
             { value: page.right, min: 1, max: 100, label: '右边距' },
             { value: page.footer, min: 1, max: 100, label: '页脚边距' },
             { value: page.lines, min: 1, max: 100, integer: true, label: '每页行数' },
-            { value: page.chars, min: 1, max: 100, integer: true, label: '每行字数' },
-            { value: page.pageNumberStart, min: 1, max: 9999, integer: true, label: '起始页码' }
+            { value: page.chars, min: 1, max: 100, integer: true, label: '每行字数' }
         ]
         if (page.allowLineSpacing) {
             checks.push({ value: page.lineSpacing, min: 1, max: 200, label: '固定行距' })
