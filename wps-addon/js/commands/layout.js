@@ -13,45 +13,10 @@
         api.getApp().StatusBar = '已应用公文页面设置'
     }
 
-    function applyAutoMargins() {
-        api.applyPageSetup()
-        api.getApp().StatusBar = '已按设置应用页边距'
-    }
-
-    function apply22x28() {
-        api.applyPageSetup({ gongwenLayout: true, chars: 28, lines: 22 })
-        api.getApp().StatusBar = '已设置每页22行、每行28字'
-    }
-
-    function convertA3ToA4() {
-        if (!confirm('将 A3 版面转为 A4 纵向，并改为单栏。是否继续？')) return
-
-        const app = api.getApp()
-        const doc = api.getDocument()
+    function applyGongwenPage() {
         const page = api.getSettings().page
-
-        api.withUndo('A3转A4', function () {
-            const sections = doc.Sections
-            for (let i = 1; i <= sections.Count; i++) {
-                const pageSetup = sections.Item(i).PageSetup
-                const isA3 = pageSetup.PaperSize === 6 ||
-                    (pageSetup.PageWidth > app.CentimetersToPoints(35) &&
-                        pageSetup.PageHeight > app.CentimetersToPoints(25))
-                if (!isA3) continue
-
-                pageSetup.PaperSize = api.ENUM.paperA4
-                pageSetup.Orientation = api.ENUM.orientPortrait
-                pageSetup.PageWidth = app.CentimetersToPoints(21)
-                pageSetup.PageHeight = app.CentimetersToPoints(29.7)
-                pageSetup.TopMargin = app.MillimetersToPoints(page.top)
-                pageSetup.BottomMargin = app.MillimetersToPoints(page.bottom)
-                pageSetup.LeftMargin = app.MillimetersToPoints(page.left)
-                pageSetup.RightMargin = app.MillimetersToPoints(page.right)
-                try { pageSetup.TextColumns.SetCount(1) } catch (e) { }
-            }
-        })
-
-        api.getApp().StatusBar = 'A3 已转为 A4'
+        api.applyPageSetup({ gongwenLayout: true })
+        api.getApp().StatusBar = '已应用公文页面：' + page.lines + '行×' + page.chars + '字'
     }
 
     function indentFirstLine() {
@@ -74,24 +39,6 @@
         })
     }
 
-    function removeHeaderLine() {
-        const app = api.getApp()
-        const view = app.ActiveWindow.ActivePane.View
-        const previousSeekView = view.SeekView
-
-        api.withUndo('删除页眉横线', function () {
-            app.ScreenUpdating = false
-            try {
-                if (previousSeekView !== 9) view.SeekView = 9
-                app.Selection.WholeStory()
-                app.Selection.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone
-            } finally {
-                try { view.SeekView = previousSeekView } catch (e) { }
-                app.ScreenUpdating = true
-            }
-        })
-    }
-
     function convertNumbersToText() {
         if (!confirm('编号转换为文字后，现有项目将无法自动编号。\n确定要继续吗？')) return
         api.withUndo('编号转为文字', function () {
@@ -100,28 +47,12 @@
         api.getApp().StatusBar = '编号已全部转为文字形式'
     }
 
-    function insertLandscapePage() {
-        api.withUndo('插入横页', function () {
-            const app = api.getApp()
-            const selection = api.getSelection()
-            app.ActiveWindow.ActivePane.View.SeekView = 0
-            selection.InsertBreak(api.ENUM.sectionBreakNextPage)
-            selection.PageSetup.Orientation = api.ENUM.orientLandscape
-            selection.InsertBreak(api.ENUM.sectionBreakNextPage)
-            selection.PageSetup.Orientation = api.ENUM.orientPortrait
-        })
-    }
-
     global.GwLayout = {
         openSettings: openSettings,
         applyPageSetup: applyPageSetup,
-        applyAutoMargins: applyAutoMargins,
-        apply22x28: apply22x28,
-        convertA3ToA4: convertA3ToA4,
+        applyGongwenPage: applyGongwenPage,
         indentFirstLine: indentFirstLine,
         alignTop: alignTop,
-        removeHeaderLine: removeHeaderLine,
-        convertNumbersToText: convertNumbersToText,
-        insertLandscapePage: insertLandscapePage
+        convertNumbersToText: convertNumbersToText
     }
 })(window)

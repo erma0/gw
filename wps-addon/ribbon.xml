@@ -7,9 +7,8 @@
                     <button id="btnFullFormat" label="一键排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
                     <button id="btnTitleFormat" label="公文标题" size="large" getImage="GetImage" onAction="OnAction" screentip="套用文件标题格式并清除编号" supertip="二号小标宋、居中；自动编号会被清除。" />
                     <button id="btnBodyFormat" label="公文正文" size="large" getImage="GetImage" onAction="OnAction" screentip="套用正文格式" supertip="三号仿宋、首行缩进 2 字符，并清除自动编号。" />
-                    <button id="btnAutoMargins" label="公文边距" getImage="GetImage" onAction="OnAction" screentip="按设置应用公文页边距" supertip="页边距和 22 行×28 字版式均来自设置页。" />
                     <dialogBoxLauncher>
-                        <button id="btnDlgSettings" onAction="OnAction" screentip="页面设置与排版规则" supertip="打开页面、字体、排版规则等设置。" />
+                        <button id="btnDlgRules" onAction="OnAction" screentip="排版规则设置" supertip="打开排版规则编辑页，调整标题和正文识别规则。" />
                     </dialogBoxLauncher>
                 </group>
 
@@ -74,12 +73,10 @@
                     <separator id="sepGroup3" />
                     <button id="btnIndent" label="首行缩进" getImage="GetImage" onAction="OnAction" screentip="两端对齐并首行缩进 2 字符" supertip="同时清除左缩进。" />
                     <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" screentip="取消缩进，段落顶格" supertip="清除首行缩进和左右缩进。" />
-                    <button id="btnLayout22x28" label="22行×28字" getImage="GetImage" onAction="OnAction" screentip="设置每页 22 行、每行 28 字" supertip="同时应用公文页边距。" />
-                    <menu id="mnuLayoutMore" label="版面工具" getImage="GetImage" screentip="A3 转 A4、插入横页、删除页眉线" supertip="常用的页面和页眉处理。" >
-                        <button id="btnA3ToA4" label="A3转A4" getImage="GetImage" onAction="OnAction" screentip="A3 版面转为 A4 纵向" supertip="同时改为单栏并套用公文页边距。" />
-                        <button id="btnLandscape" label="插入横页" getImage="GetImage" onAction="OnAction" screentip="插入横向 A4 页面" supertip="在当前页后插入横页，再恢复竖页。" />
-                        <button id="btnHeaderLine" label="删页眉线" getImage="GetImage" onAction="OnAction" screentip="删除当前页眉横线" supertip="清除页眉段落的底边框。" />
-                    </menu>
+                    <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、22 行×28 字版式和页脚距离，参数可在页面设置中修改。" />
+                    <dialogBoxLauncher>
+                        <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和起始页码，保存后「公文页面」使用新值。" />
+                    </dialogBoxLauncher>
                 </group>
 
                 <group id="grpInsert" label="插入">
