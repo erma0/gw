@@ -148,8 +148,7 @@
                 paragraph.LeftIndent = 0
             } catch (e) { }
             try {
-                paragraph.CharacterUnitFirstLineIndent = 0
-                paragraph.FirstLineIndent = 0
+                paragraph.CharacterUnitFirstLineIndent = 2
             } catch (e) { }
             try {
                 paragraph.Format.SpaceBefore = 0
