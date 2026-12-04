@@ -63,14 +63,14 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
     const { xml } = readControls()
     const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
-    const order = ['btnIndent', 'btnAlignTop', 'btnGongwenPage', 'btnFullFormat'].map(function (id) {
+    const order = ['btnIndent', 'btnAlignTop', 'btnGongwenPage', 'btnDocStyles', 'btnFullFormat'].map(function (id) {
         return format.indexOf('id="' + id + '"')
     })
 
     order.forEach(function (pos, index) {
         assert.ok(pos >= 0, '缺少控件：' + index)
     })
-    assert.ok(order[0] < order[3] && order[1] < order[3] && order[2] < order[3],
+    assert.ok(order[0] < order[4] && order[1] < order[4] && order[2] < order[4] && order[3] < order[4],
         '一键排版应位于三行小按钮右侧')
 })
 
@@ -83,6 +83,7 @@ test('功能区：标题按钮归组、序号修正与转换拆开、页码只�
     assert.match(heading, /id="btnBodyFormat"/)
     assert.match(heading, /id="btnCorrectNumbers"/)
     assert.match(heading, /id="mnuNumberConvert"/)
+    assert.ok(!heading.includes('id="btnDocStyles"'), '创建样式属于排版基础，应放在排版组')
     const convertMenu = heading.match(/<menu id="mnuNumberConvert"[\s\S]*?<\/menu>/)[0]
     assert.match(convertMenu, /id="quick.bracketToCircle"/)
     assert.ok(!xml.includes('mnuNumberTools'))

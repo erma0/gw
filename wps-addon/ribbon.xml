@@ -8,6 +8,7 @@
                     <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" screentip="取消缩进，段落顶格" supertip="清除首行缩进和左右缩进。" />
                     <button id="btnAlignRight" label="右对齐" getImage="GetImage" onAction="OnAction" screentip="段落右对齐" supertip="清除缩进并右对齐，适合落款。" />
                     <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、固定行距和页脚距离，参数可在页面设置中修改。" />
+                    <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" screentip="创建或更新公文样式" supertip="生成公文:标题、正文、各级标题等样式，供样式库选用。" />
                     <button id="btnFullFormat" label="一键排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
                     <dialogBoxLauncher>
                         <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和页码位置，保存后「公文页面」使用新值。" />
@@ -33,7 +34,6 @@
                         <menuSeparator id="sepNumber1" />
                         <button id="quick.bracketToCircle" label="括号序号 → 圆圈序号" onAction="OnAction" screentip="（1）转为①" supertip="将（1）、(1)、[1]、【1】等转为带圈序号，仅支持 1-20。" />
                     </menu>
-                    <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" screentip="创建或更新公文样式" supertip="生成公文:标题、正文、各级标题等样式，供样式库选用。" />
                     <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" screentip="将自动编号转为文字" supertip="转换后无法再自动编号。" />
                     <dialogBoxLauncher>
                         <button id="btnDlgRules" onAction="OnAction" screentip="排版规则设置" supertip="打开排版规则编辑页，调整标题和正文识别规则。" />
