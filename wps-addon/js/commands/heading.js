@@ -1,6 +1,13 @@
 (function (global) {
     const api = global.GwApi
-    const TEMPLATE_NAME = 'XKL_GW_HEADING'
+    const TEMPLATE_PREFIX = 'XKL_GW_HEADING_L'
+
+    const LEVEL_SPECS = {
+        1: { style: 39, format: '%1、' },
+        2: { style: 39, format: '（%1）' },
+        3: { style: 0, format: '%1.' },
+        4: { style: 0, format: '（%1）' }
+    }
 
     const NUMBER_PATTERNS = {
         1: /^\s*[一二三四五六七八九十百零〇两]+、\s*/,
@@ -32,39 +39,45 @@
         }
     ]
 
-    function getHeadingTemplate(doc) {
-        const templates = doc.ListTemplates
-        for (let i = 1; i <= templates.Count; i++) {
-            const template = templates.Item(i)
-            try {
-                if (template.Name === TEMPLATE_NAME) return template
-            } catch (e) {
-                // 某些内置模板没有可读名称
-            }
-        }
-
-        const template = templates.Add(true, TEMPLATE_NAME)
-        const specs = [
-            { level: 1, style: 39, format: '%1、' },
-            { level: 2, style: 39, format: '（%2）' },
-            { level: 3, style: 0, format: '%3．' },
-            { level: 4, style: 0, format: '（%4）' }
-        ]
-
-        specs.forEach(function (spec) {
-            const listLevel = template.ListLevels.Item(spec.level)
+    function applyTemplateProps(template, level) {
+        const spec = LEVEL_SPECS[level]
+        try {
+            const listLevel = template.ListLevels.Item(1)
             listLevel.NumberStyle = spec.style
             listLevel.NumberFormat = spec.format
-            listLevel.TrailingCharacter = 2
+            listLevel.TrailingCharacter = 0
             listLevel.NumberPosition = 0
             listLevel.TextPosition = 0
             listLevel.Alignment = 0
             listLevel.StartAt = 1
-            if (spec.level > 1) {
-                try { listLevel.ResetOnHigher = 1 } catch (e) { }
-            }
-        })
+        } catch (e) {
+            console.warn('设置' + level + '级编号模板失败', e)
+        }
+    }
 
+    function getHeadingTemplate(doc, level) {
+        const name = TEMPLATE_PREFIX + level
+        const templates = doc.ListTemplates
+
+        for (let i = 1; i <= templates.Count; i++) {
+            const template = templates.Item(i)
+            try {
+                if (template.Name === name) {
+                    applyTemplateProps(template, level)
+                    return template
+                }
+            } catch (e) {
+                // 内置模板可能没有可读名称
+            }
+        }
+
+        let template
+        try {
+            template = templates.Add(true, name)
+        } catch (e) {
+            template = templates.Add(true)
+        }
+        applyTemplateProps(template, level)
         return template
     }
 
@@ -100,14 +113,29 @@
     }
 
     function applyToRange(range, level) {
+        if (!LEVEL_SPECS[level]) return
+        const doc = api.getDocument()
         const paragraphs = range.Paragraphs
 
         for (let i = 1; i <= paragraphs.Count; i++) {
             stripManualNumber(paragraphs.Item(i), level)
         }
 
-        const template = getHeadingTemplate(api.getDocument())
-        range.ListFormat.ApplyListTemplateWithLevel(template, true, 2, 0, level)
+        const template = getHeadingTemplate(doc, level)
+
+        let needReset = false
+        for (let i = 1; i <= paragraphs.Count; i++) {
+            const paragraph = paragraphs.Item(i)
+            if (hasAutoNumber(paragraph) && currentLevel(paragraph) !== level) {
+                needReset = true
+                break
+            }
+        }
+        if (needReset) {
+            try { range.ListFormat.RemoveNumbers(1) } catch (e) { }
+        }
+
+        range.ListFormat.ApplyListTemplate(template, true)
 
         const font = api.FONTS['title' + level]
         for (let i = 1; i <= paragraphs.Count; i++) {
@@ -124,7 +152,7 @@
     }
 
     function setLevel(level) {
-        if (level < 1 || level > 4) return
+        if (!LEVEL_SPECS[level]) return
         api.withUndo('设置' + level + '级标题', function () {
             applyToRange(api.getSelection().Range, level)
         })
@@ -132,10 +160,15 @@
     }
 
     function currentLevel(paragraph) {
-        let level = 0
-        try { level = paragraph.Range.ListFormat.ListLevelNumber } catch (e) { }
-        if (!(level >= 1 && level <= 9)) level = paragraph.OutlineLevel
-        return level >= 1 && level <= 9 ? level : 0
+        let outline = 0
+        try { outline = paragraph.OutlineLevel } catch (e) { }
+        if (outline >= 1 && outline <= 4) return outline
+
+        const text = paragraph.Range.Text || ''
+        for (let level = 1; level <= 4; level++) {
+            if (NUMBER_PATTERNS[level].test(text)) return level
+        }
+        return 0
     }
 
     function changeLevel(delta) {
@@ -143,13 +176,16 @@
         const first = selection.Paragraphs.Item(1)
         const base = currentLevel(first)
 
-        if (!base && delta > 0) {
-            api.getApp().StatusBar = '当前段落不是标题，无法降级'
+        if (!base) {
+            api.getApp().StatusBar = '当前段落不是标题，无法调整级别'
             return
         }
 
-        let target = base ? base + delta : 1
-        target = Math.max(1, Math.min(4, target))
+        const target = Math.max(1, Math.min(4, base + delta))
+        if (target === base) {
+            api.getApp().StatusBar = '当前已是' + base + '级标题'
+            return
+        }
         setLevel(target)
     }
 
@@ -228,6 +264,7 @@
                 if (!info) continue
 
                 const target = Math.max(1, Math.min(4, info.level + delta))
+                if (target === info.level) continue
                 const number = convertNumberForLevel(info.number, target)
                 const next = MANUAL_PATTERNS[target - 1].format(info.space, number)
                 replaceParagraphPrefix(paragraph, info.length, next)

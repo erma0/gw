@@ -274,7 +274,17 @@
     $('moveDown').addEventListener('click', function () { move(1) })
     $('resetRules').addEventListener('click', reset)
     $('save').addEventListener('click', save)
-    $('close').addEventListener('click', function () { window.close() })
+    $('close').addEventListener('click', function () {
+        if (window.parent && window.parent !== window) {
+            try {
+                window.parent.close()
+                return
+            } catch (e) {
+                console.warn('关闭设置窗口失败', e)
+            }
+        }
+        window.close()
+    })
 
     $('autoNumber').checked = !!GwSettings.get().rulesAutoNumber
     loadFontList()

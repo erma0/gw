@@ -1,153 +1,221 @@
 (function (global) {
     const api = global.GwApi
     const EMPTY_FIELD = -1
-    const ALIGN_LEFT = 0
-    const ALIGN_CENTER = 1
-    const ALIGN_RIGHT = 2
+    const SEEK_MAIN = 0
+    const SEEK_PRIMARY_FOOTER = 4
+    const SEEK_EVEN_FOOTER = 6
+    const SEEK_CURRENT_FOOTER = 10
 
-    function bookmarkName(sectionIndex, footerIndex) {
-        return 'GW_PAGENUM_' + sectionIndex + '_' + footerIndex
+    function pageFont() {
+        return GwSettings.get().fonts.pageNumber
     }
 
-    function removePageFields(doc, footer) {
-        const fields = footer.Range.Fields
-        for (let i = fields.Count; i >= 1; i--) {
-            const field = fields.Item(i)
-            let code = ''
-            let type = 0
-            try { code = field.Code.Text || '' } catch (e) { }
-            try { type = field.Type } catch (e) { }
-            if (type !== 33 && !/\bPAGE\b/i.test(code)) continue
-            try {
-                doc.Range(field.Code.Start - 1, field.Result.End).Delete()
-            } catch (e) {
-                console.warn('删除页码域失败', e)
-            }
-        }
-    }
-
-    function removeOldPageNumber(doc, sectionIndex, footer) {
-        const name = bookmarkName(sectionIndex, footer.Index)
+    function applyFont(selection) {
+        const font = pageFont()
         try {
-            if (doc.Bookmarks.Exists(name)) {
-                const bookmark = doc.Bookmarks.Item(name)
-                bookmark.Range.Delete()
-                bookmark.Delete()
-                return
-            }
-        } catch (e) {
-            console.warn('删除旧页码书签失败', e)
-        }
-        removePageFields(doc, footer)
-    }
-
-    function hasFooterText(footer) {
-        return footer.Range.Text.replace(/[\s\r\a\u3000]/g, '').length > 0
-    }
-
-    function lastParagraphRange(footer) {
-        const paragraphs = footer.Range.Paragraphs
-        return paragraphs.Item(paragraphs.Count).Range
-    }
-
-    function addPageField(doc, sectionIndex, footer, alignment, rightIndent, firstLineIndent) {
-        const font = GwSettings.get().fonts.pageNumber
-        if (hasFooterText(footer)) footer.Range.InsertAfter('\r')
-
-        const start = lastParagraphRange(footer).Start
-        const paragraphEnd = lastParagraphRange(footer).End - 1
-
-        doc.Range(paragraphEnd, paragraphEnd).InsertAfter('— ')
-        const fieldPos = paragraphEnd + 2
-        doc.Range(fieldPos, fieldPos).Fields.Add(
-            doc.Range(fieldPos, fieldPos), EMPTY_FIELD, 'PAGE \\* Arabic')
-
-        const tailPos = lastParagraphRange(footer).End - 1
-        doc.Range(tailPos, tailPos).InsertAfter(' —')
-
-        const pageRange = doc.Range(start, lastParagraphRange(footer).End - 1)
-        pageRange.ParagraphFormat.Alignment = alignment
-        try {
-            pageRange.ParagraphFormat.CharacterUnitLeftIndent = 0
-            pageRange.ParagraphFormat.CharacterUnitRightIndent = rightIndent || 0
-            pageRange.ParagraphFormat.CharacterUnitFirstLineIndent = firstLineIndent || 0
-        } catch (e) { }
-
-        try {
-            pageRange.Font.Name = font.name
-            pageRange.Font.NameFarEast = font.name
-            pageRange.Font.Size = font.size
-            pageRange.Font.Bold = font.bold ? 1 : 0
-            pageRange.Font.Italic = font.italic ? 1 : 0
+            selection.Font.Name = font.name
+            selection.Font.NameFarEast = font.name
+            selection.Font.Size = font.size
+            selection.Font.Bold = font.bold ? 1 : 0
+            selection.Font.Italic = font.italic ? 1 : 0
         } catch (e) {
             console.warn('设置页码字体失败', e)
         }
+    }
 
-        try {
-            doc.Bookmarks.Add(bookmarkName(sectionIndex, footer.Index), pageRange)
-        } catch (e) {
-            console.warn('添加页码书签失败', e)
+    function insertNumber() {
+        const selection = api.getSelection()
+        applyFont(selection)
+        selection.TypeText('— ')
+        selection.Fields.Add(selection.Range, EMPTY_FIELD, 'PAGE \\* Arabic')
+        selection.TypeText(' —')
+    }
+
+    function removePageFieldsInFooter(doc, footer) {
+        let fields
+        try { fields = footer.Range.Fields } catch (e) { return }
+
+        const affected = []
+        for (let i = fields.Count; i >= 1; i--) {
+            const field = fields.Item(i)
+            let type = 0
+            let code = ''
+            try { type = field.Type } catch (e) { }
+            try { code = field.Code.Text || '' } catch (e) { }
+            if (type !== 33 && !/\bPAGE\b/i.test(code)) continue
+
+            let paragraph = null
+            try { paragraph = field.Result.Paragraphs.Item(1) } catch (e) { }
+            try {
+                doc.Range(field.Code.Start, field.Result.End).Delete()
+            } catch (e) {
+                console.warn('删除页码域失败', e)
+            }
+            if (paragraph) affected.push(paragraph)
+        }
+
+        affected.forEach(function (paragraph) {
+            try {
+                const text = paragraph.Range.Text.replace(/[\r\a\t\u3000 ]/g, '')
+                if (!/^[—–\-]*$/.test(text)) return
+                if (footer.Range.Paragraphs.Count > 1) {
+                    paragraph.Range.Delete()
+                } else {
+                    doc.Range(paragraph.Range.Start, paragraph.Range.End - 1).Delete()
+                }
+            } catch (e) {
+                console.warn('清理页码残留失败', e)
+            }
+        })
+    }
+
+    function clearPageNumbers(doc) {
+        const sections = doc.Sections
+        for (let i = 1; i <= sections.Count; i++) {
+            for (let f = 1; f <= 3; f++) {
+                let footer
+                try { footer = sections.Item(i).Footers.Item(f) } catch (e) { continue }
+                removePageFieldsInFooter(doc, footer)
+            }
         }
     }
 
-    function applyPageNumbers(mode) {
-        const doc = api.getDocument()
-        const settings = GwSettings.get()
-        const startNumber = Number(settings.page.pageNumberStart) || 1
-
-        if (mode === 'outside') {
-            let pages = 1
-            try { pages = doc.ComputeStatistics(2) } catch (e) { }
-            if (pages <= 1) {
-                alert('文档仅一页时无法设置外侧页码')
-                return
-            }
+    function setSectionStartNumber(doc, startNumber) {
+        try {
+            const first = doc.Sections.Item(1)
+            first.PageNumbers.RestartNumberingAtSection = true
+            first.PageNumbers.StartingNumber = startNumber
+        } catch (e) {
+            console.warn('设置起始页码失败', e)
         }
+    }
 
-        api.withUndo('设置页码', function () {
+    function startNumber() {
+        return Number(GwSettings.get().page.pageNumberStart) || 1
+    }
+
+    function withFooter(mode, action) {
+        const app = api.getApp()
+        const view = app.ActiveWindow.ActivePane.View
+        const previous = view.SeekView
+        app.ScreenUpdating = false
+        try {
+            view.SeekView = mode
+            action()
+        } finally {
+            view.SeekView = SEEK_MAIN
+            if (previous !== SEEK_MAIN) {
+                try { view.SeekView = previous } catch (e) { }
+            }
+            app.ScreenUpdating = true
+        }
+    }
+
+    function applyCenter() {
+        const doc = api.getDocument()
+
+        api.withUndo('设置居中页码', function () {
+            clearPageNumbers(doc)
+
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
                 const section = sections.Item(i)
-                const odd = section.Footers.Item(1)
-                const even = section.Footers.Item(3)
-
-                if (i > 1) {
-                    try { odd.LinkToPrevious = false } catch (e) { }
-                    try { even.LinkToPrevious = false } catch (e) { }
-                }
-
-                removeOldPageNumber(doc, i, odd)
-                removeOldPageNumber(doc, i, even)
-
-                if (mode === 'center') {
-                    section.PageSetup.OddAndEvenPagesHeaderFooter = false
-                    addPageField(doc, i, odd, ALIGN_CENTER)
-                } else {
-                    section.PageSetup.OddAndEvenPagesHeaderFooter = true
-                    addPageField(doc, i, odd, ALIGN_RIGHT, 1)
-                    addPageField(doc, i, even, ALIGN_LEFT, 0, 1)
-                }
-
-                try {
-                    section.PageNumbers.RestartNumberingAtSection = i === 1
-                    if (i === 1) section.PageNumbers.StartingNumber = startNumber
-                } catch (e) {
-                    console.warn('设置页码起始值失败', e)
+                try { section.PageSetup.OddAndEvenPagesHeaderFooter = false } catch (e) { }
+                for (let f = 1; f <= 3; f++) {
+                    try {
+                        section.Footers.Item(f).Range.ParagraphFormat.Alignment = 1
+                    } catch (e) { }
                 }
             }
+
+            withFooter(SEEK_CURRENT_FOOTER, function () {
+                insertNumber()
+            })
+
+            setSectionStartNumber(doc, startNumber())
         })
 
+        saveMode('center')
+        api.getApp().StatusBar = '已设置居中页码'
+    }
+
+    function applyOutside() {
+        const doc = api.getDocument()
+        let pages = 1
+        try { pages = doc.ComputeStatistics(2) } catch (e) { }
+        if (pages <= 1) {
+            alert('文档仅一页时无法设置外侧页码')
+            return
+        }
+
+        api.withUndo('设置外侧页码', function () {
+            clearPageNumbers(doc)
+            try { doc.PageSetup.OddAndEvenPagesHeaderFooter = true } catch (e) { }
+
+            withFooter(SEEK_PRIMARY_FOOTER, function () {
+                const selection = api.getSelection()
+                try {
+                    selection.ParagraphFormat.CharacterUnitRightIndent = 1
+                    selection.ParagraphFormat.Alignment = 2
+                } catch (e) { }
+                insertNumber()
+            })
+
+            withFooter(SEEK_EVEN_FOOTER, function () {
+                const selection = api.getSelection()
+                try {
+                    selection.ParagraphFormat.CharacterUnitFirstLineIndent = 1
+                    selection.ParagraphFormat.Alignment = 0
+                } catch (e) { }
+                insertNumber()
+            })
+
+            setSectionStartNumber(doc, startNumber())
+        })
+
+        saveMode('outside')
+        api.getApp().StatusBar = '已设置外侧页码'
+    }
+
+    function applyRight() {
+        const doc = api.getDocument()
+
+        api.withUndo('设置居右页码', function () {
+            clearPageNumbers(doc)
+
+            const sections = doc.Sections
+            for (let i = 1; i <= sections.Count; i++) {
+                const section = sections.Item(i)
+                try { section.PageSetup.OddAndEvenPagesHeaderFooter = false } catch (e) { }
+                for (let f = 1; f <= 3; f++) {
+                    try {
+                        section.Footers.Item(f).Range.ParagraphFormat.Alignment = 2
+                    } catch (e) { }
+                }
+            }
+
+            withFooter(SEEK_CURRENT_FOOTER, function () {
+                insertNumber()
+            })
+
+            setSectionStartNumber(doc, startNumber())
+        })
+
+        saveMode('right')
+        api.getApp().StatusBar = '已设置居右页码'
+    }
+
+    function insertAtCursor() {
+        api.withUndo('光标处插入页码', function () {
+            insertNumber()
+        })
+        api.getApp().StatusBar = '已在光标处插入页码'
+    }
+
+    function saveMode(mode) {
+        const settings = GwSettings.get()
         settings.page.pageNumberMode = mode
         GwSettings.save(settings)
-        api.getApp().StatusBar = mode === 'center' ? '已设置居中页码' : '已设置外侧页码'
-    }
-
-    function addCenterPageNumbers() {
-        applyPageNumbers('center')
-    }
-
-    function addOutsidePageNumbers() {
-        applyPageNumbers('outside')
     }
 
     function setStartNumber() {
@@ -175,31 +243,28 @@
 
     function applyFromSettings() {
         const mode = GwSettings.get().page.pageNumberMode
-        if (mode !== 'center' && mode !== 'outside') return
-        // 仅在文档已有页码时更新版式，避免保存设置时自动插入页码
+        if (mode !== 'center' && mode !== 'outside' && mode !== 'right') return
         if (!hasPageNumber(api.getDocument())) return
-        applyPageNumbers(mode)
+        if (mode === 'center') applyCenter()
+        else if (mode === 'outside') applyOutside()
+        else applyRight()
     }
 
-    function removePageNumbers() {
+    function remove() {
         const doc = api.getDocument()
         api.withUndo('删除页码', function () {
-            const sections = doc.Sections
-            for (let i = 1; i <= sections.Count; i++) {
-                const section = sections.Item(i)
-                for (let f = 1; f <= 3; f++) {
-                    try { removeOldPageNumber(doc, i, section.Footers.Item(f)) } catch (e) { }
-                }
-            }
+            clearPageNumbers(doc)
         })
         api.getApp().StatusBar = '已删除页码，页脚其他内容已保留'
     }
 
     global.GwPageNumber = {
-        addCenter: addCenterPageNumbers,
-        addOutside: addOutsidePageNumbers,
+        addCenter: applyCenter,
+        addOutside: applyOutside,
+        addRight: applyRight,
+        insertHere: insertAtCursor,
         setStart: setStartNumber,
         applyFromSettings: applyFromSettings,
-        remove: removePageNumbers
+        remove: remove
     }
 })(window)

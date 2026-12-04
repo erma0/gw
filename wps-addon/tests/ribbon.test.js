@@ -41,7 +41,7 @@ test('功能区：10 个分组、控件 id 唯一且全部已注册', () => {
     const { xml, controls } = readControls()
 
     assert.equal((xml.match(/<group\b/g) || []).length, 10)
-    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 3)
+    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 2)
     assert.ok(controls.length > 100)
 
     const ids = controls.map(function (item) { return item.id })

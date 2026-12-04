@@ -47,6 +47,8 @@
         btnSeal: 'stamp',
         btnPageCenter: 'align-center',
         btnPageOutside: 'columns-2',
+        btnPageRight: 'align-left',
+        btnPageHere: 'type',
         btnPageStart: 'list-start',
         btnPageRemove: 'file-x',
         btnSelectPage: 'mouse-pointer-2',
@@ -116,6 +118,7 @@
         btnSettings: function () { global.GwLayout.openSettings('fonts') },
         btnRules: function () { global.GwRules.openEditor() },
         btnDocStyles: function () { global.GwRules.createDocumentStyles() },
+        btnDlgSettings: function () { global.GwLayout.openSettings('page') },
         btnDlgRules: function () { global.GwRules.openEditor() },
         btnDlgFonts: function () { global.GwLayout.openSettings('fonts') },
         btnDlgPage: function () { global.GwLayout.openSettings('page') },
@@ -161,6 +164,8 @@
 
         btnPageCenter: function () { global.GwPageNumber.addCenter() },
         btnPageOutside: function () { global.GwPageNumber.addOutside() },
+        btnPageRight: function () { global.GwPageNumber.addRight() },
+        btnPageHere: function () { global.GwPageNumber.insertHere() },
         btnPageStart: function () { global.GwPageNumber.setStart() },
         btnPageRemove: function () { global.GwPageNumber.remove() },
 
@@ -237,13 +242,17 @@
     })
 
     ;[
-        ['yearBracket', '〔〕'],
-        ['ellipsis', '……'],
-        ['dash', '——'],
-        ['dot', '·'],
-        ['bookTitle', '《》']
+        ['yearBracket', '〔〕', true],
+        ['ellipsis', '……', false],
+        ['dash', '——', false],
+        ['dot', '·', false],
+        ['bookTitle', '《》', true]
     ].forEach(function (item) {
-        ACTIONS['sym.' + item[0]] = function () { global.GwInsert.insertText(item[1]) }
+        ACTIONS['sym.' + item[0]] = function () {
+            global.GwInsert.insertText(item[1])
+            if (!item[2]) return
+            try { global.GwApi.getSelection().MoveLeft(1, 1) } catch (e) { }
+        }
     })
 
     ;[

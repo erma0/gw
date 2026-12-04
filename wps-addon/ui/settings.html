@@ -9,6 +9,7 @@
     <div class="app">
         <header class="tabs">
             <button class="tab active" data-tab="page">页面</button>
+            <button class="tab" data-tab="rules">排版规则</button>
             <button class="tab" data-tab="fonts">字体</button>
             <button class="tab" data-tab="general">常规</button>
         </header>
@@ -43,9 +44,14 @@
                     <label>页码位置<select id="pageNumberMode">
                         <option value="outside">外侧</option>
                         <option value="center">居中</option>
+                        <option value="right">居右</option>
                     </select></label>
                 </div>
                 <p class="hint">修改页码位置或起始页码后，保存只会更新文档中已有的页码，不会自动插入页码。</p>
+            </section>
+
+            <section id="rules" class="panel">
+                <iframe src="rules.html" title="排版规则"></iframe>
             </section>
 
             <section id="fonts" class="panel">

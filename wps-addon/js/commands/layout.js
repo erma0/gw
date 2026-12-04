@@ -5,7 +5,7 @@
         const app = api.getApp()
         const dpr = global.devicePixelRatio || 1
         const url = api.getUrlPath() + '/ui/settings.html' + (tab ? '?tab=' + encodeURIComponent(tab) : '')
-        app.ShowDialog(url, '公文设置', Math.round(620 * dpr), Math.round(720 * dpr), true)
+        app.ShowDialog(url, '公文页面设置', Math.round(860 * dpr), Math.round(720 * dpr), true)
     }
 
     function applyPageSetup(options) {

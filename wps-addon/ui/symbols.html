@@ -5,33 +5,20 @@
     <title>公文符号</title>
     <link rel="stylesheet" href="settings.css">
     <style>
-        .sym-head { padding: 18px 20px 0; background: var(--panel); }
-        .sym-head h1 { margin: 0 0 4px; font-size: 17px; }
-        .sym-head p { margin: 0; color: var(--muted); font-size: 13px; }
         main { padding: 14px 20px 18px; }
-        .sym-group { margin-bottom: 14px; }
-        .sym-group:last-child { margin-bottom: 0; }
-        .sym-group h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
         .symbol-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
         .symbol-grid button { height: 44px; padding: 0; font-size: 19px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); }
         .symbol-grid button:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
         .symbol-grid button:active { transform: translateY(1px); }
-        .status { color: var(--muted); font-size: 13px; }
     </style>
 </head>
 <body>
     <div class="app">
-        <header class="sym-head">
-            <h1>公文符号</h1>
-            <p>点击插入到光标位置，可连续插入；成对符号插入后光标停在括号内。</p>
-        </header>
-
         <main>
             <div id="symbolGrid"></div>
         </main>
 
         <footer>
-            <span id="status" class="status"></span>
             <div class="spacer"></div>
             <button id="close" class="primary">关闭</button>
         </footer>
