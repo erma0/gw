@@ -2,7 +2,7 @@
 	"name": "xkl-gw-addon",
 	"version": "2.0.0",
 	"private": true,
-	"description": "小恐龙公文排版助手 WPS 加载项",
+	"description": "小恐龙公文排版助手 WPS专用版",
 	"addonType": "wps",
 	"scripts": {
 		"dev": "vite --port 3889",
