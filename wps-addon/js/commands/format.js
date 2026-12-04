@@ -150,7 +150,11 @@
         GwSettings.save(settings)
 
         if (!selectionOnly) {
-            try { api.getDocument().Styles.Item(-1).Font.Name = fontName } catch (e) { }
+            try {
+                const normal = api.getDocument().Styles.Item(-1)
+                normal.Font.NameAscii = fontName
+                normal.Font.NameOther = fontName
+            } catch (e) { }
         }
 
         api.getApp().StatusBar = '西文与数字字体已改为 ' + fontName

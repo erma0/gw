@@ -8,7 +8,7 @@
         api.withUndo('插入日期', function () {
             api.setFont(api.FONTS.body)
             const selection = api.getSelection()
-            selection.InsertDateTime('YYYY年M月D日', false)
+            selection.InsertDateTime('yyyy年M月d日', false)
             selection.InsertParagraphAfter()
         })
     }

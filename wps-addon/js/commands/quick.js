@@ -55,36 +55,6 @@
         api.getApp().StatusBar = '已删除 ' + count + ' 个幽灵字符'
     }
 
-    function clearHeaderFooter(isHeader) {
-        const doc = api.getDocument()
-        const name = isHeader ? '页眉' : '页脚'
-
-        api.withUndo('删除' + name, function () {
-            const sections = doc.Sections
-            for (let i = 1; i <= sections.Count; i++) {
-                const collection = isHeader ? sections.Item(i).Headers : sections.Item(i).Footers
-                for (let j = 1; j <= 3; j++) {
-                    try {
-                        const item = collection.Item(j)
-                        item.Range.Text = ''
-                        item.Range.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone
-                    } catch (e) {
-                        console.warn('删除' + name + '失败', e)
-                    }
-                }
-            }
-        })
-        api.getApp().StatusBar = '已删除' + name
-    }
-
-    function removeHeaders() {
-        clearHeaderFooter(true)
-    }
-
-    function removeFooters() {
-        clearHeaderFooter(false)
-    }
-
     function selectSimilarFormatting() {
         const app = api.getApp()
         const selection = api.getSelection()
@@ -168,8 +138,6 @@
         fullFormat: fullFormat,
         removeTrailingBlankPage: removeTrailingBlankPage,
         removeGhostChars: removeGhostChars,
-        removeHeaders: removeHeaders,
-        removeFooters: removeFooters,
         selectSimilarFormatting: selectSimilarFormatting,
         speakSelection: speakSelection,
         openHelp: openHelp,

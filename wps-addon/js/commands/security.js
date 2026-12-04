@@ -3,70 +3,82 @@
     const PROTECT_READING = 3
     const NO_PROTECTION = -1
 
+    const DIALOGS = {
+        protect: {
+            title: '限制编辑',
+            hint: '限制编辑后文档只能阅读。密码可留空，留空后取消限制时无需验证。',
+            confirm: false
+        },
+        unprotect: {
+            title: '取消限制',
+            hint: '请输入文档保护密码；未设置密码可直接确定。',
+            confirm: false
+        },
+        open: {
+            title: '设置打开密码',
+            hint: '设置打开文档所需密码，留空表示清除。密码至少 4 位。',
+            confirm: true
+        },
+        write: {
+            title: '设置修改密码',
+            hint: '设置修改文档所需密码，留空表示清除。密码至少 4 位。',
+            confirm: true
+        }
+    }
+
     function isProtected(doc) {
         return doc.ProtectionType !== NO_PROTECTION
     }
 
-    function protectDocument() {
+    function checkPath(mode) {
         const doc = api.getDocument()
-        if (isProtected(doc)) {
-            alert('文档已处于保护状态')
-            return
-        }
+        if (doc.Path) return doc
+        throw new Error('请先保存文档，再设置' + (mode === 'open' ? '打开' : '修改') + '密码')
+    }
 
-        const password = prompt('限制编辑后文档只能阅读。\n可留空不设置密码，输入密码则取消限制时需要验证：', '')
-        if (password === null) return
+    function apply(mode, password) {
+        const doc = api.getDocument()
+        const value = String(password == null ? '' : password)
+        let message = ''
 
-        try {
-            if (password) doc.Protect(PROTECT_READING, false, password)
+        if (mode === 'protect') {
+            if (isProtected(doc)) throw new Error('文档已处于保护状态')
+            if (value) doc.Protect(PROTECT_READING, false, value)
             else doc.Protect(PROTECT_READING, false)
-        } catch (e) {
-            api.showError(e, '限制编辑失败')
-            return
+            message = value ? '文档已限制编辑并设置密码' : '文档已限制编辑'
+        } else if (mode === 'unprotect') {
+            if (!isProtected(doc)) throw new Error('文档未受保护')
+            doc.Unprotect(value)
+            message = '已取消文档保护'
+        } else if (mode === 'open' || mode === 'write') {
+            checkPath(mode)
+            if (value && value.length < 4) throw new Error('密码长度至少 4 位')
+            if (mode === 'open') doc.Password = value
+            else doc.WritePassword = value
+            message = (value ? '已设置' : '已清除') + (mode === 'open' ? '打开' : '修改') + '密码，保存文档后生效'
+        } else {
+            throw new Error('未知操作：' + mode)
         }
-        api.getApp().StatusBar = password ? '文档已限制编辑并设置密码' : '文档已限制编辑'
+
+        api.getApp().StatusBar = message
+        return message
     }
 
-    function unprotectDocument() {
-        const doc = api.getDocument()
-        if (!isProtected(doc)) {
-            alert('文档未受保护')
-            return
-        }
-
-        const password = prompt('请输入文档保护密码（未设置密码可直接确定）：', '')
-        if (password === null) return
-
-        try {
-            doc.Unprotect(password)
-        } catch (e) {
-            api.showError(e, '取消保护失败')
-            return
-        }
-        api.getApp().StatusBar = '已取消文档保护'
+    function openDialog(mode) {
+        const info = DIALOGS[mode]
+        if (!info) return
+        const dpr = global.devicePixelRatio || 1
+        api.getApp().ShowDialog(
+            api.getUrlPath() + '/ui/password.html?mode=' + mode,
+            info.title,
+            Math.round(460 * dpr),
+            Math.round((info.confirm ? 300 : 240) * dpr),
+            true
+        )
     }
 
-    function setOpenPassword() {
-        const doc = api.getDocument()
-        if (!doc.Path) {
-            alert('请先保存文档，再设置打开密码')
-            return
-        }
-
-        const password = prompt('设置打开密码（留空表示清除）：', '')
-        if (password === null) return
-        if (password && password.length < 4) {
-            alert('密码长度至少 4 位')
-            return
-        }
-
-        try {
-            doc.Password = password
-        } catch (e) {
-            api.showError(e, '设置打开密码失败')
-            return
-        }
-        api.getApp().StatusBar = password ? '已设置打开密码，保存文档后生效' : '已清除打开密码，保存文档后生效'
+    function getDialogInfo(mode) {
+        return DIALOGS[mode] || null
     }
 
     function clearOpenPassword() {
@@ -79,29 +91,6 @@
             return
         }
         api.getApp().StatusBar = '已清除打开密码，保存文档后生效'
-    }
-
-    function setWritePassword() {
-        const doc = api.getDocument()
-        if (!doc.Path) {
-            alert('请先保存文档，再设置修改密码')
-            return
-        }
-
-        const password = prompt('设置修改密码（留空表示清除）：', '')
-        if (password === null) return
-        if (password && password.length < 4) {
-            alert('密码长度至少 4 位')
-            return
-        }
-
-        try {
-            doc.WritePassword = password
-        } catch (e) {
-            api.showError(e, '设置修改密码失败')
-            return
-        }
-        api.getApp().StatusBar = password ? '已设置修改密码，保存文档后生效' : '已清除修改密码，保存文档后生效'
     }
 
     function clearWritePassword() {
@@ -117,11 +106,10 @@
     }
 
     global.GwSecurity = {
-        protectDocument: protectDocument,
-        unprotectDocument: unprotectDocument,
-        setOpenPassword: setOpenPassword,
+        apply: apply,
+        openDialog: openDialog,
+        getDialogInfo: getDialogInfo,
         clearOpenPassword: clearOpenPassword,
-        setWritePassword: setWritePassword,
         clearWritePassword: clearWritePassword
     }
 })(window)

@@ -124,14 +124,19 @@
         }
 
         const format = rule.paragraph || {}
-        if (typeof format.alignment === 'number') {
-            paragraph.Alignment = format.alignment
+        if (typeof format.alignment === 'number') paragraph.Alignment = format.alignment
+        if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {
             try {
                 paragraph.CharacterUnitLeftIndent = 0
                 paragraph.LeftIndent = 0
             } catch (e) { }
         }
-        if (typeof format.firstLineIndent === 'number') paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
+        if (typeof format.firstLineIndent === 'number') {
+            paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
+            if (format.firstLineIndent === 0) {
+                try { paragraph.FirstLineIndent = 0 } catch (e) { }
+            }
+        }
         if (typeof format.outlineLevel === 'number') paragraph.OutlineLevel = format.outlineLevel
         if (format.lineSpacingRule !== undefined) paragraph.Format.LineSpacingRule = format.lineSpacingRule
         if (format.lineSpacing !== undefined) paragraph.Format.LineSpacing = format.lineSpacing
@@ -178,8 +183,10 @@
         return true
     }
 
+    const CN_ORDINAL = /^[（(]?[一二三四五六七八九十百零〇两]+[）)、]/
+
     function isTitleCandidate(info) {
-        if (info.listString) return false
+        if (CN_ORDINAL.test(info.listString) || CN_ORDINAL.test(info.text)) return false
         if (!info.text || info.text.length > 60) return false
         return !/[。；;，,]$/.test(info.text)
     }
@@ -284,6 +291,10 @@
         const title = getOrCreateStyle(doc, STYLE_NAMES.title)
         setStyleFont(title.style, fonts.title)
         title.style.ParagraphFormat.Alignment = api.ENUM.alignCenter
+        try {
+            title.style.ParagraphFormat.CharacterUnitFirstLineIndent = 0
+            title.style.ParagraphFormat.CharacterUnitLeftIndent = 0
+        } catch (e) { }
         result.title = title.style
 
         const headings = [
@@ -299,6 +310,7 @@
             item.style.ParagraphFormat.OutlineLevel = def.outline
             item.style.ParagraphFormat.Alignment = 0
             item.style.ParagraphFormat.CharacterUnitFirstLineIndent = 2
+            try { item.style.ParagraphFormat.CharacterUnitLeftIndent = 0 } catch (e) { }
 
             if (item.created) {
                 try {

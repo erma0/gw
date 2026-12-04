@@ -41,7 +41,7 @@
         api.withUndo('删除空行', function () {
             const paragraphs = selectionOnly ? selection.Paragraphs : api.getDocument().Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
-                if (!selectionOnly && i === paragraphs.Count) continue
+                if (i === paragraphs.Count) continue
                 const paragraph = paragraphs.Item(i)
                 if (paragraph.Range.Text.replace(/[\s\u3000]/g, '')) continue
                 if (paragraph.Range.InlineShapes.Count > 0) continue
@@ -59,12 +59,32 @@
 
         let count = 0
         api.withUndo('删除超链接', function () {
-            const fields = selectionOnly ? selection.Fields : api.getDocument().Fields
+            const doc = api.getDocument()
+            const fields = selectionOnly ? selection.Fields : doc.Fields
             for (let i = fields.Count; i >= 1; i--) {
                 const field = fields.Item(i)
                 if (field.Type !== 88) continue
-                field.Unlink()
-                count++
+                try {
+                    field.Unlink()
+                    count++
+                } catch (e) {
+                    try {
+                        field.Delete()
+                        count++
+                    } catch (err) {
+                        console.warn('删除超链接域失败', err)
+                    }
+                }
+            }
+
+            const links = selectionOnly ? selection.Range.Hyperlinks : doc.Hyperlinks
+            for (let i = links.Count; i >= 1; i--) {
+                try {
+                    links.Item(i).Delete()
+                    count++
+                } catch (e) {
+                    console.warn('删除超链接失败', e)
+                }
             }
         })
         api.getApp().StatusBar = '已删除 ' + count + ' 个超链接'
@@ -88,7 +108,7 @@
             wordReplace(true, '([!0-9])\\.([!0-9])', '\\1。\\2', selectionOnly)
             const pairs = [
                 [',', '，'], [';', '；'], [':', '：'], ['?', '？'], ['!', '！'],
-                ['-', '—'], ['~', '～'], ['(', '（'], [')', '）'], ['[', '［'], [']', '］']
+                ['~', '～'], ['(', '（'], [')', '）'], ['[', '［'], [']', '］']
             ]
             pairs.forEach(function (pair) {
                 wordReplace(false, pair[0], pair[1], selectionOnly)
@@ -254,7 +274,8 @@
         api.getApp().StatusBar = '已删除选定范围内的半角空格'
     }
 
-    function convertLineBreaksToParagraphs() {        if (!hasSelectionOrConfirm('换行符转回车')) return
+    function convertLineBreaksToParagraphs() {
+        if (!hasSelectionOrConfirm('换行符转回车')) return
         const selectionOnly = api.getSelection().Characters.Count > 1
         api.withUndo('换行符转回车', function () {
             wordReplace(false, '^l', '^p', selectionOnly)
@@ -317,24 +338,12 @@
         api.getApp().StatusBar = '标点符号已转换为英文'
     }
 
-    function autoReplace(customText) {
+    function autoReplace() {
         const selection = api.getSelection()
         const selectionOnly = selection.Characters.Count > 1
         if (!selectionOnly && !confirm('您未选定范围，将对全文执行自动替换。\n继续执行？')) return
 
-        const settings = api.getSettings()
-        const customRules = customText === undefined
-            ? parseCustomRules((settings.replaceRules || []).join('\n'))
-            : parseCustomRules(customText)
-
-        if (customText !== undefined) {
-            settings.replaceRules = String(customText || '')
-                .split(/\r?\n/)
-                .map(function (line) { return line.trim() })
-                .filter(function (line) { return line.length > 0 })
-            global.GwSettings.save(settings)
-        }
-
+        const customRules = parseCustomRules((api.getSettings().replaceRules || []).join('\n'))
         const rules = DEFAULT_RULES.concat(customRules)
         api.withUndo('自动替换', function () {
             rules.forEach(function (rule) {
@@ -342,6 +351,38 @@
             })
         })
         api.getApp().StatusBar = '自动替换完成，共 ' + rules.length + ' 条规则'
+    }
+
+    function clearHeaderFooter(kind) {
+        const doc = api.getDocument()
+        const label = kind === 'header' ? '页眉' : '页脚'
+        if (!confirm('将清空所有节的' + label + '内容（含页码），是否继续？')) return
+
+        let count = 0
+        api.withUndo('清空' + label, function () {
+            const sections = doc.Sections
+            for (let i = 1; i <= sections.Count; i++) {
+                for (let j = 1; j <= 3; j++) {
+                    try {
+                        const part = kind === 'header' ? sections.Item(i).Headers.Item(j) : sections.Item(i).Footers.Item(j)
+                        part.Range.Text = ''
+                        try { part.Range.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone } catch (e) { }
+                        count++
+                    } catch (e) {
+                        console.warn('清空' + label + '失败', e)
+                    }
+                }
+            }
+        })
+        api.getApp().StatusBar = '已清空 ' + count + ' 处' + label
+    }
+
+    function clearHeaders() {
+        clearHeaderFooter('header')
+    }
+
+    function clearFooters() {
+        clearHeaderFooter('footer')
     }
 
     global.GwClean = {
@@ -358,6 +399,8 @@
         removeMessyFormatting: removeMessyFormatting,
         reflowParagraphs: reflowParagraphs,
         removeSelectionSpaces: removeSelectionSpaces,
+        clearHeaders: clearHeaders,
+        clearFooters: clearFooters,
         convertLineBreaksToParagraphs: convertLineBreaksToParagraphs,
         addSpaceBetweenChineseAndLatin: addSpaceBetweenChineseAndLatin,
         punctuationToChinese: punctuationToChinese,

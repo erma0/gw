@@ -13,7 +13,12 @@
             return items.Count > 0 ? items.Item(1) : ''
         } catch (e) {
             console.warn('打开文件对话框失败，改用路径输入', e)
-            return prompt('请输入公章图片的完整路径：', '') || ''
+            try {
+                return prompt('请输入公章图片的完整路径：', '') || ''
+            } catch (e2) {
+                alert('当前环境无法选择图片，请使用 WPS 的文件对话框重试')
+                return ''
+            }
         }
     }
 

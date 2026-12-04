@@ -135,18 +135,19 @@
         general.dpi = readNumber('dpi', general.dpi)
         general.speakRate = readNumber('speakRate', 1)
 
-        settings.replaceRules = $('replaceRules').value
+        const replaceRules = $('replaceRules').value
             .split(/\r?\n/)
             .map(function (line) { return line.trim() })
-            .filter(function (line) { return line.indexOf('=>') > 0 })
+            .filter(function (line) { return line.length > 0 })
 
-        const invalidRule = settings.replaceRules.find(function (line) {
-            return !line.substring(0, line.indexOf('=>')).trim()
+        const invalidRule = replaceRules.find(function (line) {
+            return line.indexOf('=>') <= 0 || !line.substring(0, line.indexOf('=>')).trim()
         })
         if (invalidRule) {
             alert('替换规则格式有误：' + invalidRule + '\n请使用“查找 => 替换”的格式')
             return null
         }
+        settings.replaceRules = replaceRules
 
         if (!general.latinFont || !general.numberFont) {
             alert('西文字体和数字字体不能为空')

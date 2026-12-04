@@ -98,6 +98,40 @@ test('规则识别：长正文、句号结尾不误判为标题', () => {
     assert.equal(detect('关于印发安全生产责任清单的通知', true, true), 'body')
 })
 
+test('规则识别：带自动编号的文档标题仍按标题处理', () => {
+    const { rules } = loadRules()
+    const list = rules.DEFAULT_RULES
+    const detect = function (text, listString, first) {
+        return rules.detectRule(list, paragraphInfo(text, listString), !!first, false).id
+    }
+
+    assert.equal(detect('关于印发安全生产责任清单的通知', '1.', true), 'title')
+    assert.equal(detect('关于印发安全生产责任清单的通知', '•', true), 'title')
+    assert.equal(detect('总体要求', '一、', true), 'title1')
+    assert.equal(detect('工作目标', '（二）', true), 'title2')
+})
+
+test('应用规则：仅设首行缩进时也清除左缩进', () => {
+    const { rules } = loadRules()
+    const paragraph = {
+        Alignment: 0,
+        CharacterUnitLeftIndent: 2,
+        LeftIndent: 20,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 12,
+        Format: {}
+    }
+
+    rules.applyRule({ paragraph: { firstLineIndent: 2 } }, paragraph, true)
+    assert.equal(paragraph.CharacterUnitLeftIndent, 0)
+    assert.equal(paragraph.LeftIndent, 0)
+    assert.equal(paragraph.CharacterUnitFirstLineIndent, 2)
+
+    rules.applyRule({ paragraph: { firstLineIndent: 0 } }, paragraph, true)
+    assert.equal(paragraph.CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraph.FirstLineIndent, 0)
+})
+
 test('全选判定：仅覆盖整篇文档才算全文', () => {
     const { rules } = loadRules()
     const doc = { Content: { Start: 0, End: 100 } }

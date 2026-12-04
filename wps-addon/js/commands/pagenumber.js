@@ -68,8 +68,9 @@
         const pageRange = doc.Range(start, lastParagraphRange(footer).End - 1)
         pageRange.ParagraphFormat.Alignment = alignment
         try {
-            if (rightIndent) pageRange.ParagraphFormat.CharacterUnitRightIndent = rightIndent
-            if (firstLineIndent) pageRange.ParagraphFormat.CharacterUnitFirstLineIndent = firstLineIndent
+            pageRange.ParagraphFormat.CharacterUnitLeftIndent = 0
+            pageRange.ParagraphFormat.CharacterUnitRightIndent = rightIndent || 0
+            pageRange.ParagraphFormat.CharacterUnitFirstLineIndent = firstLineIndent || 0
         } catch (e) { }
 
         try {
@@ -128,8 +129,8 @@
                 }
 
                 try {
-                    odd.PageNumbers.RestartNumberingAtSection = i === 1
-                    if (i === 1) odd.PageNumbers.StartingNumber = startNumber
+                    section.PageNumbers.RestartNumberingAtSection = i === 1
+                    if (i === 1) section.PageNumbers.StartingNumber = startNumber
                 } catch (e) {
                     console.warn('设置页码起始值失败', e)
                 }

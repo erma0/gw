@@ -59,6 +59,33 @@ test('功能区：10 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('功能区：清理菜单动作都指向已导出的 GwClean 方法', () => {
+    const { controls } = readControls()
+    const ids = controls
+        .map(function (item) { return item.id })
+        .filter(function (id) { return id.indexOf('clean.') === 0 })
+    const calls = []
+    const errors = []
+    const sandbox = createSandbox({
+        GwApi: {
+            showError(err) { errors.push(err) },
+            ribbon: null
+        },
+        GwClean: new Proxy({}, {
+            get() {
+                return function () { calls.push(true) }
+            }
+        }),
+        console: { log() {}, error() {}, warn() {} }
+    })
+    loadScript(sandbox, 'js/ribbon.js')
+
+    ids.forEach(function (id) { sandbox.OnAction({ Id: id }) })
+    assert.equal(ids.length, 19)
+    assert.equal(calls.length, ids.length)
+    assert.deepEqual(errors, [])
+})
+
 test('功能区：每个 getImage 控件都有对应图标文件', () => {
     const { controls } = readControls()
     const { sandbox } = loadRibbon()

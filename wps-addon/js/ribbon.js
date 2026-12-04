@@ -190,28 +190,31 @@
         btnFeedback: function () { global.GwQuick.openFeedback() }
     }
 
-    ;[
-        'removeAllSpaces',
-        'removeSelectionSpaces',
-        'reflowParagraphs',
-        'removeEmptyLines',
-        'removeHyperlinks',
-        'removeGraphics',
-        'removePageBreaks',
-        'removeSectionBreaks',
-        'removeBlankPages',
-        'removeLeadingSpaces',
-        'removeTableEmptyRows',
-        'removeHeaderWatermark',
-        'removeMessyFormatting',
-        'convertLineBreaks',
-        'chineseLatinSpace',
-        'punctuationToChinese',
-        'punctuationToEnglish',
-        'removeHeaders',
-        'removeFooters'
-    ].forEach(function (name) {
-        ACTIONS['clean.' + name] = function () { global.GwClean[name]() }
+    const CLEAN_ACTIONS = {
+        removeAllSpaces: 'removeAllSpaces',
+        removeSelectionSpaces: 'removeSelectionSpaces',
+        reflowParagraphs: 'reflowParagraphs',
+        removeEmptyLines: 'removeEmptyLines',
+        removeHyperlinks: 'removeHyperlinks',
+        removeGraphics: 'removeGraphics',
+        removePageBreaks: 'removePageBreaks',
+        removeSectionBreaks: 'removeSectionBreaks',
+        removeBlankPages: 'removeBlankPages',
+        removeLeadingSpaces: 'removeParagraphLeadingSpaces',
+        removeTableEmptyRows: 'removeTableEmptyRows',
+        removeHeaderWatermark: 'removeHeaderWatermark',
+        removeMessyFormatting: 'removeMessyFormatting',
+        convertLineBreaks: 'convertLineBreaksToParagraphs',
+        chineseLatinSpace: 'addSpaceBetweenChineseAndLatin',
+        punctuationToChinese: 'punctuationToChinese',
+        punctuationToEnglish: 'punctuationToEnglish',
+        removeHeaders: 'clearHeaders',
+        removeFooters: 'clearFooters'
+    }
+
+    Object.keys(CLEAN_ACTIONS).forEach(function (id) {
+        const method = CLEAN_ACTIONS[id]
+        ACTIONS['clean.' + id] = function () { global.GwClean[method]() }
     })
 
     ;[
@@ -244,15 +247,16 @@
     })
 
     ;[
-        'protectDocument',
-        'unprotectDocument',
-        'setOpenPassword',
-        'clearOpenPassword',
-        'setWritePassword',
-        'clearWritePassword'
-    ].forEach(function (name) {
-        ACTIONS['security.' + name] = function () { global.GwSecurity[name]() }
+        ['protectDocument', 'protect'],
+        ['unprotectDocument', 'unprotect'],
+        ['setOpenPassword', 'open'],
+        ['setWritePassword', 'write']
+    ].forEach(function (item) {
+        ACTIONS['security.' + item[0]] = function () { global.GwSecurity.openDialog(item[1]) }
     })
+
+    ACTIONS['security.clearOpenPassword'] = function () { global.GwSecurity.clearOpenPassword() }
+    ACTIONS['security.clearWritePassword'] = function () { global.GwSecurity.clearWritePassword() }
 
     function OnAddinLoad(ribbonUI) {
         api.ribbon = ribbonUI

@@ -117,7 +117,10 @@
             try {
                 const normal = doc.Styles.Item(-1)
                 normal.Font.NameFarEast = bodyFont.name
-                if (settings.general.latinFont) normal.Font.Name = settings.general.latinFont
+                if (settings.general.latinFont) {
+                    normal.Font.NameAscii = settings.general.latinFont
+                    try { normal.Font.NameOther = settings.general.latinFont } catch (e) { }
+                }
                 if (cfg.gongwenLayout) normal.Font.Size = bodyFont.size
             } catch (e) {
                 console.warn('默认字体设置失败', e)

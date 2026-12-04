@@ -68,7 +68,16 @@
         return template
     }
 
+    function hasAutoNumber(paragraph) {
+        try {
+            return !!paragraph.Range.ListFormat.ListString
+        } catch (e) {
+            return false
+        }
+    }
+
     function stripManualNumber(paragraph, level) {
+        if (hasAutoNumber(paragraph)) return
         const pattern = NUMBER_PATTERNS[level]
         if (!pattern) return
 
@@ -110,7 +119,7 @@
                 paragraph.CharacterUnitLeftIndent = 0
                 paragraph.LeftIndent = 0
             } catch (e) { }
-            paragraph.CharacterUnitFirstLineIndent = 2
+            try { paragraph.CharacterUnitFirstLineIndent = 2 } catch (e) { }
         }
     }
 
@@ -214,6 +223,7 @@
         api.withUndo('调整标题序号', function () {
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
+                if (hasAutoNumber(paragraph)) continue
                 const info = parseManual(paragraph.Range.Text)
                 if (!info) continue
 
@@ -238,6 +248,7 @@
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
+                if (hasAutoNumber(paragraph)) continue
                 const text = paragraph.Range.Text
 
                 let match = text.match(/^(\s*)\(([一二三四五六七八九十百零〇两]+)\)\s*/)
@@ -267,7 +278,7 @@
 
     function promote() {
         const first = api.getSelection().Paragraphs.Item(1)
-        if (parseManual(first.Range.Text)) {
+        if (!hasAutoNumber(first) && parseManual(first.Range.Text)) {
             changeManualLevel(-1)
             return
         }
@@ -276,7 +287,7 @@
 
     function demote() {
         const first = api.getSelection().Paragraphs.Item(1)
-        if (parseManual(first.Range.Text)) {
+        if (!hasAutoNumber(first) && parseManual(first.Range.Text)) {
             changeManualLevel(1)
             return
         }
