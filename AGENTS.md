@@ -75,7 +75,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 ## 实现约定
 
 - 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格或侧边栏；UI 文案短。
-- 控件图标统一用 `images/icons/*.png`（32px 单色蓝），每个可见控件都写 `getImage="GetImage"`；未映射时返回空字符串，不使用占位图。
+- 控件图标统一用 `images/icons/*.png`（32px 单色蓝）。功能区主按钮和菜单入口写 `getImage="GetImage"`；菜单内子项要么全部带图标、要么全部不带，保持同一菜单内文字对齐；未映射时返回空字符串，不使用占位图。自定义图标可用 `scripts/generate-icons.py` 按统一线宽和蓝色生成。
 - 不使用 `splitButton`，WPS 下其图标显示不稳定。
 - 组右下角用 `<dialogBoxLauncher>` 放设置类入口（页面设置、排版规则、字体设置）。
 - 长列表放独立弹窗，Ribbon 只留入口，避免菜单过长。

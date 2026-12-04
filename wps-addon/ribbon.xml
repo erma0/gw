@@ -67,7 +67,7 @@
                         <button id="preset.xbs2ht" label="方正小标宋 → 黑体" onAction="OnAction" screentip="方正小标宋改为黑体" supertip="同时兼容方正小标宋_GBK 和方正小标宋简体。" />
                         <button id="preset.ht2xbs" label="黑体 → 方正小标宋_GBK" onAction="OnAction" screentip="黑体改为方正小标宋_GBK" supertip="有选区时只处理选区，否则处理全文。" />
                         <menuSeparator id="sepFont4" />
-                        <button id="btnWesternTimes" label="西文改 Times New Roman" getImage="GetImage" onAction="OnAction" screentip="西文和数字改为 Times New Roman" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="btnWesternTimes" label="西文改 Times New Roman" onAction="OnAction" screentip="西文和数字改为 Times New Roman" supertip="有选区时只处理选区，否则处理全文。" />
                     </menu>
                     <dialogBoxLauncher>
                         <button id="btnDlgFonts" onAction="OnAction" screentip="字体设置" supertip="设置标题、正文、版记、页码等字体和字号。" />

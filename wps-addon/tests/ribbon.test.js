@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const crypto = require('node:crypto')
 const { ROOT, createSandbox, loadScript } = require('./helpers/load-addon')
 
 const RIBBON_XML = path.join(ROOT, 'ribbon.xml')
@@ -180,9 +181,11 @@ test('功能区：图标映射无历史残留，图标文件无未使用', () =>
     while ((match = re.exec(body))) pairs.push({ key: match[1], icon: match[2] })
 
     const { controls } = readControls()
-    const ids = controls.map(function (item) { return item.id })
+    const byId = new Map(controls.map(function (item) { return [item.id, item] }))
     pairs.forEach(function (item) {
-        assert.ok(ids.includes(item.key), '图标映射残留：' + item.key)
+        const control = byId.get(item.key)
+        assert.ok(control, '图标映射残留：' + item.key)
+        assert.match(control.attrs, /getImage="GetImage"/, '图标映射未生效：' + item.key)
         assert.ok(fs.existsSync(path.join(ROOT, 'images/icons/' + item.icon + '.png')),
             '映射图标缺失：' + item.icon)
     })
@@ -193,5 +196,38 @@ test('功能区：图标映射无历史残留，图标文件无未使用', () =>
         .filter(function (name) { return name.endsWith('.png') })
         .forEach(function (name) {
             assert.ok(used.has(name.slice(0, -4)), '图标文件未被使用：' + name)
+        })
+})
+
+test('功能区：同一菜单内的图标策略一致', () => {
+    const { xml } = readControls()
+    const menuRe = /<menu\b([^>]*)>([\s\S]*?)<\/menu>/g
+    let menu
+    while ((menu = menuRe.exec(xml))) {
+        const id = /\bid="([^"]+)"/.exec(menu[1])
+        if (!id) continue
+        const buttons = menu[2].match(/<button\b[^>]*>/g) || []
+        if (!buttons.length) continue
+        const withImage = buttons.filter(function (attrs) {
+            return /getImage="GetImage"/.test(attrs)
+        })
+        assert.ok(withImage.length === 0 || withImage.length === buttons.length,
+            '菜单内图标配置不一致：' + id[1])
+    }
+})
+
+test('功能区：图标文件统一为 32×32 且内容不重复', () => {
+    const iconDir = path.join(ROOT, 'images/icons')
+    const seen = new Map()
+    fs.readdirSync(iconDir)
+        .filter(function (name) { return name.endsWith('.png') })
+        .forEach(function (name) {
+            const file = path.join(iconDir, name)
+            const buffer = fs.readFileSync(file)
+            assert.equal(buffer.readUInt32BE(16), 32, name + ' 宽度不是 32')
+            assert.equal(buffer.readUInt32BE(20), 32, name + ' 高度不是 32')
+            const hash = crypto.createHash('md5').update(buffer).digest('hex')
+            assert.ok(!seen.has(hash), name + ' 与 ' + seen.get(hash) + ' 内容相同')
+            seen.set(hash, name)
         })
 })
