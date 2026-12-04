@@ -44,7 +44,9 @@
         }
 
         app.StatusBar = '已生成 PDF 格式副本：' + output
-        alert('已生成 PDF 格式副本：\n' + output)
+        if (confirm('已生成 PDF 格式副本：\n' + output + '\n\n是否立即打开？')) {
+            api.openUrl(output)
+        }
     }
 
     function saveDocCopy() {
