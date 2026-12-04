@@ -35,21 +35,32 @@
 
     function removeGhostChars() {
         const doc = api.getDocument()
+        const ranges = []
         let count = 0
 
         api.withUndo('删除幽灵字符', function () {
             const paragraphs = doc.Paragraphs
             for (let p = paragraphs.Count; p >= 1; p--) {
-                const paragraph = paragraphs.Item(p)
-                const text = paragraph.Range.Text
+                const range = paragraphs.Item(p).Range
+                const text = range.Text
+                const start = range.Start
                 for (let i = text.length - 1; i >= 0; i--) {
-                    if (GHOST_CHARS.indexOf(text.charAt(i)) >= 0) {
-                        const start = paragraph.Range.Start + i
-                        doc.Range(start, start + 1).Delete()
-                        count++
+                    if (GHOST_CHARS.indexOf(text.charAt(i)) < 0) continue
+                    const pos = start + i
+                    const last = ranges[ranges.length - 1]
+                    if (last && last.start === pos + 1) {
+                        last.start = pos
+                    } else {
+                        ranges.push({ start: pos, end: pos + 1 })
                     }
+                    count++
                 }
             }
+
+            ranges.sort(function (a, b) { return b.start - a.start })
+            ranges.forEach(function (item) {
+                doc.Range(item.start, item.end).Delete()
+            })
         })
 
         api.getApp().StatusBar = '已删除 ' + count + ' 个幽灵字符'

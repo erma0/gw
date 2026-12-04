@@ -1,0 +1,295 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { createSandbox, loadScript } = require('./helpers/load-addon')
+
+test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
+    const format = {
+        Alignment: 0,
+        CharacterUnitLeftIndent: 2,
+        LeftIndent: 20,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 12
+    }
+    const undo = []
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { alignRight: 2 },
+            getSelection() { return { ParagraphFormat: format } },
+            withUndo(name, action) { undo.push(name); action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/layout.js')
+
+    sandbox.GwLayout.indentFirstLine()
+    assert.equal(format.Alignment, 3)
+    assert.equal(format.CharacterUnitLeftIndent, 0)
+    assert.equal(format.LeftIndent, 0)
+    assert.equal(format.CharacterUnitFirstLineIndent, 2)
+
+    sandbox.GwLayout.alignTop()
+    assert.equal(format.CharacterUnitFirstLineIndent, 0)
+    assert.equal(format.FirstLineIndent, 0)
+    assert.equal(format.LeftIndent, 0)
+    assert.equal(format.CharacterUnitLeftIndent, 0)
+
+    sandbox.GwLayout.alignRight()
+    assert.equal(format.Alignment, 2)
+    assert.equal(format.CharacterUnitFirstLineIndent, 0)
+    assert.deepEqual(undo, ['首行缩进2字符', '段落顶格', '右对齐'])
+})
+
+test('公文页面：应用边距、A4、固定行距和嵌入字体', () => {
+    const normal = { Font: {} }
+    const portrait = { SnapToGrid: true, LineSpacingRule: 0, LineSpacing: 0 }
+    const landscape = { SnapToGrid: true, LineSpacingRule: 0, LineSpacing: 0 }
+    const sections = [
+        {
+            PageSetup: {
+                Orientation: 0, TopMargin: 0, BottomMargin: 0, LeftMargin: 0, RightMargin: 0,
+                FooterDistance: 0, PageWidth: 0, PageHeight: 0, LayoutMode: -1
+            },
+            Range: { ParagraphFormat: portrait }
+        },
+        {
+            PageSetup: {
+                Orientation: 1, TopMargin: 0, BottomMargin: 0, LeftMargin: 0, RightMargin: 0,
+                FooterDistance: 0, PageWidth: 0, PageHeight: 0, LayoutMode: -1
+            },
+            Range: { ParagraphFormat: landscape }
+        }
+    ]
+    const doc = {
+        Styles: { Item() { return normal } },
+        Sections: { Count: sections.length, Item(index) { return sections[index - 1] } },
+        EmbedTrueTypeFonts: false,
+        SaveSubsetFonts: false
+    }
+    const app = {
+        ActiveDocument: doc,
+        MillimetersToPoints(value) { return value * 2 },
+        CentimetersToPoints(value) { return value * 10 },
+        UndoRecord: { StartCustomRecord() { }, EndCustomRecord() { } },
+        StatusBar: ''
+    }
+    const stored = {
+        page: {
+            top: 37, bottom: 35, left: 28, right: 26, footer: 24.7,
+            lineSpacing: 28, gongwenLayout: true, embedFonts: true, pageNumberMode: 'outside'
+        },
+        fonts: { body: { name: '仿宋', size: 16, bold: false, italic: false } },
+        general: { latinFont: 'Times New Roman' }
+    }
+    const sandbox = createSandbox({
+        localStorage: {
+            getItem() { return JSON.stringify(stored) },
+            setItem() { }
+        },
+        Application: app,
+        document: { location: { toString() { return 'file:///tmp/index.html' } } }
+    })
+    loadScript(sandbox, 'js/settings.js')
+    loadScript(sandbox, 'js/api.js')
+
+    sandbox.GwApi.applyPageSetup({ gongwenLayout: true })
+
+    assert.equal(normal.Font.NameFarEast, '仿宋')
+    assert.equal(normal.Font.NameAscii, 'Times New Roman')
+    assert.equal(normal.Font.Size, 16)
+    assert.equal(sections[0].PageSetup.TopMargin, 74)
+    assert.equal(sections[0].PageSetup.BottomMargin, 70)
+    assert.equal(sections[0].PageSetup.LeftMargin, 56)
+    assert.equal(sections[0].PageSetup.RightMargin, 52)
+    assert.equal(sections[0].PageSetup.FooterDistance, 49.4)
+    assert.equal(sections[0].PageSetup.PageWidth, 210)
+    assert.equal(sections[0].PageSetup.PageHeight, 297)
+    assert.equal(portrait.SnapToGrid, false)
+    assert.equal(portrait.LineSpacingRule, 4)
+    assert.equal(portrait.LineSpacing, 28)
+    assert.equal(sections[1].PageSetup.PageWidth, 297)
+    assert.equal(sections[1].PageSetup.PageHeight, 210)
+    assert.equal(doc.EmbedTrueTypeFonts, true)
+    assert.equal(doc.SaveSubsetFonts, true)
+})
+
+test('清理命令：删除空格按选区或全文选择查找范围', () => {
+    const calls = []
+    function createFind() {
+        return {
+            ClearFormatting() { },
+            Replacement: { ClearFormatting() { } },
+            Execute(...args) { calls.push(args) }
+        }
+    }
+    const selection = { Characters: { Count: 5 }, Find: createFind() }
+    const content = { Find: createFind() }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return selection },
+            getDocument() { return { Content: content } },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeAllSpaces()
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0][0], '^w')
+    assert.equal(calls[0][7], 0)
+    assert.equal(calls[1][0], '　')
+    assert.equal(calls[1][7], 0)
+
+    calls.length = 0
+    selection.Characters.Count = 0
+    sandbox.GwClean.removeAllSpaces()
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0][7], 1)
+    assert.equal(calls[1][7], 1)
+})
+
+test('清理命令：幽灵字符按连续区间批量删除', () => {
+    const deletes = []
+    const paragraph = { Range: { Text: 'a\u200B\u200Bb', Start: 10 } }
+    const doc = {
+        Paragraphs: { Count: 1, Item() { return paragraph } },
+        Range(start, end) {
+            return { Delete() { deletes.push([start, end]) } }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/quick.js')
+
+    sandbox.GwQuick.removeGhostChars()
+
+    assert.deepEqual(deletes, [[11, 13]])
+    assert.match(app.StatusBar, /已删除 2 个幽灵字符/)
+})
+
+test('页码清理：只删除 PAGE 域和残留破折号', () => {
+    const deletes = []
+    const paragraph = { Range: { Text: '— —', Start: 30, End: 35 } }
+    const fields = {
+        Count: 2,
+        Item(index) {
+            if (index === 1) {
+                return {
+                    Type: 33,
+                    Code: { Text: 'PAGE', Start: 20 },
+                    Result: { End: 24, Paragraphs: { Item() { return paragraph } } }
+                }
+            }
+            return { Type: 88, Code: { Text: 'HYPERLINK' } }
+        }
+    }
+    const footer = { Range: { Fields: fields, Paragraphs: { Count: 1 } } }
+    const section = {
+        Footers: {
+            Item(index) {
+                if (index !== 1) throw new Error('没有更多页脚')
+                return footer
+            }
+        }
+    }
+    const doc = {
+        Sections: { Count: 1, Item() { return section } },
+        Range(start, end) {
+            return { Delete() { deletes.push([start, end]) } }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        },
+        GwSettings: { get() { return { fonts: {} } } }
+    })
+    loadScript(sandbox, 'js/commands/pagenumber.js')
+
+    sandbox.GwPageNumber.remove()
+
+    assert.deepEqual(deletes, [[20, 24], [30, 34]])
+    assert.match(app.StatusBar, /已删除页码/)
+})
+
+test('公章：每节页眉盖章跳过链接页眉', () => {
+    const added = []
+    const app = {
+        FileSystem: { Exists(path) { return path === 'seal.png' } },
+        CentimetersToPoints(value) { return value * 10 },
+        ScreenUpdating: true,
+        StatusBar: ''
+    }
+    function createShape() {
+        return {
+            WrapFormat: {},
+            LockAspectRatio: 0,
+            Width: 0,
+            Height: 0,
+            Left: 0,
+            Top: 0,
+            ZOrder() { }
+        }
+    }
+    const headers = [
+        {
+            LinkToPrevious: false,
+            Shapes: {
+                AddPicture(path, link) {
+                    added.push({ path: path, link: link })
+                    return createShape()
+                }
+            }
+        },
+        {
+            LinkToPrevious: true,
+            Shapes: {
+                AddPicture(path, link) {
+                    added.push({ path: path, link: link })
+                    return createShape()
+                }
+            }
+        }
+    ]
+    const sections = headers.map(function (header) {
+        return {
+            PageSetup: { PageWidth: 595, PageHeight: 842, RightMargin: 73, BottomMargin: 99 },
+            Headers: { Item() { return header } }
+        }
+    })
+    const doc = { Sections: { Count: sections.length, Item(index) { return sections[index - 1] } } }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        },
+        GwSettings: { get() { return { seal: {} } } }
+    })
+    loadScript(sandbox, 'js/commands/seal.js')
+
+    const ok = sandbox.GwSeal.insertSeal({
+        path: 'seal.png',
+        mode: 'embed',
+        size: 4.2,
+        position: 'bottom-right',
+        offsetX: 0,
+        offsetY: 0,
+        everyPage: true
+    })
+
+    assert.equal(ok, true)
+    assert.equal(added.length, 1)
+    assert.deepEqual(added[0], { path: 'seal.png', link: false })
+    assert.match(app.StatusBar, /各节页眉/)
+})
