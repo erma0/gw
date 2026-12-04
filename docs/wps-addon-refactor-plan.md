@@ -759,3 +759,12 @@ npm run build        # 生成 dist/
 ### 30.1 验证
 
 - `node --check` 通过；`npm test` 17 项通过；`npm run build` 产物正常。
+
+## 31. 第十七轮：移除插入圆圈序号，修正图标重复
+
+- 删除上一轮新增的「插入圆圈序号」按钮、`GwInsert.insertCircledNumber` 及相关注册与测试断言；转换功能仍保留在「序号转换」菜单。
+- 「序号修正」保留列表图标，「序号转换」改用替换图标，避免同组图标重复。
+
+### 31.1 验证
+
+- `npm test` 17 项通过；`npm run build` 产物正常。

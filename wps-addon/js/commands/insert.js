@@ -20,24 +20,6 @@
         insertText('□')
     }
 
-    function insertCircledNumber() {
-        api.withUndo('插入圆圈序号', function () {
-            const selection = api.getSelection()
-            let previous = ''
-            try {
-                if (selection.Start > 0) {
-                    previous = api.getDocument().Range(selection.Start - 1, selection.Start).Text
-                }
-            } catch (e) { }
-
-            const index = CIRCLED_NUMBERS.indexOf(previous)
-            const next = index < 0 || index === CIRCLED_NUMBERS.length - 1
-                ? CIRCLED_NUMBERS.charAt(0)
-                : CIRCLED_NUMBERS.charAt(index + 1)
-            selection.TypeText(next)
-        })
-    }
-
     function insertRedLine() {
         api.withUndo('插入红色间隔线', function () {
             const app = api.getApp()
@@ -278,7 +260,6 @@
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
         insertCheckbox: insertCheckbox,
-        insertCircledNumber: insertCircledNumber,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
