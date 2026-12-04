@@ -159,3 +159,28 @@ test('功能区：每个 getImage 控件都有对应图标文件', () => {
 
     assert.equal(sandbox.GetImage({ Id: 'btnNotExist' }), '')
 })
+
+test('功能区：图标映射无历史残留，图标文件无未使用', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'js/ribbon.js'), 'utf8')
+    const body = source.match(/const IMAGE_MAP = \{([\s\S]*?)\n    \}/)[1]
+    const pairs = []
+    const re = /'?([^:'\s]+)'?\s*:\s*'([^']+)'/g
+    let match
+    while ((match = re.exec(body))) pairs.push({ key: match[1], icon: match[2] })
+
+    const { controls } = readControls()
+    const ids = controls.map(function (item) { return item.id })
+    pairs.forEach(function (item) {
+        assert.ok(ids.includes(item.key), '图标映射残留：' + item.key)
+        assert.ok(fs.existsSync(path.join(ROOT, 'images/icons/' + item.icon + '.png')),
+            '映射图标缺失：' + item.icon)
+    })
+
+    const used = new Set(pairs.map(function (item) { return item.icon }))
+    const iconDir = path.join(ROOT, 'images/icons')
+    fs.readdirSync(iconDir)
+        .filter(function (name) { return name.endsWith('.png') })
+        .forEach(function (name) {
+            assert.ok(used.has(name.slice(0, -4)), '图标文件未被使用：' + name)
+        })
+})

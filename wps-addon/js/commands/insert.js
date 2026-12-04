@@ -20,21 +20,6 @@
         insertText('□')
     }
 
-    function insertRedLine() {
-        api.withUndo('插入红色间隔线', function () {
-            const app = api.getApp()
-            const border = api.getSelection().ParagraphFormat.Borders.Item(-3)
-            app.ScreenUpdating = false
-            try {
-                border.LineStyle = api.ENUM.lineStyleSingle
-                border.LineWidth = api.ENUM.lineWidth225pt
-                border.Color = api.ENUM.colorRed
-            } finally {
-                app.ScreenUpdating = true
-            }
-        })
-    }
-
     function insertFootTable(rows) {
         api.withUndo(rows > 1 ? '插入双行版记' : '插入单行版记', function () {
             const doc = api.getDocument()
@@ -260,7 +245,6 @@
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
         insertCheckbox: insertCheckbox,
-        insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,

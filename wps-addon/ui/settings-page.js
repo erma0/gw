@@ -52,7 +52,6 @@
         const general = settings.general
         $('latinFont').value = general.latinFont
         $('numberFont').value = general.numberFont
-        $('dpi').value = general.dpi
         $('speakRate').value = general.speakRate || 1
         $('replaceRules').value = (settings.replaceRules || []).join('\n')
     }
@@ -121,7 +120,6 @@
         const general = settings.general
         general.latinFont = $('latinFont').value.trim()
         general.numberFont = $('numberFont').value.trim()
-        general.dpi = readNumber('dpi', general.dpi)
         general.speakRate = readNumber('speakRate', 1)
 
         const replaceRules = $('replaceRules').value
@@ -140,10 +138,6 @@
 
         if (!general.latinFont || !general.numberFont) {
             alert('西文字体和数字字体不能为空')
-            return null
-        }
-        if (invalidNumber(general.dpi, 50, 1200, true)) {
-            alert('图片 DPI 必须是 50-1200 的整数')
             return null
         }
         if (invalidNumber(general.speakRate, 0.5, 2, false)) {

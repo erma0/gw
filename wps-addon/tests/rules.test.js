@@ -189,3 +189,41 @@ test('空规则自动补全内置规则', () => {
     assert.equal(result.map(function (rule) { return rule.id }).join(','),
         'title,title1,title2,title3,title4,body')
 })
+
+test('一键排版：取消缺失字体提示后再次执行仍会提示', () => {
+    const messages = []
+    const app = {
+        FontNames: { Count: 1, Item: function () { return '宋体' } },
+        ScreenUpdating: true,
+        StatusBar: ''
+    }
+    const sandbox = createSandbox({
+        GwSettings: {
+            get() {
+                return { fonts: { body: { name: '缺失字体' } }, rules: [], rulesVersion: 2 }
+            }
+        },
+        GwApi: {
+            getSelection() {
+                return { Characters: { Count: 0 }, Start: 0, End: 0, Text: '' }
+            },
+            getDocument() {
+                return { Content: { Start: 0, End: 100 }, Paragraphs: { Count: 0 } }
+            },
+            getApp() { return app },
+            withUndo(name, action) { action() },
+            applyPageSetup() { }
+        },
+        confirm(message) {
+            messages.push(message)
+            return false
+        }
+    })
+    loadScript(sandbox, 'js/rules.js')
+
+    sandbox.GwRules.fullFormat()
+    sandbox.GwRules.fullFormat()
+
+    assert.equal(messages.length, 2)
+    assert.match(messages[1], /字体未安装/)
+})

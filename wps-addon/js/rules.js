@@ -243,11 +243,15 @@
         const missing = names.filter(function (name) {
             return !installed[name.toLowerCase()]
         })
-        fontWarningShown = true
-        if (!missing.length) return true
+        if (!missing.length) {
+            fontWarningShown = true
+            return true
+        }
 
-        return confirm('以下字体未安装，排版后会由系统替代显示：\n' +
+        const ok = confirm('以下字体未安装，排版后会由系统替代显示：\n' +
             missing.join('、') + '\n\n建议安装后再排版。是否继续？')
+        if (ok) fontWarningShown = true
+        return ok
     }
 
     function applyBuiltin(id) {

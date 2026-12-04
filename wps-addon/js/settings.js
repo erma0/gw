@@ -28,7 +28,6 @@
         general: {
             latinFont: 'Times New Roman',
             numberFont: 'Times New Roman',
-            dpi: 200,
             speakRate: 1
         },
         seal: {
@@ -82,6 +81,7 @@
             if (!raw) return clone(DEFAULTS)
             const data = normalizeByType(DEFAULTS, JSON.parse(raw))
             if (data.page) delete data.page.pageNumberStart
+            if (data.general) delete data.general.dpi
             return data
         } catch (e) {
             console.warn('读取设置失败', e)
