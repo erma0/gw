@@ -9,7 +9,7 @@ const RIBBON_XML = path.join(ROOT, 'ribbon.xml')
 function readControls() {
     const xml = fs.readFileSync(RIBBON_XML, 'utf8')
     const controls = []
-    const re = /<(button|menu)\b([^>]*)>/g
+    const re = /<(button|menu|checkBox)\b([^>]*)>/g
     let match
     while ((match = re.exec(xml))) {
         const attrs = match[2]
@@ -49,7 +49,7 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
 
     const { sandbox, warnings } = loadRibbon()
     controls.forEach(function (item) {
-        if (item.tag !== 'button') return
+        if (item.tag === 'menu') return
         assert.match(item.attrs, /onAction="OnAction"/, item.id + ' 缺少 onAction')
         sandbox.OnAction({ Id: item.id })
     })
@@ -73,7 +73,20 @@ test('功能区：标题按钮归组、页码只保留三个常用入口', () =>
     assert.ok(!xml.includes('btnPageHere'))
 })
 
-test('功能区：所有按钮和菜单都有悬浮提示', () => {
+test('功能区：六角括号移入插入组，符号菜单改为勾选式', () => {
+    const { xml } = readControls()
+    const text = xml.match(/<group id="grpText"[\s\S]*?<\/group>/)[0]
+    const insert = xml.match(/<group id="grpInsert"[\s\S]*?<\/group>/)[0]
+
+    assert.ok(!text.includes('id="btnBracket"'))
+    assert.match(insert, /id="btnBracket"/)
+    assert.equal((insert.match(/<checkBox\b/g) || []).length, 10)
+    assert.match(insert, /id="btnInsertSymbols"/)
+    assert.ok(!insert.includes('sym.ellipsis'))
+    assert.ok(!insert.includes('sym.dash'))
+})
+
+test('功能区：所有控件都有悬浮提示', () => {
     const { controls } = readControls()
     controls.forEach(function (item) {
         assert.match(item.attrs, /screentip="[^"]+"/, item.id + ' 缺少 screentip')

@@ -49,9 +49,6 @@
         btnImageFloat: 'image-up',
         btnImageInline: 'image-down',
         btnDeleteShapes: 'trash-2',
-        'sym.yearBracket': 'brackets',
-        'sym.ellipsis': 'ellipsis',
-        'sym.dash': 'minus',
         btnRemoveTrailingBlank: 'file-minus',
         btnRemoveGhost: 'ghost',
         btnAutoReplace: 'replace',
@@ -72,6 +69,7 @@
         mnuClean: 'sparkles',
         mnuSecurity: 'shield-check',
         mnuHelp: 'circle-help',
+        btnInsertSymbols: 'list-checks',
         btnSymbolPanel: 'sigma',
         'clean.removeAllSpaces': 'eraser',
         'clean.removeSelectionSpaces': 'eraser',
@@ -149,6 +147,7 @@
         btnTopLetterLine: function () { global.GwInsert.insertTopLetterLine() },
         btnBottomLetterLine: function () { global.GwInsert.insertBottomLetterLine() },
         btnProcessTail: function () { global.GwInsert.processTail() },
+        btnInsertSymbols: function () { global.GwInsert.insertSelectedSymbols() },
         btnSymbolPanel: function () { global.GwInsert.openSymbolsDialog() },
         btnSeal: function () { global.GwSeal.openDialog() },
 
@@ -230,16 +229,19 @@
     })
 
     ;[
-        ['yearBracket', '〔〕', true],
-        ['ellipsis', '……', false],
-        ['dash', '——', false],
-        ['dot', '·', false],
-        ['bookTitle', '《》', true]
-    ].forEach(function (item) {
-        ACTIONS['sym.' + item[0]] = function () {
-            global.GwInsert.insertText(item[1])
-            if (!item[2]) return
-            try { global.GwApi.getSelection().MoveLeft(1, 1) } catch (e) { }
+        'sym.bracket',
+        'sym.circled',
+        'sym.square',
+        'sym.star',
+        'sym.triangle',
+        'sym.check',
+        'sym.reference',
+        'sym.squareMeter',
+        'sym.celsius',
+        'sym.permille'
+    ].forEach(function (id) {
+        ACTIONS[id] = function (control) {
+            global.GwInsert.toggleSymbol(id, control && control.Pressed)
         }
     })
 
@@ -265,6 +267,10 @@
         return name ? ICON_DIR + name + '.png' : ''
     }
 
+    function GetPressed(control) {
+        return !!(global.GwInsert && global.GwInsert.isSymbolSelected(control.Id))
+    }
+
     function OnAction(control) {
         const action = ACTIONS[control.Id]
         if (!action) {
@@ -272,7 +278,7 @@
             return true
         }
         try {
-            action()
+            action(control)
         } catch (e) {
             api.showError(e, '执行失败')
         }
@@ -281,5 +287,6 @@
 
     global.OnAddinLoad = OnAddinLoad
     global.GetImage = GetImage
+    global.GetPressed = GetPressed
     global.OnAction = OnAction
 })(window)

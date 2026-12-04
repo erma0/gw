@@ -46,7 +46,6 @@
                     <button id="btnHead" label="三号黑体" getImage="GetImage" onAction="OnAction" screentip="三号黑体" supertip="常用于版头、密级等文字。" />
                     <button id="btnName" label="三号楷体" getImage="GetImage" onAction="OnAction" screentip="三号楷体" supertip="常用于签发人姓名。" />
                     <button id="btnFoot" label="四号仿宋" getImage="GetImage" onAction="OnAction" screentip="四号仿宋" supertip="常用于版记。" />
-                    <button id="btnBracket" label="六角括号" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
                     <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" screentip="添加或取消着重号" supertip="给所选文字添加实心圆点着重号。" />
                     <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" screentip="隐藏或显示文字" supertip="切换所选文字的隐藏格式。" />
                     <menu id="mnuFontPreset" label="字体替换" size="large" getImage="GetImage" screentip="字体互转与指定字体替换" supertip="按字体系列平铺常用互转，也可指定任意已安装字体替换。" >
@@ -92,11 +91,20 @@
                         <menuSeparator id="sepRed2" />
                         <button id="btnProcessTail" label="尾页无正文" getImage="GetImage" onAction="OnAction" screentip="补空白页并标注“此页无正文”" supertip="当前页数为奇数时执行。" />
                     </menu>
-                    <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="插入常用公文符号" supertip="年份括号、省略号、破折号和全部符号面板。" >
-                        <button id="sym.yearBracket" label="〔  〕" getImage="GetImage" onAction="OnAction" screentip="插入〔〕" supertip="光标停在括号内。" />
-                        <button id="sym.ellipsis" label="……" getImage="GetImage" onAction="OnAction" screentip="插入省略号……" supertip="中文六点省略号。" />
-                        <button id="sym.dash" label="——" getImage="GetImage" onAction="OnAction" screentip="插入破折号——" supertip="中文双线破折号。" />
+                    <button id="btnBracket" label="六角括号" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
+                    <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="勾选符号后插入" supertip="勾选需要的符号，再点“插入所选符号”；按列表顺序连续插入。" >
+                        <checkBox id="sym.bracket" label="六角括号〔〕" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入〔〕" supertip="仅勾选此项时，插入后光标停在括号内。" />
+                        <checkBox id="sym.circled" label="带圈序号①" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入①" supertip="带圈数字序号。" />
+                        <checkBox id="sym.square" label="方框□" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入□" supertip="空白方框。" />
+                        <checkBox id="sym.star" label="五角星★" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入★" supertip="实心五角星。" />
+                        <checkBox id="sym.triangle" label="三角形△" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入△" supertip="空心三角形。" />
+                        <checkBox id="sym.check" label="对勾√" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入√" supertip="对勾符号。" />
+                        <checkBox id="sym.reference" label="参考号※" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入※" supertip="参考、注释标记。" />
+                        <checkBox id="sym.squareMeter" label="平方米㎡" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入㎡" supertip="面积单位。" />
+                        <checkBox id="sym.celsius" label="摄氏度℃" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入℃" supertip="温度单位。" />
+                        <checkBox id="sym.permille" label="千分号‰" getPressed="GetPressed" onAction="OnAction" screentip="勾选后插入‰" supertip="千分比符号。" />
                         <menuSeparator id="sepSym1" />
+                        <button id="btnInsertSymbols" label="插入所选符号" getImage="GetImage" onAction="OnAction" screentip="插入已勾选的符号" supertip="按列表顺序插入；未勾选时提示先选择。" />
                         <button id="btnSymbolPanel" label="全部符号…" getImage="GetImage" onAction="OnAction" screentip="打开全部符号面板" supertip="按网格选择并连续插入符号。" />
                     </menu>
                     <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" screentip="插入公章图片" supertip="选择图片后按设置插入或链接公章。" />
