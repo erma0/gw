@@ -60,6 +60,20 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('功能区：排版组三行小按钮位于一键排版左侧', () => {
+    const { xml } = readControls()
+    const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
+    const order = ['btnIndent', 'btnAlignTop', 'btnGongwenPage', 'btnFullFormat'].map(function (id) {
+        return format.indexOf('id="' + id + '"')
+    })
+
+    order.forEach(function (pos, index) {
+        assert.ok(pos >= 0, '缺少控件：' + index)
+    })
+    assert.ok(order[0] < order[3] && order[1] < order[3] && order[2] < order[3],
+        '一键排版应位于三行小按钮右侧')
+})
+
 test('功能区：标题按钮归组、页码只保留三个常用入口', () => {
     const { xml } = readControls()
     const heading = xml.match(/<group id="grpHeading"[\s\S]*?<\/group>/)[0]

@@ -45,7 +45,7 @@
             const listLevel = template.ListLevels.Item(1)
             listLevel.NumberStyle = spec.style
             listLevel.NumberFormat = spec.format
-            listLevel.TrailingCharacter = 0
+            listLevel.TrailingCharacter = api.ENUM.trailingNone
             listLevel.NumberPosition = 0
             listLevel.TextPosition = 0
             listLevel.Alignment = 0
@@ -147,7 +147,14 @@
                 paragraph.CharacterUnitLeftIndent = 0
                 paragraph.LeftIndent = 0
             } catch (e) { }
-            try { paragraph.CharacterUnitFirstLineIndent = 2 } catch (e) { }
+            try {
+                paragraph.CharacterUnitFirstLineIndent = 0
+                paragraph.FirstLineIndent = 0
+            } catch (e) { }
+            try {
+                paragraph.Format.SpaceBefore = 0
+                paragraph.Format.SpaceAfter = 0
+            } catch (e) { }
         }
     }
 

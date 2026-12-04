@@ -15,6 +15,7 @@
         lineWidth100pt: 8,
         colorRed: 255,
         numberAllNumbers: 3,
+        trailingNone: 2,
         outlineBodyText: 10,
         sectionBreakNextPage: 2,
         collapseEnd: 0,

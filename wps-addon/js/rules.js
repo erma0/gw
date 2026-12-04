@@ -309,8 +309,12 @@
             setStyleFont(item.style, fonts[def.id])
             item.style.ParagraphFormat.OutlineLevel = def.outline
             item.style.ParagraphFormat.Alignment = 0
-            item.style.ParagraphFormat.CharacterUnitFirstLineIndent = 2
+            item.style.ParagraphFormat.CharacterUnitFirstLineIndent = 0
             try { item.style.ParagraphFormat.CharacterUnitLeftIndent = 0 } catch (e) { }
+            try {
+                item.style.ParagraphFormat.SpaceBefore = 0
+                item.style.ParagraphFormat.SpaceAfter = 0
+            } catch (e) { }
 
             if (item.created) {
                 try {
@@ -396,13 +400,20 @@
                     }
 
                     if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
+                        const autoRule = Object.assign({}, matched, {
+                            paragraph: Object.assign({}, matched.paragraph, { firstLineIndent: 0 })
+                        })
                         const alreadyNumbered = !!info.listString || matches(matched, info.text)
                         if (alreadyNumbered) {
-                            applyRule(matched, paragraph)
+                            applyRule(autoRule, paragraph)
                         } else {
                             GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
-                            applyRule(matched, paragraph, true)
+                            applyRule(autoRule, paragraph, true)
                         }
+                        try {
+                            paragraph.Format.SpaceBefore = 0
+                            paragraph.Format.SpaceAfter = 0
+                        } catch (e) { }
                     } else {
                         applyRule(matched, paragraph)
                     }
