@@ -93,11 +93,23 @@
         api.getApp().StatusBar = '浮动图形已删除'
     }
 
+    function openPdfImport() {
+        const dpr = global.devicePixelRatio || 1
+        api.getApp().ShowDialog(
+            api.getUrlPath() + '/ui/pdf-import.html',
+            'PDF 转图片',
+            Math.round(560 * dpr),
+            Math.round(460 * dpr),
+            true
+        )
+    }
+
     global.GwObjects = {
         selectCurrentPage: selectCurrentPage,
         selectAllShapes: selectAllShapes,
         imagesToFloating: imagesToFloating,
         imagesToInline: imagesToInline,
-        deleteShapes: deleteShapes
+        deleteShapes: deleteShapes,
+        openPdfImport: openPdfImport
     }
 })(window)

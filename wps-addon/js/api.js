@@ -20,8 +20,7 @@
         outlineBodyText: 10,
         sectionBreakNextPage: 2,
         collapseEnd: 0,
-        exportFormatPdf: 17,
-        exportCreateHeadingBookmarks: 1
+        exportFormatPdf: 17
     }
 
     function getApp() {

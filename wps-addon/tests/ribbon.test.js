@@ -92,7 +92,7 @@ test('功能区：标题按钮归组、序号修正与转换拆开、页码只�
     assert.ok(!xml.includes('btnPageHere'))
 })
 
-test('功能区：插入组只保留六角括号、选择框和年份括号', () => {
+test('功能区：插入组保留日期、六角括号、选择框和 PDF 转图片', () => {
     const { xml } = readControls()
     const text = xml.match(/<group id="grpText"[\s\S]*?<\/group>/)[0]
     const insert = xml.match(/<group id="grpInsert"[\s\S]*?<\/group>/)[0]
@@ -100,7 +100,8 @@ test('功能区：插入组只保留六角括号、选择框和年份括号', ()
     assert.ok(!text.includes('id="btnBracket"'))
     assert.match(insert, /id="btnBracket"/)
     assert.match(insert, /id="btnCheckbox"/)
-    assert.match(insert, /id="btnBracketToYear"/)
+    assert.match(insert, /id="btnPdfImport"/)
+    assert.ok(!xml.includes('btnBracketToYear'))
     assert.ok(!xml.includes('mnuSymbols'))
     assert.ok(!xml.includes('<checkBox'))
     assert.ok(!xml.includes('btnInsertSymbols'))

@@ -190,7 +190,7 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
             return { Type: 88, Code: { Text: 'HYPERLINK' } }
         }
     }
-    const footer = { Range: { Fields: fields, Paragraphs: { Count: 1 } } }
+    const footer = { Range: { Fields: fields, Paragraphs: { Count: 1, Item() { return paragraph } } } }
     const section = {
         Footers: {
             Item(index) {

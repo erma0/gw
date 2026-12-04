@@ -5,9 +5,7 @@
     function insertDate() {
         api.withUndo('插入日期', function () {
             api.setFont(api.FONTS.body)
-            const selection = api.getSelection()
-            selection.InsertDateTime('yyyy年M月d日', false)
-            selection.InsertParagraphAfter()
+            api.getSelection().InsertDateTime('yyyy年M月d日', false)
         })
     }
 
@@ -64,19 +62,6 @@
         api.withUndo('插入符号', function () {
             api.getSelection().TypeText(text)
         })
-    }
-
-    function convertSymbolBrackets() {
-        const doc = api.getDocument()
-        api.withUndo('转换年份括号', function () {
-            const find = doc.Content.Find
-            find.ClearFormatting()
-            find.Replacement.ClearFormatting()
-            find.Execute('\\[([0-9]{1,4})\\]', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
-            find.Execute('［([0-9]{1,4})］', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
-            find.Execute('【([0-9]{1,4})】', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
-        })
-        api.getApp().StatusBar = '年份括号已转换为〔〕'
     }
 
     function convertBracketsToCircled() {
@@ -248,7 +233,6 @@
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,
-        convertSymbolBrackets: convertSymbolBrackets,
         convertBracketsToCircled: convertBracketsToCircled,
         insertRedHeaderSingle: insertRedHeaderSingle,
         insertRedHeaderMulti: insertRedHeaderMulti,

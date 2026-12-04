@@ -31,34 +31,27 @@
         selection.TypeText(' —')
     }
 
-    function removePageFieldsInFooter(doc, footer) {
-        let fields
-        try { fields = footer.Range.Fields } catch (e) { return }
-
-        const affected = []
-        for (let i = fields.Count; i >= 1; i--) {
-            const field = fields.Item(i)
-            let type = 0
-            let code = ''
-            try { type = field.Type } catch (e) { }
-            try { code = field.Code.Text || '' } catch (e) { }
-            if (type !== 33 && !/\bPAGE\b/i.test(code)) continue
-
-            let paragraph = null
-            try { paragraph = field.Result.Paragraphs.Item(1) } catch (e) { }
-            try {
-                doc.Range(field.Code.Start, field.Result.End).Delete()
-            } catch (e) {
-                console.warn('删除页码域失败', e)
-            }
-            if (paragraph) affected.push(paragraph)
+    function isPageField(field) {
+        try {
+            if (field.Type === 33) return true
+        } catch (e) { }
+        try {
+            return /\bPAGE\b/i.test(field.Code.Text || '')
+        } catch (e) {
+            return false
         }
+    }
 
-        affected.forEach(function (paragraph) {
+    function cleanupDashParagraphs(doc, footer) {
+        let paragraphs
+        try { paragraphs = footer.Range.Paragraphs } catch (e) { return }
+
+        for (let i = paragraphs.Count; i >= 1; i--) {
             try {
+                const paragraph = paragraphs.Item(i)
                 const text = paragraph.Range.Text.replace(/[\r\a\t\u3000 ]/g, '')
-                if (!/^[—–\-]*$/.test(text)) return
-                if (footer.Range.Paragraphs.Count > 1) {
+                if (!/^[—–\-]*$/.test(text)) continue
+                if (paragraphs.Count > 1) {
                     paragraph.Range.Delete()
                 } else {
                     doc.Range(paragraph.Range.Start, paragraph.Range.End - 1).Delete()
@@ -66,7 +59,36 @@
             } catch (e) {
                 console.warn('清理页码残留失败', e)
             }
-        })
+        }
+    }
+
+    function removePageFieldsInFooter(doc, footer) {
+        let fields
+        try { fields = footer.Range.Fields } catch (e) { return }
+
+        for (let i = fields.Count; i >= 1; i--) {
+            const field = fields.Item(i)
+            if (!isPageField(field)) continue
+
+            let deleted = false
+            try {
+                if (typeof field.Delete === 'function') {
+                    field.Delete()
+                    deleted = true
+                }
+            } catch (e) {
+                console.warn('删除页码域失败', e)
+            }
+            if (!deleted) {
+                try {
+                    doc.Range(field.Code.Start, field.Result.End).Delete()
+                } catch (e) {
+                    console.warn('删除页码域失败', e)
+                }
+            }
+        }
+
+        cleanupDashParagraphs(doc, footer)
     }
 
     function clearPageNumbers(doc) {

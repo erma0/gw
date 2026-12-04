@@ -61,6 +61,8 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `ui/font-change.*` | 指定字体替换 |
 | `ui/password.*` | 文档保护与密码 |
 | `ui/seal.*` | 公章插入设置 |
+| `ui/pdf-import.*` | PDF 转图片插入 |
+| `js/vendor/pdfjs/` | 离线 PDF 渲染库（PDF.js 3.11 legacy） |
 | `scripts/check-js.js` | 全量 JS 语法检查 |
 
 新增功能按以下顺序接入：
@@ -119,7 +121,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 - `VBProject` 不可用，原 VBA 注入无法迁移。
 - 没有可靠的 `SelectSimilarFormatting` 多区域选择，已退化为查找下一个同格式文本。
-- 图片副本、当前页图片需要 PDF/EMF 渲染，WPS JSAPI 无直接能力。
+- 图片副本、当前页另存图片需要 PDF/EMF 渲染，WPS JSAPI 无直接能力；PDF 转图片使用本地 PDF.js 渲染。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。

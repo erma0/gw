@@ -76,7 +76,7 @@
 
                 <group id="grpInsert" label="插入">
                     <separator id="sepGroup4" />
-                    <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" screentip="插入公文日期" supertip="插入 yyyy年M月d日 并换行。" />
+                    <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" screentip="插入公文日期" supertip="插入 yyyy年M月d日。" />
                     <menu id="mnuFoot" label="版记" getImage="GetImage" screentip="插入单行或双行版记" supertip="版记使用表格和上下框线。" >
                         <button id="btnFootSingle" label="版记单线" getImage="GetImage" onAction="OnAction" screentip="插入单行版记" supertip="单行表格，上下边线。" />
                         <button id="btnFootDouble" label="版记双线" getImage="GetImage" onAction="OnAction" screentip="插入双行版记" supertip="两行表格，上下边线和中间横线。" />
@@ -92,8 +92,8 @@
                     </menu>
                     <button id="btnBracket" label="六角括号" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
                     <button id="btnCheckbox" label="选择框" getImage="GetImage" onAction="OnAction" screentip="插入选择框□" supertip="插入一个空白方框。" />
-                    <button id="btnBracketToYear" label="年份括号" getImage="GetImage" onAction="OnAction" screentip="将 [2024]、【2024】 转为〔2024〕" supertip="只处理 1-4 位数字的年份括号。" />
                     <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" screentip="插入公章图片" supertip="选择图片后按设置插入或链接公章。" />
+                    <button id="btnPdfImport" label="PDF 转图片" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
                 </group>
 
                 <group id="grpObjects" label="选择与图片">

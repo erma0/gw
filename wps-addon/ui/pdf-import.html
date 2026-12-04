@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>PDF 转图片</title>
+    <link rel="stylesheet" href="settings.css">
+    <style>
+        main { padding: 20px 24px; }
+        .field { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+        .field > span:first-child { width: 76px; color: var(--muted); }
+        .field input,
+        .field select { flex: 1; width: auto; height: 32px; }
+        .field input[type="text"] { min-width: 0; }
+        .tip { color: var(--muted); font-size: 13px; margin: 4px 0 16px 88px; }
+        .progress { display: none; margin: 0 0 12px 88px; }
+        .progress.show { display: block; }
+        .progress progress { width: 100%; height: 8px; }
+        .progress span { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+        footer { justify-content: flex-end; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <main>
+            <div class="field">
+                <span>PDF 文件</span>
+                <input id="path" type="text" placeholder="选择要转换的 PDF">
+                <button id="browse" class="ghost">浏览</button>
+            </div>
+            <div class="field">
+                <span>清晰度</span>
+                <select id="quality">
+                    <option value="1.5">标准</option>
+                    <option value="2" selected>高清</option>
+                    <option value="3">超清</option>
+                </select>
+            </div>
+            <div class="field">
+                <span>页码</span>
+                <input id="pages" type="text" placeholder="留空为全部，例如 1-3,5">
+            </div>
+            <p class="tip">按页渲染为图片，以版心宽度插入到当前光标处，页与页之间自动分页。</p>
+            <div id="progress" class="progress">
+                <progress id="bar" value="0" max="100"></progress>
+                <span id="status"></span>
+            </div>
+        </main>
+        <footer>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="apply" class="primary">插入</button>
+        </footer>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/vendor/pdfjs/pdf.min.js"></script>
+    <script src="pdf-import.js"></script>
+</body>
+</html>
