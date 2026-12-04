@@ -9,13 +9,20 @@
         return 'GW_PAGENUM_' + sectionIndex + '_' + footerIndex
     }
 
-    function removePageFields(footer) {
+    function removePageFields(doc, footer) {
         const fields = footer.Range.Fields
         for (let i = fields.Count; i >= 1; i--) {
             const field = fields.Item(i)
             let code = ''
+            let type = 0
             try { code = field.Code.Text || '' } catch (e) { }
-            if (field.Type === 33 || /\bPAGE\b/i.test(code)) field.Delete()
+            try { type = field.Type } catch (e) { }
+            if (type !== 33 && !/\bPAGE\b/i.test(code)) continue
+            try {
+                doc.Range(field.Code.Start - 1, field.Result.End).Delete()
+            } catch (e) {
+                console.warn('删除页码域失败', e)
+            }
         }
     }
 
@@ -31,31 +38,34 @@
         } catch (e) {
             console.warn('删除旧页码书签失败', e)
         }
-        removePageFields(footer)
+        removePageFields(doc, footer)
     }
 
     function hasFooterText(footer) {
         return footer.Range.Text.replace(/[\s\r\a\u3000]/g, '').length > 0
     }
 
+    function lastParagraphRange(footer) {
+        const paragraphs = footer.Range.Paragraphs
+        return paragraphs.Item(paragraphs.Count).Range
+    }
+
     function addPageField(doc, sectionIndex, footer, alignment, rightIndent, firstLineIndent) {
         const font = GwSettings.get().fonts.pageNumber
-        const range = footer.Range
-        const needNewParagraph = hasFooterText(footer)
+        if (hasFooterText(footer)) footer.Range.InsertAfter('\r')
 
-        range.Collapse(0)
-        if (needNewParagraph) range.InsertAfter('\r')
-        const start = range.Start
+        const start = lastParagraphRange(footer).Start
+        const paragraphEnd = lastParagraphRange(footer).End - 1
 
-        range.InsertAfter('— ')
-        range.Collapse(0)
-        range.Fields.Add(range, EMPTY_FIELD, 'PAGE \\* Arabic')
+        doc.Range(paragraphEnd, paragraphEnd).InsertAfter('— ')
+        const fieldPos = paragraphEnd + 2
+        doc.Range(fieldPos, fieldPos).Fields.Add(
+            doc.Range(fieldPos, fieldPos), EMPTY_FIELD, 'PAGE \\* Arabic')
 
-        const tail = footer.Range
-        tail.Collapse(0)
-        tail.InsertAfter(' —')
+        const tailPos = lastParagraphRange(footer).End - 1
+        doc.Range(tailPos, tailPos).InsertAfter(' —')
 
-        const pageRange = doc.Range(start, footer.Range.End - 1)
+        const pageRange = doc.Range(start, lastParagraphRange(footer).End - 1)
         pageRange.ParagraphFormat.Alignment = alignment
         try {
             if (rightIndent) pageRange.ParagraphFormat.CharacterUnitRightIndent = rightIndent
@@ -140,24 +150,13 @@
     }
 
     function setStartNumber() {
-        const current = GwSettings.get().page.pageNumberStart || 1
-        const value = prompt('设置文档起始页码（第 1 页显示的数字）：', String(current))
-        if (value === null) return
-        const number = Number(value)
-        if (!Number.isFinite(number) || number < 1) {
-            alert('请输入大于 0 的页码')
-            return
-        }
-        const settings = GwSettings.get()
-        const previous = settings.page.pageNumberStart
-        settings.page.pageNumberStart = number
-        try {
-            applyPageNumbers(settings.page.pageNumberMode || 'outside')
-        } catch (e) {
-            settings.page.pageNumberStart = previous
-            throw e
-        }
-        GwSettings.save(settings)
+        global.GwLayout.openSettings('page')
+    }
+
+    function applyFromSettings() {
+        const mode = GwSettings.get().page.pageNumberMode
+        if (mode !== 'center' && mode !== 'outside') return
+        applyPageNumbers(mode)
     }
 
     function removePageNumbers() {
@@ -178,6 +177,7 @@
         addCenter: addCenterPageNumbers,
         addOutside: addOutsidePageNumbers,
         setStart: setStartNumber,
+        applyFromSettings: applyFromSettings,
         remove: removePageNumbers
     }
 })(window)

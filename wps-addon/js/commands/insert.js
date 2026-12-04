@@ -101,23 +101,22 @@
         const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
         const selection = api.getSelection()
         const selectedText = selection.Type === 2 ? selection.Text.replace(/[\s\r\a]/g, '') : ''
-        let number = 0
+        let number = 1
+        let replaceSelection = false
 
         if (/^\d{1,2}$/.test(selectedText)) {
             number = Number(selectedText)
-        } else {
-            const value = prompt('输入 1-20 的数字（也可先选中数字后点击）：', '1')
-            if (value === null) return
-            number = Number(value)
+            replaceSelection = true
         }
 
         if (!(number >= 1 && number <= 20)) {
-            alert('带圈序号仅支持 1-20')
+            api.getApp().StatusBar = '带圈序号仅支持 1-20'
             return
         }
 
-        if (!/^\d{1,2}$/.test(selectedText)) {
+        if (!replaceSelection) {
             insertText(circled.charAt(number - 1))
+            api.getApp().StatusBar = '已插入①；选中数字后点击可直接转换为对应带圈序号'
             return
         }
 
@@ -140,14 +139,16 @@
     }
 
     function insertRedHeader(multiLine) {
-        const value = prompt(multiLine ? '输入红头文字，多行用 | 分隔：' : '输入红头文字：', '××××××文件')
-        if (value === null || !value.trim()) return
-
-        const docNumber = prompt('输入发文字号（可留空）：', '')
-        if (docNumber === null) return
-
-        const lines = multiLine ? value.split('|') : [value]
-        const text = lines.map(function (line) { return line.trim() }).filter(Boolean).join('\r')
+        const selection = api.getSelection()
+        const selected = selection.Type === 2
+            ? selection.Text.replace(/[\r\a]/g, '').trim()
+            : ''
+        const placeholder = multiLine ? ['××××××文件', '××××××文件'] : ['××××××文件']
+        const lines = selected
+            ? selected.split(/[\r\n|]/).map(function (line) { return line.trim() }).filter(Boolean)
+            : placeholder
+        const text = lines.join('\r')
+        const docNumber = '××××〔20××〕×号'
 
         api.withUndo('插入红头', function () {
             const doc = api.getDocument()
@@ -192,6 +193,7 @@
 
             selection.TypeText('\r')
         })
+        api.getApp().StatusBar = '已插入红头占位，可直接修改文字'
     }
 
     function insertRedHeaderSingle() {

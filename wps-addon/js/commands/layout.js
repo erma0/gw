@@ -56,7 +56,11 @@
 
     function indentFirstLine() {
         api.withUndo('首行缩进2字符', function () {
-            api.getSelection().ParagraphFormat.CharacterUnitFirstLineIndent = 2
+            const format = api.getSelection().ParagraphFormat
+            format.Alignment = 3
+            format.CharacterUnitLeftIndent = 0
+            format.LeftIndent = 0
+            format.CharacterUnitFirstLineIndent = 2
         })
     }
 

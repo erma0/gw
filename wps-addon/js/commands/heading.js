@@ -92,19 +92,26 @@
 
     function applyToRange(range, level) {
         const paragraphs = range.Paragraphs
-        const font = api.FONTS['title' + level]
 
         for (let i = 1; i <= paragraphs.Count; i++) {
-            const paragraph = paragraphs.Item(i)
-            stripManualNumber(paragraph, level)
-            setParagraphFont(paragraph, font)
-            paragraph.OutlineLevel = level
-            paragraph.Alignment = 0
-            paragraph.CharacterUnitFirstLineIndent = 2
+            stripManualNumber(paragraphs.Item(i), level)
         }
 
         const template = getHeadingTemplate(api.getDocument())
         range.ListFormat.ApplyListTemplateWithLevel(template, true, 2, 0, level)
+
+        const font = api.FONTS['title' + level]
+        for (let i = 1; i <= paragraphs.Count; i++) {
+            const paragraph = paragraphs.Item(i)
+            setParagraphFont(paragraph, font)
+            paragraph.OutlineLevel = level
+            paragraph.Alignment = 0
+            try {
+                paragraph.CharacterUnitLeftIndent = 0
+                paragraph.LeftIndent = 0
+            } catch (e) { }
+            paragraph.CharacterUnitFirstLineIndent = 2
+        }
     }
 
     function setLevel(level) {

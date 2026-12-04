@@ -124,7 +124,13 @@
         }
 
         const format = rule.paragraph || {}
-        if (typeof format.alignment === 'number') paragraph.Alignment = format.alignment
+        if (typeof format.alignment === 'number') {
+            paragraph.Alignment = format.alignment
+            try {
+                paragraph.CharacterUnitLeftIndent = 0
+                paragraph.LeftIndent = 0
+            } catch (e) { }
+        }
         if (typeof format.firstLineIndent === 'number') paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
         if (typeof format.outlineLevel === 'number') paragraph.OutlineLevel = format.outlineLevel
         if (format.lineSpacingRule !== undefined) paragraph.Format.LineSpacingRule = format.lineSpacingRule
@@ -246,7 +252,7 @@
             for (let i = 1; i <= paragraphs.Count; i++) {
                 const paragraph = paragraphs.Item(i)
                 applyRule(rule, paragraph)
-                if (id === 'body') {
+                if (id === 'body' || id === 'title') {
                     try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
                 }
             }
@@ -372,6 +378,10 @@
                     const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
                     firstContentHandled = true
                     if (!matched) continue
+
+                    if (matched.id === 'title') {
+                        try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                    }
 
                     if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
                         const alreadyNumbered = !!info.listString || matches(matched, info.text)

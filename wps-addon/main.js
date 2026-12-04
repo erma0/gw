@@ -10,5 +10,6 @@ document.write("<script type='text/javascript' src='js/commands/pagenumber.js'><
 document.write("<script type='text/javascript' src='js/commands/clean.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/export.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/seal.js'></script>");
+document.write("<script type='text/javascript' src='js/commands/objects.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/security.js'></script>");
 document.write("<script type='text/javascript' src='js/ribbon.js'></script>");

@@ -132,6 +132,35 @@ input:focus {
     color: var(--text);
 }
 
+.replace-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 520px;
+}
+
+.replace-box label {
+    white-space: normal;
+}
+
+.replace-box textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #fff;
+    color: var(--text);
+    font: inherit;
+    line-height: 1.6;
+    resize: vertical;
+    outline: none;
+}
+
+.replace-box textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
 .font-table {
     display: flex;
     flex-direction: column;

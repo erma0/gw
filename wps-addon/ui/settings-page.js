@@ -56,6 +56,7 @@
         $('numberFont').value = general.numberFont
         $('dpi').value = general.dpi
         $('speakRate').value = general.speakRate || 1
+        $('replaceRules').value = (settings.replaceRules || []).join('\n')
     }
 
     function renderFonts() {
@@ -134,6 +135,19 @@
         general.dpi = readNumber('dpi', general.dpi)
         general.speakRate = readNumber('speakRate', 1)
 
+        settings.replaceRules = $('replaceRules').value
+            .split(/\r?\n/)
+            .map(function (line) { return line.trim() })
+            .filter(function (line) { return line.indexOf('=>') > 0 })
+
+        const invalidRule = settings.replaceRules.find(function (line) {
+            return !line.substring(0, line.indexOf('=>')).trim()
+        })
+        if (invalidRule) {
+            alert('替换规则格式有误：' + invalidRule + '\n请使用“查找 => 替换”的格式')
+            return null
+        }
+
         if (!general.latinFont || !general.numberFont) {
             alert('西文字体和数字字体不能为空')
             return null
@@ -182,6 +196,11 @@
         } catch (e) {
             GwApi.showError(e, '页面设置已保存，但应用到当前文档失败')
             return
+        }
+        try {
+            if (GwPageNumber && GwPageNumber.applyFromSettings) GwPageNumber.applyFromSettings()
+        } catch (e) {
+            console.warn('应用页码设置失败', e)
         }
         try {
             if (window.Application.ribbonUI) window.Application.ribbonUI.Invalidate()
