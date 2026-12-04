@@ -36,10 +36,16 @@
             if (field.Type === 33) return true
         } catch (e) { }
         try {
-            return /\bPAGE\b/i.test(field.Code.Text || '')
+            return /\b(PAGE|NUMPAGES)\b/i.test(field.Code.Text || '')
         } catch (e) {
             return false
         }
+    }
+
+    function isPageDecoration(text) {
+        return String(text || '')
+            .replace(/[\r\a\t\u3000\u00A0\u200B\u0001-\u0008 ]/g, '')
+            .replace(/[—–\-第页共\d]/g, '') === ''
     }
 
     function cleanupDashParagraphs(doc, footer) {
@@ -49,8 +55,7 @@
         for (let i = paragraphs.Count; i >= 1; i--) {
             try {
                 const paragraph = paragraphs.Item(i)
-                const text = paragraph.Range.Text.replace(/[\r\a\t\u3000 ]/g, '')
-                if (!/^[—–\-]*$/.test(text)) continue
+                if (!isPageDecoration(paragraph.Range.Text)) continue
                 if (paragraphs.Count > 1) {
                     paragraph.Range.Delete()
                 } else {
