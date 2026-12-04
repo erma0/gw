@@ -49,6 +49,16 @@
         btnPageOutside: 'columns-2',
         btnPageStart: 'list-start',
         btnPageRemove: 'file-x',
+        btnSelectPage: 'mouse-pointer-2',
+        btnSelectShapes: 'square-dashed-mouse-pointer',
+        btnImageFloat: 'image-up',
+        btnImageInline: 'image-down',
+        btnDeleteShapes: 'trash-2',
+        'sym.yearBracket': 'brackets',
+        'sym.ellipsis': 'ellipsis',
+        'sym.dash': 'minus',
+        'sym.dot': 'circle-dot',
+        'sym.bookTitle': 'brackets',
         btnRemoveTrailingBlank: 'file-minus',
         btnRemoveGhost: 'ghost',
         btnAutoReplace: 'replace',
@@ -154,13 +164,21 @@
         btnPageStart: function () { global.GwPageNumber.setStart() },
         btnPageRemove: function () { global.GwPageNumber.remove() },
 
+        btnSelectPage: function () { global.GwObjects.selectCurrentPage() },
+        btnSelectShapes: function () { global.GwObjects.selectAllShapes() },
+        btnImageFloat: function () { global.GwObjects.imagesToFloating() },
+        btnImageInline: function () { global.GwObjects.imagesToInline() },
+        btnDeleteShapes: function () { global.GwObjects.deleteShapes() },
+
         btnRemoveTrailingBlank: function () { global.GwQuick.removeTrailingBlankPage() },
         btnRemoveGhost: function () { global.GwQuick.removeGhostChars() },
         btnAutoReplace: function () {
             const saved = global.GwSettings.get().replaceRules || []
-            const text = prompt('每行一条规则，格式：查找 => 替换', saved.join('\n'))
-            if (text === null) return
-            global.GwClean.autoReplace(text)
+            if (!saved.length) {
+                global.GwLayout.openSettings('general')
+                return
+            }
+            global.GwClean.autoReplace()
         },
 
         btnPdf: function () { global.GwExport.savePdfCopy() },
@@ -213,6 +231,16 @@
         'xbsGbk2xbs'
     ].forEach(function (name) {
         ACTIONS['preset.' + name] = function () { global.GwFormat.applyFontPreset(name) }
+    })
+
+    ;[
+        ['yearBracket', '〔〕'],
+        ['ellipsis', '……'],
+        ['dash', '——'],
+        ['dot', '·'],
+        ['bookTitle', '《》']
+    ].forEach(function (item) {
+        ACTIONS['sym.' + item[0]] = function () { global.GwInsert.insertText(item[1]) }
     })
 
     ;[
