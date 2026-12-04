@@ -351,7 +351,7 @@ test('标题编号：自动编号字体字号跟随标题设置', () => {
         Start: 0,
         Text: '标题\r',
         Font: {},
-        ListFormat: { ListString: '', RemoveNumbers() { }, ApplyListTemplate() { } },
+        ListFormat: { ListString: '', RemoveNumbers() { }, ApplyListTemplate() { }, ListTemplate: template },
         Paragraphs: null
     }
     const paragraph = {
@@ -386,6 +386,11 @@ test('标题编号：自动编号字体字号跟随标题设置', () => {
     assert.equal(listLevel.NumberFormat, '（%1）')
     assert.equal(range.Font.Name, '楷体')
     assert.equal(range.Font.Size, 16)
+
+    listLevel.Font = {}
+    sandbox.GwHeading.syncAutoNumberFont(paragraph, 2)
+    assert.equal(listLevel.Font.Name, '楷体')
+    assert.equal(listLevel.Font.Size, 16)
 })
 
 test('编号互转：圆圈编号转回括号编号', () => {

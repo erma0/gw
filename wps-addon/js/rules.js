@@ -415,6 +415,7 @@
                         const alreadyNumbered = !!info.listString || matches(matched, info.text)
                         if (alreadyNumbered) {
                             applyRule(matched, paragraph)
+                            GwHeading.syncAutoNumberFont(paragraph, Number(matched.id.slice(-1)))
                         } else {
                             GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
                             applyRule(matched, paragraph, true)

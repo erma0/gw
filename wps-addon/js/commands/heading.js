@@ -90,6 +90,15 @@
         return template
     }
 
+    function syncAutoNumberFont(paragraph, level) {
+        try {
+            const template = paragraph.Range.ListFormat.ListTemplate
+            if (template && template.Name === TEMPLATE_PREFIX + level) {
+                applyTemplateProps(template, level)
+            }
+        } catch (e) { }
+    }
+
     function hasAutoNumber(paragraph) {
         try {
             const format = paragraph.Range.ListFormat
@@ -363,6 +372,7 @@
         applyToRange: applyToRange,
         promote: promote,
         demote: demote,
+        syncAutoNumberFont: syncAutoNumberFont,
         correctNumbers: correctNumbers
     }
 })(window)
