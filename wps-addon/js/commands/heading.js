@@ -331,11 +331,97 @@
         changeLevel(1)
     }
 
+    function getRule(id) {
+        try {
+            return GwRules.getRules().find(function (rule) { return rule.id === id })
+        } catch (e) {
+            return null
+        }
+    }
+
+    function stripAnyManualNumber(paragraph) {
+        if (hasAutoNumber(paragraph)) return false
+        const text = paragraph.Range.Text
+        for (let i = 0; i < MANUAL_PATTERNS.length; i++) {
+            const match = text.match(MANUAL_PATTERNS[i].regex)
+            if (!match) continue
+            replaceParagraphPrefix(paragraph, match[0].length, '')
+            return true
+        }
+        return false
+    }
+
+    function convertLevel(sourceLevel, targetLevel) {
+        const selection = api.getSelection()
+        const paragraphs = selection.Paragraphs
+        let autoCount = 0
+        let manualCount = 0
+
+        for (let i = 1; i <= paragraphs.Count; i++) {
+            const paragraph = paragraphs.Item(i)
+            if (hasAutoNumber(paragraph)) {
+                autoCount++
+                continue
+            }
+            const info = parseManual(paragraph.Range.Text)
+            if (info && info.level === sourceLevel) manualCount++
+        }
+
+        if (!autoCount && !manualCount) {
+            api.getApp().StatusBar = '未找到可转换的' + sourceLevel + '级标题'
+            return
+        }
+
+        api.withUndo('标题转为' + targetLevel + '级', function () {
+            if (autoCount) {
+                applyToRange(selection.Range, targetLevel)
+                return
+            }
+
+            const rule = getRule('title' + targetLevel)
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const info = parseManual(paragraph.Range.Text)
+                if (!info || info.level !== sourceLevel) continue
+                const number = convertNumberForLevel(info.number, targetLevel)
+                const next = MANUAL_PATTERNS[targetLevel - 1].format(info.space, number)
+                replaceParagraphPrefix(paragraph, info.length, next)
+                if (rule) GwRules.applyRule(rule, paragraph)
+            }
+        })
+
+        api.getApp().StatusBar = '已将' + sourceLevel + '级标题转换为' + targetLevel + '级'
+    }
+
+    function convertToBody() {
+        const selection = api.getSelection()
+        const paragraphs = selection.Paragraphs
+        const rule = getRule('body')
+        let count = 0
+
+        api.withUndo('标题转正文', function () {
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                if (!currentLevel(paragraph)) continue
+                try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                stripAnyManualNumber(paragraph)
+                if (rule) GwRules.applyRule(rule, paragraph)
+                count++
+            }
+        })
+
+        api.getApp().StatusBar = count
+            ? '已将 ' + count + ' 个标题转为正文'
+            : '未找到可转换的标题'
+    }
+
     global.GwHeading = {
         setLevel: setLevel,
         applyToRange: applyToRange,
         promote: promote,
         demote: demote,
-        correctNumbers: correctNumbers
+        correctNumbers: correctNumbers,
+        convertLevel: convertLevel,
+        convertToBody: convertToBody
     }
 })(window)

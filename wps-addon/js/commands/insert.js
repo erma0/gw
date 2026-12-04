@@ -13,6 +13,16 @@
         })
     }
 
+    function insertDateBracketed() {
+        api.withUndo('插入日期〔〕', function () {
+            api.setFont(api.FONTS.body)
+            const selection = api.getSelection()
+            selection.TypeText('〔')
+            selection.InsertDateTime('yyyy年M月d日', false)
+            selection.TypeText('〕')
+        })
+    }
+
     function insertRedLine() {
         api.withUndo('插入红色间隔线', function () {
             const app = api.getApp()
@@ -92,50 +102,51 @@
             find.ClearFormatting()
             find.Replacement.ClearFormatting()
             find.Execute('\\[([0-9]{1,4})\\]', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
+            find.Execute('［([0-9]{1,4})］', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
             find.Execute('【([0-9]{1,4})】', false, false, true, false, false, true, 1, false, '〔\\1〕', 2)
         })
         api.getApp().StatusBar = '年份括号已转换为〔〕'
     }
 
-    function insertCircledNumber() {
-        const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+    function convertBracketsToCircled() {
         const selection = api.getSelection()
-        const selectedText = selection.Type === 2 ? selection.Text.replace(/[\s\r\a]/g, '') : ''
-        let number = 1
-        let replaceSelection = false
+        const selectionOnly = selection.Characters.Count > 1
+        if (!selectionOnly && !confirm('您未选定范围，将转换全文中的括号序号。\n继续执行？')) return
 
-        if (/^\d{1,2}$/.test(selectedText)) {
-            number = Number(selectedText)
-            replaceSelection = true
-        }
+        const doc = api.getDocument()
+        const target = selectionOnly ? selection.Range : doc.Content
+        const scopeStart = target.Start
+        const scopeEnd = target.End
+        const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+        const regex = /[（(【\[](\d{1,2})[）)】\]]/g
+        const paragraphs = target.Paragraphs
+        let count = 0
 
-        if (!(number >= 1 && number <= 20)) {
-            api.getApp().StatusBar = '带圈序号仅支持 1-20'
-            return
-        }
+        api.withUndo('括号转带圈序号', function () {
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const start = paragraph.Range.Start
+                const text = paragraph.Range.Text
+                const matches = []
+                let match
+                while ((match = regex.exec(text))) {
+                    matches.push({ start: match.index, length: match[0].length, value: Number(match[1]) })
+                }
 
-        if (!replaceSelection) {
-            insertText(circled.charAt(number - 1))
-            api.getApp().StatusBar = '已插入①；选中数字后点击可直接转换为对应带圈序号'
-            return
-        }
-
-        api.withUndo('带圈序号', function () {
-            try {
-                const template = api.getDocument().ListTemplates.Add(false)
-                const level = template.ListLevels.Item(1)
-                level.NumberFormat = '%1'
-                level.NumberStyle = 18
-                level.TrailingCharacter = 2
-                level.TextPosition = 0
-                level.NumberPosition = 0
-                level.StartAt = number
-                selection.Range.ListFormat.ApplyListTemplate(template)
-            } catch (e) {
-                console.warn('带圈列表失败，改用字符', e)
-                selection.Range.Text = circled.charAt(number - 1)
+                for (let j = matches.length - 1; j >= 0; j--) {
+                    const item = matches[j]
+                    if (item.value < 1 || item.value > 20) continue
+                    const from = start + item.start
+                    if (from < scopeStart || from + item.length > scopeEnd) continue
+                    doc.Range(from, from + item.length).Text = circled.charAt(item.value - 1)
+                    count++
+                }
             }
         })
+
+        api.getApp().StatusBar = count
+            ? '已将 ' + count + ' 处括号序号转为带圈序号'
+            : '未找到可转换的括号序号'
     }
 
     function insertRedHeader(multiLine) {
@@ -263,13 +274,14 @@
     global.GwInsert = {
         symbols: SYMBOLS,
         insertDate: insertDate,
+        insertDateBracketed: insertDateBracketed,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,
         openSymbolsDialog: openSymbolsDialog,
         convertSymbolBrackets: convertSymbolBrackets,
-        insertCircledNumber: insertCircledNumber,
+        convertBracketsToCircled: convertBracketsToCircled,
         insertRedHeaderSingle: insertRedHeaderSingle,
         insertRedHeaderMulti: insertRedHeaderMulti,
         insertTopLetterLine: insertTopLetterLine,

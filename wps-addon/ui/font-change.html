@@ -2,13 +2,21 @@
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
-    <title>字体替换</title>
+    <title>指定字体替换</title>
     <link rel="stylesheet" href="settings.css">
     <style>
         main { padding: 20px 24px; overflow: auto; }
         .field { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
         .field span { width: 84px; color: var(--muted); }
-        .field input { flex: 1; width: auto; height: 32px; }
+        .combo { position: relative; display: flex; flex: 1; min-width: 0; }
+        .combo input { flex: 1; width: auto; height: 32px; min-width: 0; }
+        .combo-toggle { width: 30px; height: 32px; margin-left: -1px; padding: 0; border: 1px solid var(--border); border-radius: 0 5px 5px 0; background: #fff; color: var(--muted); }
+        .combo-toggle:hover { background: var(--accent-soft); color: var(--accent); }
+        .combo-list { display: none; position: absolute; top: 34px; left: 0; right: 0; z-index: 10; max-height: 220px; overflow: auto; padding: 4px 0; border: 1px solid var(--border); border-radius: 5px; background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); }
+        .combo-list.open { display: block; }
+        .combo-option { padding: 6px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .combo-option:hover { background: var(--accent-soft); color: var(--accent); }
+        .combo-empty { padding: 8px 10px; color: var(--muted); }
         .section-title { display: flex; align-items: center; gap: 6px; margin: 16px 0 10px; font-weight: 600; }
         .section-title:first-child { margin-top: 0; }
         .section-title input { width: 16px; height: 16px; }
@@ -22,26 +30,41 @@
             <label class="section-title"><input id="doChinese" type="checkbox" checked>替换指定字体的中文</label>
             <div class="field">
                 <span>原字体</span>
-                <input id="oldFont" list="fontList" placeholder="例如：仿宋_GB2312">
+                <div class="combo">
+                    <input id="oldFont" placeholder="例如：仿宋_GB2312" autocomplete="off">
+                    <button type="button" class="combo-toggle" aria-label="选择原字体">▾</button>
+                    <div class="combo-list"></div>
+                </div>
             </div>
             <div class="field">
                 <span>新字体</span>
-                <input id="newFont" list="fontList" placeholder="例如：仿宋">
+                <div class="combo">
+                    <input id="newFont" placeholder="例如：仿宋" autocomplete="off">
+                    <button type="button" class="combo-toggle" aria-label="选择新字体">▾</button>
+                    <div class="combo-list"></div>
+                </div>
             </div>
 
             <label class="section-title"><input id="doNumber" type="checkbox">更改数字字体</label>
             <div class="field">
                 <span>数字字体</span>
-                <input id="numberFont" list="fontList" placeholder="例如：Times New Roman">
+                <div class="combo">
+                    <input id="numberFont" placeholder="例如：Times New Roman" autocomplete="off">
+                    <button type="button" class="combo-toggle" aria-label="选择数字字体">▾</button>
+                    <div class="combo-list"></div>
+                </div>
             </div>
 
             <label class="section-title"><input id="doLetter" type="checkbox">更改英文字母字体</label>
             <div class="field">
                 <span>字母字体</span>
-                <input id="letterFont" list="fontList" placeholder="例如：Times New Roman">
+                <div class="combo">
+                    <input id="letterFont" placeholder="例如：Times New Roman" autocomplete="off">
+                    <button type="button" class="combo-toggle" aria-label="选择字母字体">▾</button>
+                    <div class="combo-list"></div>
+                </div>
             </div>
-            <p class="tip">数字和字母按西文字体替换，仅处理所选中范围（未选中则全文）。</p>
-            <datalist id="fontList"></datalist>
+            <p class="tip">可从本机已安装字体中选择，也可直接输入字体名称；数字和字母仅处理所选范围（未选中则全文）。</p>
         </main>
         <footer>
             <button id="cancel" class="ghost">取消</button>

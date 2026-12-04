@@ -206,7 +206,9 @@
     }
 
     function insertAtCursor() {
+        const doc = api.getDocument()
         api.withUndo('光标处插入页码', function () {
+            clearPageNumbers(doc)
             insertNumber()
         })
         api.getApp().StatusBar = '已在光标处插入页码'

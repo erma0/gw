@@ -59,6 +59,14 @@ test('功能区：10 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('功能区：所有按钮和菜单都有悬浮提示', () => {
+    const { controls } = readControls()
+    controls.forEach(function (item) {
+        assert.match(item.attrs, /screentip="[^"]+"/, item.id + ' 缺少 screentip')
+        assert.match(item.attrs, /supertip="[^"]+"/, item.id + ' 缺少 supertip')
+    })
+})
+
 test('功能区：清理菜单动作都指向已导出的 GwClean 方法', () => {
     const { controls } = readControls()
     const ids = controls

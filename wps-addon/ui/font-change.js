@@ -1,4 +1,7 @@
 (function () {
+    const FONT_INPUTS = ['oldFont', 'newFont', 'numberFont', 'letterFont']
+    let fonts = []
+
     function $(id) {
         return document.getElementById(id)
     }
@@ -13,15 +16,68 @@
     function loadFontList() {
         try {
             const fontNames = window.Application.FontNames
-            const names = []
-            for (let i = 1; i <= fontNames.Count; i++) names.push(fontNames.Item(i))
-            names.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
-            $('fontList').innerHTML = names.map(function (name) {
-                return '<option value="' + escapeHtml(name) + '"></option>'
-            }).join('')
+            for (let i = 1; i <= fontNames.Count; i++) fonts.push(String(fontNames.Item(i)))
+            fonts.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
         } catch (e) {
             console.warn('读取字体列表失败', e)
         }
+    }
+
+    function closeLists() {
+        document.querySelectorAll('.combo-list.open').forEach(function (list) {
+            list.classList.remove('open')
+        })
+    }
+
+    function renderList(input, filtered) {
+        const list = input.parentNode.querySelector('.combo-list')
+        const keyword = filtered ? input.value.trim().toLowerCase() : ''
+        const matched = fonts.filter(function (name) {
+            return !keyword || name.toLowerCase().indexOf(keyword) >= 0
+        })
+
+        if (!matched.length) {
+            list.innerHTML = '<div class="combo-empty">没有匹配的字体</div>'
+            return
+        }
+        list.innerHTML = matched.map(function (name) {
+            return '<div class="combo-option">' + escapeHtml(name) + '</div>'
+        }).join('')
+    }
+
+    function openList(input) {
+        if (input.disabled) return
+        closeLists()
+        renderList(input, false)
+        input.parentNode.querySelector('.combo-list').classList.add('open')
+    }
+
+    function setupCombo(id) {
+        const input = $(id)
+        const combo = input.parentNode
+        const toggle = combo.querySelector('.combo-toggle')
+        const list = combo.querySelector('.combo-list')
+
+        input.addEventListener('focus', function () { openList(input) })
+        input.addEventListener('input', function () {
+            renderList(input, true)
+            list.classList.add('open')
+        })
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') closeLists()
+        })
+        toggle.addEventListener('click', function (e) {
+            e.preventDefault()
+            if (list.classList.contains('open')) closeLists()
+            else openList(input)
+        })
+        list.addEventListener('mousedown', function (e) {
+            const option = e.target.closest('.combo-option')
+            if (!option) return
+            e.preventDefault()
+            input.value = option.textContent
+            closeLists()
+        })
     }
 
     function fill() {
@@ -32,10 +88,18 @@
     }
 
     function syncDisabled() {
-        $('oldFont').disabled = !$('doChinese').checked
-        $('newFont').disabled = !$('doChinese').checked
-        $('numberFont').disabled = !$('doNumber').checked
-        $('letterFont').disabled = !$('doLetter').checked
+        ;[
+            ['oldFont', 'doChinese'],
+            ['newFont', 'doChinese'],
+            ['numberFont', 'doNumber'],
+            ['letterFont', 'doLetter']
+        ].forEach(function (item) {
+            const input = $(item[0])
+            const disabled = !$(item[1]).checked
+            input.disabled = disabled
+            input.parentNode.querySelector('.combo-toggle').disabled = disabled
+            if (disabled) input.parentNode.querySelector('.combo-list').classList.remove('open')
+        })
     }
 
     function apply() {
@@ -86,6 +150,11 @@
     ;['doChinese', 'doNumber', 'doLetter'].forEach(function (id) {
         $(id).addEventListener('change', syncDisabled)
     })
+    document.addEventListener('mousedown', function (e) {
+        if (!e.target.closest('.combo')) closeLists()
+    })
+
+    FONT_INPUTS.forEach(setupCombo)
     loadFontList()
     fill()
 })(window)

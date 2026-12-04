@@ -164,7 +164,7 @@
         const dpr = global.devicePixelRatio || 1
         api.getApp().ShowDialog(
             api.getUrlPath() + '/ui/font-change.html',
-            '字体替换',
+            '指定字体替换',
             Math.round(520 * dpr),
             Math.round(520 * dpr),
             true
