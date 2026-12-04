@@ -93,7 +93,7 @@
                     <button id="btnBracket" label="六角括号" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
                     <button id="btnCheckbox" label="选择框" getImage="GetImage" onAction="OnAction" screentip="插入选择框□" supertip="插入一个空白方框。" />
                     <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" screentip="插入公章图片" supertip="选择图片后按设置插入或链接公章。" />
-                    <button id="btnPdfImport" label="PDF 转图片" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
+                    <button id="btnPdfImport" label="插入 PDF" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
                 </group>
 
                 <group id="grpObjects" label="选择与图片">
@@ -150,6 +150,10 @@
                     <separator id="sepGroup8" />
                     <button id="btnPdf" label="PDF 副本" size="large" getImage="GetImage" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
                     <button id="btnDoc" label="DOC 副本" size="large" getImage="GetImage" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
+                    <menu id="mnuImageCopy" label="图片副本" getImage="GetImage" screentip="按页生成 PNG 或 JPG 图片副本" supertip="在文档所在目录生成同名_n 图片，适合无法打开 Word 或 PDF 的环境。" >
+                        <button id="imagecopy.png" label="PNG 图片副本" onAction="OnAction" screentip="生成 PNG 图片副本" supertip="逐页输出同名_n.png 到文档目录。" />
+                        <button id="imagecopy.jpg" label="JPG 图片副本" onAction="OnAction" screentip="生成 JPG 图片副本" supertip="逐页输出同名_n.jpg 到文档目录。" />
+                    </menu>
                     <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码" supertip="设置限制编辑、打开密码和修改密码。" >
                         <button id="security.protectDocument" label="限制编辑" getImage="GetImage" onAction="OnAction" screentip="限制文档编辑" supertip="可设置密码，仅允许只读。" />
                         <button id="security.unprotectDocument" label="取消限制" getImage="GetImage" onAction="OnAction" screentip="取消限制编辑" supertip="需要输入设置的保护密码。" />

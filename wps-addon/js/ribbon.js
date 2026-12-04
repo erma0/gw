@@ -53,6 +53,7 @@
         btnAutoReplace: 'replace',
         btnPdf: 'file-type',
         btnDoc: 'file-text',
+        mnuImageCopy: 'image-down',
         btnSimilar: 'highlighter',
         btnSpeak: 'volume-2',
         btnHelp: 'circle-help',
@@ -164,6 +165,8 @@
 
         btnPdf: function () { global.GwExport.savePdfCopy() },
         btnDoc: function () { global.GwExport.saveDocCopy() },
+        'imagecopy.png': function () { global.GwExport.saveImageCopy('png') },
+        'imagecopy.jpg': function () { global.GwExport.saveImageCopy('jpg') },
 
         btnSimilar: function () { global.GwQuick.selectSimilarFormatting() },
         btnSpeak: function () { global.GwQuick.speakSelection() },

@@ -93,7 +93,7 @@ test('功能区：标题按钮归组、序号修正与转换拆开、页码只�
     assert.ok(!xml.includes('btnPageHere'))
 })
 
-test('功能区：插入组保留日期、六角括号、选择框和 PDF 转图片', () => {
+test('功能区：插入组保留日期、六角括号、选择框和插入 PDF', () => {
     const { xml } = readControls()
     const text = xml.match(/<group id="grpText"[\s\S]*?<\/group>/)[0]
     const insert = xml.match(/<group id="grpInsert"[\s\S]*?<\/group>/)[0]
@@ -101,13 +101,22 @@ test('功能区：插入组保留日期、六角括号、选择框和 PDF 转图
     assert.ok(!text.includes('id="btnBracket"'))
     assert.match(insert, /id="btnBracket"/)
     assert.match(insert, /id="btnCheckbox"/)
-    assert.match(insert, /id="btnPdfImport"/)
+    assert.match(insert, /id="btnPdfImport"[^>]*label="插入 PDF"/)
     assert.ok(!xml.includes('btnBracketToYear'))
     assert.ok(!xml.includes('mnuSymbols'))
     assert.ok(!xml.includes('<checkBox'))
     assert.ok(!xml.includes('btnInsertSymbols'))
     assert.ok(!xml.includes('btnSymbolPanel'))
     assert.ok(!insert.includes('quick.bracketToYear'))
+})
+
+test('功能区：导出组提供 PNG 和 JPG 图片副本入口', () => {
+    const { xml } = readControls()
+    const exportGroup = xml.match(/<group id="grpExport"[\s\S]*?<\/group>/)[0]
+
+    assert.match(exportGroup, /id="mnuImageCopy"/)
+    assert.match(exportGroup, /id="imagecopy\.png"/)
+    assert.match(exportGroup, /id="imagecopy\.jpg"/)
 })
 
 test('功能区：所有控件都有悬浮提示', () => {
