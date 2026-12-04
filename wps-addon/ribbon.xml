@@ -7,7 +7,7 @@
                     <button id="btnFullFormat" label="全文排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" />
                     <button id="btnTitleFormat" label="公文标题" size="large" getImage="GetImage" onAction="OnAction" screentip="套用文件标题格式" />
                     <button id="btnBodyFormat" label="公文正文" size="large" getImage="GetImage" onAction="OnAction" screentip="套用正文格式" />
-                    <menu id="mnuMore" label="更多" size="large" getImage="GetImage" screentip="页面设置、排版规则与公文样式">
+                    <menu id="mnuMore" label="设置与样式" size="large" getImage="GetImage" screentip="页面设置、排版规则与公文样式">
                         <button id="btnPaper" label="页面设置" getImage="GetImage" onAction="OnAction" />
                         <button id="btnRules" label="排版规则" getImage="GetImage" onAction="OnAction" />
                         <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" />
@@ -49,7 +49,7 @@
                     <button id="btnHead" label="三号黑体" size="large" getImage="GetImage" onAction="OnAction" />
                     <button id="btnName" label="三号楷体" size="large" getImage="GetImage" onAction="OnAction" />
                     <button id="btnFoot" label="四号仿宋" size="large" getImage="GetImage" onAction="OnAction" />
-                    <menu id="mnuTextMore" label="更多" getImage="GetImage" screentip="着重号、隐藏文字与字体设置">
+                    <menu id="mnuTextMore" label="字符效果" getImage="GetImage" screentip="着重号、隐藏文字与字体设置">
                         <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" />
                         <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" />
                         <button id="btnWesternTimes" label="西文改 Times New Roman" getImage="GetImage" onAction="OnAction" />
@@ -66,7 +66,7 @@
                     <button id="btnLayout22x28" label="22行×28字" getImage="GetImage" onAction="OnAction" />
                     <button id="btnIndent" label="首行缩进" getImage="GetImage" onAction="OnAction" />
                     <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" />
-                    <menu id="mnuLayoutMore" label="更多" getImage="GetImage" screentip="A3转A4、横页、页眉线与编号转文字">
+                    <menu id="mnuLayoutMore" label="版面工具" getImage="GetImage" screentip="A3转A4、横页、页眉线与编号转文字">
                         <button id="btnA3ToA4" label="A3转A4" getImage="GetImage" onAction="OnAction" />
                         <button id="btnLandscape" label="插入横页" getImage="GetImage" onAction="OnAction" />
                         <button id="btnHeaderLine" label="删页眉线" getImage="GetImage" onAction="OnAction" />
@@ -101,7 +101,7 @@
                 <group id="grpPageNumber" label="页码">
                     <button id="btnPageCenter" label="居中页码" getImage="GetImage" onAction="OnAction" />
                     <button id="btnPageOutside" label="外侧页码" getImage="GetImage" onAction="OnAction" />
-                    <menu id="mnuPageMore" label="更多" getImage="GetImage" screentip="起始页码与删除页码">
+                    <menu id="mnuPageMore" label="页码工具" getImage="GetImage" screentip="起始页码与删除页码">
                         <button id="btnPageStart" label="起始页码" getImage="GetImage" onAction="OnAction" />
                         <button id="btnPageRemove" label="删除页码" getImage="GetImage" onAction="OnAction" />
                     </menu>
