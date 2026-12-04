@@ -60,6 +60,7 @@
         btnFeedback: 'message-square',
         mnuFontPreset: 'replace',
         mnuNumberTools: 'list-ordered',
+        mnuHeadingMore: 'file-cog',
         mnuMore: 'file-cog',
         mnuHeading: 'list-ordered',
         mnuTextMore: 'type',

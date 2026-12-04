@@ -19,6 +19,21 @@ function readControls() {
     return { xml: xml, controls: controls }
 }
 
+function topLevelControls(groupXml) {
+    const flat = groupXml
+        .replace(/<dialogBoxLauncher>[\s\S]*?<\/dialogBoxLauncher>/g, '')
+        .replace(/<menu\b[^>]*>[\s\S]*?<\/menu>/g, function (menu) {
+            return menu.match(/<menu\b[^>]*>/)[0]
+        })
+    const items = []
+    const re = /<(button|menu|checkBox)\b([^>]*)>/g
+    let match
+    while ((match = re.exec(flat))) {
+        items.push({ tag: match[1], attrs: match[2] })
+    }
+    return items
+}
+
 function loadRibbon() {
     const warnings = []
     const errors = []
@@ -71,6 +86,23 @@ test('功能区：标题按钮归组、页码只保留三个常用入口', () =>
     assert.ok(!xml.includes('mnuPageMore'))
     assert.ok(!xml.includes('btnPageStart'))
     assert.ok(!xml.includes('btnPageHere'))
+})
+
+test('功能区：带启动器分组为启动器留出第三行右侧', () => {
+    const { xml } = readControls()
+    ;['grpFormat', 'grpHeading', 'grpText'].forEach(function (id) {
+        const group = xml.match(new RegExp('<group id="' + id + '"[\\s\\S]*?<\\/group>'))[0]
+        const small = topLevelControls(group).filter(function (item) {
+            return !/size="large"/.test(item.attrs)
+        })
+        assert.equal(small.length % 3, 2, id + ' 的小按钮应保持 3n+2 布局')
+    })
+})
+
+test('功能区：标题低频项收进样式编号菜单', () => {
+    const { xml } = readControls()
+    const heading = xml.match(/<group id="grpHeading"[\s\S]*?<\/group>/)[0]
+    assert.match(heading, /<menu id="mnuHeadingMore"[^>]*>[\s\S]*id="btnDocStyles"[\s\S]*id="btnNumToText"[\s\S]*<\/menu>/)
 })
 
 test('功能区：六角括号移入插入组，符号菜单改为勾选式', () => {
