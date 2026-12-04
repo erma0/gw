@@ -251,10 +251,10 @@
             const paragraphs = api.getSelection().Paragraphs
             for (let i = 1; i <= paragraphs.Count; i++) {
                 const paragraph = paragraphs.Item(i)
-                applyRule(rule, paragraph)
                 if (id === 'body' || id === 'title') {
                     try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
                 }
+                applyRule(rule, paragraph)
             }
         })
     }
