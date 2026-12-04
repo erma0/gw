@@ -79,8 +79,8 @@
         api.getApp().ShowDialog(
             api.getUrlPath() + '/ui/symbols.html',
             '公文符号',
+            Math.round(560 * dpr),
             Math.round(520 * dpr),
-            Math.round(430 * dpr),
             true
         )
     }

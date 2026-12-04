@@ -35,19 +35,21 @@
                         <menuSeparator id="sepFont1" />
                         <button id="preset.fsG2fs" label="仿宋_GB2312 → 仿宋" onAction="OnAction" />
                         <button id="preset.fs2fsG" label="仿宋 → 仿宋_GB2312" onAction="OnAction" />
+                        <button id="preset.fs2fsGbk" label="仿宋 → 方正仿宋_GBK" onAction="OnAction" />
+                        <button id="preset.fsGbk2fs" label="方正仿宋_GBK → 仿宋" onAction="OnAction" />
+                        <menuSeparator id="sepFont2" />
                         <button id="preset.ktG2kt" label="楷体_GB2312 → 楷体" onAction="OnAction" />
                         <button id="preset.kt2ktG" label="楷体 → 楷体_GB2312" onAction="OnAction" />
+                        <button id="preset.kt2ktGbk" label="楷体 → 方正楷体_GBK" onAction="OnAction" />
+                        <button id="preset.ktGbk2kt" label="方正楷体_GBK → 楷体" onAction="OnAction" />
+                        <menuSeparator id="sepFont3" />
                         <button id="preset.xbs2ht" label="方正小标宋 → 黑体" onAction="OnAction" />
                         <button id="preset.ht2xbs" label="黑体 → 方正小标宋_GBK" onAction="OnAction" />
-                        <button id="preset.fs2fsGbk" label="仿宋 → 方正仿宋_GBK" onAction="OnAction" />
-                        <button id="preset.kt2ktGbk" label="楷体 → 方正楷体_GBK" onAction="OnAction" />
                         <button id="preset.ht2htGbk" label="黑体 → 方正黑体_GBK" onAction="OnAction" />
-                        <button id="preset.xbs2xbsGbk" label="方正小标宋简体 → 方正小标宋_GBK" onAction="OnAction" />
-                        <button id="preset.fsGbk2fs" label="方正仿宋_GBK → 仿宋" onAction="OnAction" />
-                        <button id="preset.ktGbk2kt" label="方正楷体_GBK → 楷体" onAction="OnAction" />
                         <button id="preset.htGbk2ht" label="方正黑体_GBK → 黑体" onAction="OnAction" />
+                        <button id="preset.xbs2xbsGbk" label="方正小标宋简体 → 方正小标宋_GBK" onAction="OnAction" />
                         <button id="preset.xbsGbk2xbs" label="方正小标宋_GBK → 方正小标宋简体" onAction="OnAction" />
-                        <menuSeparator id="sepFont2" />
+                        <menuSeparator id="sepFont4" />
                         <button id="btnWesternTimes" label="西文改 Times New Roman" getImage="GetImage" onAction="OnAction" />
                     </menu>
                     <button id="btnHead" label="三号黑体" size="large" getImage="GetImage" onAction="OnAction" />
@@ -95,13 +97,13 @@
                         <button id="btnProcessTail" label="尾页无正文" getImage="GetImage" onAction="OnAction" screentip="补空白页并标注“此页无正文”" />
                     </menu>
                     <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="常用符号、年份括号与带圈序号">
-                        <button id="sym.yearBracket" label="〔〕 年份括号" getImage="GetImage" onAction="OnAction" />
+                        <button id="sym.yearBracket" label="插入〔〕（光标居中）" getImage="GetImage" onAction="OnAction" />
                         <button id="sym.ellipsis" label="…… 省略号" getImage="GetImage" onAction="OnAction" />
                         <button id="sym.dash" label="—— 破折号" getImage="GetImage" onAction="OnAction" />
                         <button id="sym.dot" label="· 间隔号" getImage="GetImage" onAction="OnAction" />
                         <button id="sym.bookTitle" label="《》 书名号" getImage="GetImage" onAction="OnAction" />
                         <menuSeparator id="sepSym1" />
-                        <button id="btnBrackets" label="年份括号转换〔〕" getImage="GetImage" onAction="OnAction" screentip="将 [2024]、【2024】 转换为 〔2024〕" />
+                        <button id="btnBrackets" label="转换 [2024] → 〔2024〕" getImage="GetImage" onAction="OnAction" screentip="将 [2024]、【2024】 转换为 〔2024〕" />
                         <button id="btnCircled" label="带圈序号" getImage="GetImage" onAction="OnAction" />
                         <button id="btnSymbolPanel" label="全部符号…" getImage="GetImage" onAction="OnAction" />
                     </menu>
@@ -132,21 +134,26 @@
                     <menu id="mnuClean" label="批量清理" getImage="GetImage" screentip="空格、空行、断行、分页符等">
                         <button id="clean.removeAllSpaces" label="删除所有空格" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.removeSelectionSpaces" label="删除选区空格" getImage="GetImage" onAction="OnAction" />
-                        <button id="clean.reflowParagraphs" label="合并断行" getImage="GetImage" onAction="OnAction" />
+                        <button id="clean.removeLeadingSpaces" label="删除段首空格" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepClean1" />
                         <button id="clean.removeEmptyLines" label="删除空行" getImage="GetImage" onAction="OnAction" />
-                        <button id="clean.removeHyperlinks" label="删除超链接" getImage="GetImage" onAction="OnAction" />
-                        <button id="clean.removeGraphics" label="删除图片" getImage="GetImage" onAction="OnAction" />
+                        <button id="clean.reflowParagraphs" label="合并断行" getImage="GetImage" onAction="OnAction" />
+                        <button id="clean.convertLineBreaks" label="换行转段落" getImage="GetImage" onAction="OnAction" />
+                        <button id="clean.removeBlankPages" label="删除空白页" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepClean2" />
                         <button id="clean.removePageBreaks" label="删除分页符" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.removeSectionBreaks" label="删除分节符" getImage="GetImage" onAction="OnAction" />
-                        <button id="clean.removeBlankPages" label="删除空白页" getImage="GetImage" onAction="OnAction" />
-                        <button id="clean.removeLeadingSpaces" label="删除段首空格" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.removeTableEmptyRows" label="删除表格空行" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepClean3" />
+                        <button id="clean.removeHyperlinks" label="删除超链接" getImage="GetImage" onAction="OnAction" />
+                        <button id="clean.removeGraphics" label="删除嵌入图片" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.removeHeaderWatermark" label="删除页眉水印" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.removeMessyFormatting" label="清除杂乱格式" getImage="GetImage" onAction="OnAction" />
-                        <button id="clean.convertLineBreaks" label="换行转段落" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepClean4" />
                         <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.punctuationToChinese" label="标点转中文" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.punctuationToEnglish" label="标点转英文" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepClean5" />
                         <button id="clean.removeHeaders" label="删除页眉" getImage="GetImage" onAction="OnAction" />
                         <button id="clean.removeFooters" label="删除页脚" getImage="GetImage" onAction="OnAction" />
                     </menu>
@@ -162,8 +169,10 @@
                     <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码">
                         <button id="security.protectDocument" label="限制编辑" getImage="GetImage" onAction="OnAction" />
                         <button id="security.unprotectDocument" label="取消限制" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepSec1" />
                         <button id="security.setOpenPassword" label="设置打开密码" getImage="GetImage" onAction="OnAction" />
                         <button id="security.clearOpenPassword" label="清除打开密码" getImage="GetImage" onAction="OnAction" />
+                        <menuSeparator id="sepSec2" />
                         <button id="security.setWritePassword" label="设置修改密码" getImage="GetImage" onAction="OnAction" />
                         <button id="security.clearWritePassword" label="清除修改密码" getImage="GetImage" onAction="OnAction" />
                     </menu>

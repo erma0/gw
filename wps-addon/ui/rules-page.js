@@ -237,6 +237,29 @@
     })
 
     $('fontRole').addEventListener('change', function () {
+        const rule = current()
+        if (!rule) return
+
+        const previousRole = rule.fontRole
+        const editedFont = {
+            name: $('fontName').value.trim() || '仿宋',
+            size: Number($('fontSize').value) || 16,
+            bold: $('fontBold').checked,
+            italic: $('fontItalic').checked
+        }
+        if (previousRole === 'custom') rule.font = editedFont
+        else fontDraft[previousRole] = editedFont
+
+        const nextRole = $('fontRole').value
+        rule.fontRole = nextRole
+        const nextFont = nextRole === 'custom'
+            ? (rule.font || editedFont)
+            : (fontDraft[nextRole] || editedFont)
+        $('fontName').value = nextFont.name || '仿宋'
+        $('fontSize').value = nextFont.size || 16
+        $('fontBold').checked = !!nextFont.bold
+        $('fontItalic').checked = !!nextFont.italic
+
         if (!readForm(true)) {
             fillForm()
             return

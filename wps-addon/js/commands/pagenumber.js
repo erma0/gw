@@ -154,9 +154,30 @@
         global.GwLayout.openSettings('page')
     }
 
+    function hasPageNumber(doc) {
+        const sections = doc.Sections
+        for (let i = 1; i <= sections.Count; i++) {
+            const footers = sections.Item(i).Footers
+            for (let f = 1; f <= 3; f++) {
+                try {
+                    const fields = footers.Item(f).Range.Fields
+                    for (let k = 1; k <= fields.Count; k++) {
+                        const field = fields.Item(k)
+                        let code = ''
+                        try { code = field.Code.Text || '' } catch (e) { }
+                        if (field.Type === 33 || /\bPAGE\b/i.test(code)) return true
+                    }
+                } catch (e) { }
+            }
+        }
+        return false
+    }
+
     function applyFromSettings() {
         const mode = GwSettings.get().page.pageNumberMode
         if (mode !== 'center' && mode !== 'outside') return
+        // 仅在文档已有页码时更新版式，避免保存设置时自动插入页码
+        if (!hasPageNumber(api.getDocument())) return
         applyPageNumbers(mode)
     }
 

@@ -28,6 +28,14 @@
         const general = GwSettings.get().general
         $('numberFont').value = general.numberFont
         $('letterFont').value = general.latinFont
+        syncDisabled()
+    }
+
+    function syncDisabled() {
+        $('oldFont').disabled = !$('doChinese').checked
+        $('newFont').disabled = !$('doChinese').checked
+        $('numberFont').disabled = !$('doNumber').checked
+        $('letterFont').disabled = !$('doLetter').checked
     }
 
     function apply() {
@@ -75,6 +83,9 @@
 
     $('apply').addEventListener('click', apply)
     $('cancel').addEventListener('click', function () { window.close() })
+    ;['doChinese', 'doNumber', 'doLetter'].forEach(function (id) {
+        $(id).addEventListener('change', syncDisabled)
+    })
     loadFontList()
     fill()
 })(window)
