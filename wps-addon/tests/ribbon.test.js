@@ -19,14 +19,28 @@ function readControls() {
     return { xml: xml, controls: controls }
 }
 
+function readSplitButtons(xml) {
+    const items = []
+    const re = /<splitButton\b([^>]*)>([\s\S]*?)<\/splitButton>/g
+    let match
+    while ((match = re.exec(xml))) {
+        const id = /\bid="([^"]+)"/.exec(match[1])
+        items.push({ id: id ? id[1] : '', attrs: match[1], body: match[2] })
+    }
+    return items
+}
+
 function topLevelControls(groupXml) {
     const flat = groupXml
         .replace(/<dialogBoxLauncher>[\s\S]*?<\/dialogBoxLauncher>/g, '')
+        .replace(/<splitButton\b[^>]*>[\s\S]*?<\/splitButton>/g, function (split) {
+            return split.match(/<splitButton\b[^>]*>/)[0]
+        })
         .replace(/<menu\b[^>]*>[\s\S]*?<\/menu>/g, function (menu) {
             return menu.match(/<menu\b[^>]*>/)[0]
         })
     const items = []
-    const re = /<(button|menu|checkBox)\b([^>]*)>/g
+    const re = /<(button|menu|checkBox|splitButton)\b([^>]*)>/g
     let match
     while ((match = re.exec(flat))) {
         items.push({ tag: match[1], attrs: match[2] })
@@ -56,7 +70,7 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     const { xml, controls } = readControls()
 
     assert.equal((xml.match(/<group\b/g) || []).length, 9)
-    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 3)
+    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 0)
     assert.ok(controls.length > 100)
 
     const ids = controls.map(function (item) { return item.id })
@@ -88,14 +102,55 @@ test('功能区：标题按钮归组、页码只保留三个常用入口', () =>
     assert.ok(!xml.includes('btnPageHere'))
 })
 
-test('功能区：带启动器分组为启动器留出第三行右侧', () => {
+test('功能区：所有分组最多两行小按钮', () => {
     const { xml } = readControls()
-    ;['grpFormat', 'grpHeading', 'grpText'].forEach(function (id) {
+    ;['grpFormat', 'grpHeading', 'grpText', 'grpInsert', 'grpObjects',
+        'grpPageNumber', 'grpClean', 'grpExport', 'grpHelp'].forEach(function (id) {
         const group = xml.match(new RegExp('<group id="' + id + '"[\\s\\S]*?<\\/group>'))[0]
         const small = topLevelControls(group).filter(function (item) {
             return !/size="large"/.test(item.attrs)
         })
-        assert.equal(small.length % 3, 2, id + ' 的小按钮应保持 3n+2 布局')
+        assert.ok(small.length <= 2, id + ' 的小按钮超过两行')
+    })
+})
+
+test('功能区：大按钮使用 splitButton，默认命令在图标上，更多操作在菜单', () => {
+    const { controls } = readControls()
+    const { xml } = readControls()
+    const splitButtons = readSplitButtons(xml)
+    const ids = splitButtons.map(function (item) { return item.id })
+
+    assert.ok(splitButtons.length >= 10, 'splitButton 数量偏少')
+    assert.equal(new Set(ids).size, ids.length, 'splitButton id 重复')
+    splitButtons.forEach(function (item) {
+        const defaultPart = item.body.split(/<menu\b/)[0]
+        const menuPart = item.body.slice(item.body.indexOf('<menu'))
+        assert.match(item.attrs, /size="large"/, item.id + ' 不是大按钮')
+        assert.match(defaultPart, /<button\b/, item.id + ' 缺少默认按钮')
+        assert.match(defaultPart, /onAction="OnAction"/, item.id + ' 默认按钮缺 onAction')
+        assert.match(defaultPart, /getImage="GetImage"/, item.id + ' 默认按钮缺图标')
+        assert.match(defaultPart, /screentip="[^"]+"/, item.id + ' 默认按钮缺 screentip')
+        assert.match(defaultPart, /supertip="[^"]+"/, item.id + ' 默认按钮缺 supertip')
+        const label = /label="([^"]+)"/.exec(defaultPart)
+        assert.equal(Array.from(label[1]).length, 4, item.id + ' 默认按钮应为 4 字标签')
+        assert.match(menuPart, /<(button|checkBox)\b/, item.id + ' 下拉菜单为空')
+    })
+
+    const controlIds = controls.map(function (item) { return item.id })
+    ids.forEach(function (id) {
+        const defaultButton = readSplitButtons(xml).find(function (item) { return item.id === id }).body
+            .split(/<menu\b/)[0]
+        const buttonId = /\bid="([^"]+)"/.exec(defaultButton)
+        assert.ok(buttonId, id + ' 默认按钮缺 id')
+        assert.ok(controlIds.includes(buttonId[1]), id + ' 默认按钮未登记')
+    })
+})
+
+test('功能区：菜单标签保持 4 字', () => {
+    const { controls } = readControls()
+    controls.filter(function (item) { return item.tag === 'menu' }).forEach(function (item) {
+        const label = /label="([^"]+)"/.exec(item.attrs)
+        assert.equal(Array.from(label[1]).length, 4, item.id + ' 菜单标签应为 4 字')
     })
 })
 

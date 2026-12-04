@@ -67,6 +67,8 @@
         mnuFoot: 'rows-2',
         mnuRedHeader: 'flag',
         mnuSymbols: 'sigma',
+        mnuSelect: 'mouse-pointer-2',
+        mnuImage: 'image-up',
         mnuClean: 'sparkles',
         mnuSecurity: 'shield-check',
         mnuHelp: 'circle-help',
