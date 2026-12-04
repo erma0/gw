@@ -72,7 +72,7 @@
             api.getUrlPath() + '/ui/password.html?mode=' + mode,
             info.title,
             Math.round(460 * dpr),
-            Math.round((info.confirm ? 300 : 240) * dpr),
+            Math.round((info.confirm ? 400 : 340) * dpr),
             true
         )
     }

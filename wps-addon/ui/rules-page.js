@@ -38,6 +38,7 @@
     }
 
     function renderList() {
+        $('ruleCount').textContent = rules.length
         $('ruleList').innerHTML = rules.map(function (rule, index) {
             return '<div class="rule-item' + (index === selected ? ' active' : '') + '" data-index="' + index + '">' +
                 '<input type="checkbox" class="rule-enabled"' + (rule.enabled !== false ? ' checked' : '') + '>' +

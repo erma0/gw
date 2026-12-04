@@ -133,9 +133,17 @@
     }
 
     function setProgress(done, total, text) {
-        $('bar').max = total || 1
+        const max = total || 1
+        $('bar').max = max
         $('bar').value = done
         $('status').textContent = text
+        $('percent').textContent = Math.round((done / max) * 100) + '%'
+    }
+
+    function setBusy(busy) {
+        ;['path', 'quality', 'pages', 'browse', 'apply'].forEach(function (id) {
+            $(id).disabled = busy
+        })
     }
 
     async function run() {
@@ -157,8 +165,7 @@
 
         running = true
         canceled = false
-        $('apply').disabled = true
-        $('browse').disabled = true
+        setBusy(true)
         $('progress').classList.add('show')
         setProgress(0, 100, '正在读取 PDF…')
 
@@ -224,8 +231,7 @@
             }
             tempFiles.forEach(removeFile)
             running = false
-            $('apply').disabled = false
-            $('browse').disabled = false
+            setBusy(false)
         }
 
         if (inserted > 0) {

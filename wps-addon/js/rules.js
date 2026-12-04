@@ -432,8 +432,8 @@
         api.getApp().ShowDialog(
             api.getUrlPath() + '/ui/rules.html',
             '排版规则',
-            Math.round(760 * dpr),
-            Math.round(640 * dpr),
+            Math.round(820 * dpr),
+            Math.round(660 * dpr),
             true
         )
     }

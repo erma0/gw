@@ -12,9 +12,11 @@
     }
 
     function setProgress(done, total, text) {
-        $('bar').max = total || 1
+        const max = total || 1
+        $('bar').max = max
         $('bar').value = done
         $('status').textContent = text
+        $('percent').textContent = Math.round((done / max) * 100) + '%'
     }
 
     function readPdfBytes(path) {

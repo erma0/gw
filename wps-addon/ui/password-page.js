@@ -30,6 +30,11 @@
         }
     }
 
+    document.getElementById('showPassword').addEventListener('change', function (event) {
+        const type = event.target.checked ? 'text' : 'password'
+        password.type = type
+        confirmInput.type = type
+    })
     document.getElementById('ok').addEventListener('click', submit)
     document.getElementById('cancel').addEventListener('click', function () { window.close() })
     ;[password, confirmInput].forEach(function (input) {

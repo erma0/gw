@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title>公文设置</title>
-    <link rel="stylesheet" href="settings.css">
+    <link rel="stylesheet" href="base.css">
 </head>
 <body>
     <div class="app">
@@ -14,34 +14,39 @@
             <button class="tab" data-tab="general">常规</button>
         </header>
 
-        <main>
+        <main class="content">
             <section id="page" class="panel active">
-                <div class="grid">
-                    <label>上边距(mm)<input id="top" type="number" step="0.1"></label>
-                    <label>下边距(mm)<input id="bottom" type="number" step="0.1"></label>
-                    <label>左边距(mm)<input id="left" type="number" step="0.1"></label>
-                    <label>右边距(mm)<input id="right" type="number" step="0.1"></label>
-                    <label>页脚距离(mm)<input id="footer" type="number" step="0.1"></label>
+                <div class="section">
+                    <div class="section-title">页边距（mm）</div>
+                    <div class="form-grid">
+                        <label class="field"><span class="field-label">上边距</span><input id="top" type="number" step="0.1"></label>
+                        <label class="field"><span class="field-label">下边距</span><input id="bottom" type="number" step="0.1"></label>
+                        <label class="field"><span class="field-label">左边距</span><input id="left" type="number" step="0.1"></label>
+                        <label class="field"><span class="field-label">右边距</span><input id="right" type="number" step="0.1"></label>
+                        <label class="field"><span class="field-label">页脚距离</span><input id="footer" type="number" step="0.1"></label>
+                    </div>
                 </div>
 
-                <div class="row">
-                    <label class="check"><input id="gongwenLayout" type="checkbox">公文版式（固定行距、不对齐网格）</label>
-                    <label class="check"><input id="embedFonts" type="checkbox">嵌入字体</label>
+                <div class="section">
+                    <div class="section-title">版式</div>
+                    <div class="check-row">
+                        <label class="check"><input id="gongwenLayout" type="checkbox">公文版式（固定行距、不对齐网格）</label>
+                        <label class="check"><input id="embedFonts" type="checkbox">嵌入字体</label>
+                    </div>
+                    <div class="form-grid">
+                        <label class="field"><span class="field-label">固定行距（磅）</span><input id="lineSpacing" type="number" step="0.5"></label>
+                        <label class="field"><span class="field-label">页码位置</span>
+                            <select id="pageNumberMode">
+                                <option value="outside">外侧</option>
+                                <option value="center">居中</option>
+                                <option value="right">居右</option>
+                            </select>
+                        </label>
+                    </div>
                 </div>
 
-                <div class="grid">
-                    <label>固定行距(磅)<input id="lineSpacing" type="number" step="0.5"></label>
-                </div>
-
-                <div class="grid">
-                    <label>页码位置<select id="pageNumberMode">
-                        <option value="outside">外侧</option>
-                        <option value="center">居中</option>
-                        <option value="right">居右</option>
-                    </select></label>
-                </div>
-                <p class="hint">保存后，功能区「公文页面」会按这里的页边距、固定行距和页脚距离一键应用。默认值：上 37、下 35、左 28、右 26 mm，固定行距 28 磅，页脚 24.7 mm。</p>
-                <p class="hint">修改页码位置后，保存只会更新文档中已有的页码，不会自动插入页码。</p>
+                <p class="tip">保存后，功能区「公文页面」会按这里的页边距、固定行距和页脚距离一键应用。默认值：上 37、下 35、左 28、右 26 mm，固定行距 28 磅，页脚 24.7 mm。</p>
+                <p class="tip">修改页码位置后，保存只会更新文档中已有的页码，不会自动插入页码。</p>
             </section>
 
             <section id="rules" class="panel">
@@ -49,19 +54,30 @@
             </section>
 
             <section id="fonts" class="panel">
+                <div class="font-head">
+                    <span>项目</span>
+                    <span>字体</span>
+                    <span>字号</span>
+                    <span>粗</span>
+                    <span>斜</span>
+                </div>
                 <div class="font-table" id="fontTable"></div>
             </section>
 
             <section id="general" class="panel">
-                <div class="grid single">
-                    <label>西文字体<input id="latinFont" list="fontList"></label>
-                    <label>数字字体<input id="numberFont" list="fontList"></label>
-                    <label>朗读语速<input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
+                <div class="section">
+                    <div class="section-title">常规</div>
+                    <div class="form-grid single">
+                        <label class="field"><span class="field-label">西文字体</span><input id="latinFont" list="fontList"></label>
+                        <label class="field"><span class="field-label">数字字体</span><input id="numberFont" list="fontList"></label>
+                        <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
+                    </div>
                 </div>
 
-                <div class="replace-box">
-                    <label for="replaceRules">自定义替换规则（每行一条，格式：查找 =&gt; 替换）</label>
+                <div class="section">
+                    <div class="section-title">自定义替换规则</div>
                     <textarea id="replaceRules" rows="6" placeholder="例如：... =&gt; ……&#10;--- =&gt; ——"></textarea>
+                    <p class="tip">每行一条，格式：查找 =&gt; 替换。</p>
                 </div>
             </section>
 
