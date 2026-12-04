@@ -83,6 +83,8 @@ test('功能区：标题按钮归组、序号修正与转换拆开、页码只�
     assert.match(heading, /id="btnTitleFormat"/)
     assert.match(heading, /id="btnBodyFormat"/)
     assert.match(heading, /id="btnCorrectNumbers"/)
+    assert.ok(heading.indexOf('id="btnNumToText"') < heading.indexOf('id="btnCorrectNumbers"'),
+        '编号转文字应位于序号修正之前')
     assert.match(heading, /id="mnuNumberConvert"/)
     assert.ok(!heading.includes('id="btnDocStyles"'), '创建样式属于排版基础，应放在排版组')
     const convertMenu = heading.match(/<menu id="mnuNumberConvert"[\s\S]*?<\/menu>/)[0]
@@ -111,10 +113,14 @@ test('功能区：插入组保留日期、六角括号、选择框和插入 PDF'
     assert.ok(!insert.includes('quick.bracketToYear'))
 })
 
-test('功能区：导出组提供 PNG 和 JPG 图片副本入口', () => {
+test('功能区：导出组用副本菜单统一 PDF、DOC 和图片副本', () => {
     const { xml } = readControls()
     const exportGroup = xml.match(/<group id="grpExport"[\s\S]*?<\/group>/)[0]
 
+    const copyMenu = exportGroup.indexOf('id="mnuCopy"')
+    assert.match(exportGroup, /id="mnuCopy"[^>]*label="副本导出"/)
+    assert.ok(copyMenu < exportGroup.indexOf('id="btnPdf"'), 'PDF 副本应在副本菜单内')
+    assert.ok(copyMenu < exportGroup.indexOf('id="btnDoc"'), 'DOC 副本应在副本菜单内')
     assert.match(exportGroup, /id="mnuImageCopy"/)
     assert.match(exportGroup, /id="imagecopy\.png"/)
     assert.match(exportGroup, /id="imagecopy\.jpg"/)

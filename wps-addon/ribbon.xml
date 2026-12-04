@@ -25,7 +25,7 @@
                     <button id="btnH4" label="四级标题" getImage="GetImage" onAction="OnAction" screentip="四级标题（（1））" supertip="套用四级标题格式并自动编号。" />
                     <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" screentip="标题级别升一级" supertip="自动编号按大纲级别调整，手工序号按文字规则调整。" />
                     <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" screentip="标题级别降一级" supertip="自动编号按大纲级别调整，手工序号按文字规则调整。" />
-                    <button id="btnCorrectNumbers" label="序号修正" getImage="GetImage" onAction="OnAction" screentip="统一序号括号与标点" supertip="例如 (一) 改为（一）、1、 改为 1.。" />
+                    <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" screentip="将自动编号转为文字" supertip="转换后无法再自动编号。" />
                     <menu id="mnuNumberConvert" label="序号转换" getImage="GetImage" screentip="转换标题级别和括号序号" supertip="将标题级别、括号序号转换为目标形式。" >
                         <button id="quick.h1ToH2" label="一级标题 → 二级标题" onAction="OnAction" screentip="一级标题改为二级标题" supertip="序号由“一、”改为“（一）”，并套用二级标题格式。" />
                         <button id="quick.h2ToH3" label="二级标题 → 三级标题" onAction="OnAction" screentip="二级标题改为三级标题" supertip="序号由“（一）”改为“1.”，并套用三级标题格式。" />
@@ -34,7 +34,7 @@
                         <menuSeparator id="sepNumber1" />
                         <button id="quick.bracketToCircle" label="括号序号 → 圆圈序号" onAction="OnAction" screentip="（1）转为①" supertip="将（1）、(1)、[1]、【1】等转为带圈序号，仅支持 1-20。" />
                     </menu>
-                    <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" screentip="将自动编号转为文字" supertip="转换后无法再自动编号。" />
+                    <button id="btnCorrectNumbers" label="序号修正" getImage="GetImage" onAction="OnAction" screentip="统一序号括号与标点" supertip="例如 (一) 改为（一）、1、 改为 1.。" />
                     <dialogBoxLauncher>
                         <button id="btnDlgRules" onAction="OnAction" screentip="排版规则设置" supertip="打开排版规则编辑页，调整标题和正文识别规则。" />
                     </dialogBoxLauncher>
@@ -148,11 +148,13 @@
 
                 <group id="grpExport" label="导出与保护">
                     <separator id="sepGroup8" />
-                    <button id="btnPdf" label="PDF 副本" size="large" getImage="GetImage" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
-                    <button id="btnDoc" label="DOC 副本" size="large" getImage="GetImage" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
-                    <menu id="mnuImageCopy" label="图片副本" getImage="GetImage" screentip="按页生成 PNG 或 JPG 图片副本" supertip="在文档所在目录生成同名_n 图片，适合无法打开 Word 或 PDF 的环境。" >
-                        <button id="imagecopy.png" label="PNG 图片副本" onAction="OnAction" screentip="生成 PNG 图片副本" supertip="逐页输出同名_n.png 到文档目录。" />
-                        <button id="imagecopy.jpg" label="JPG 图片副本" onAction="OnAction" screentip="生成 JPG 图片副本" supertip="逐页输出同名_n.jpg 到文档目录。" />
+                    <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >
+                        <button id="btnPdf" label="PDF 副本" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
+                        <button id="btnDoc" label="DOC 副本" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
+                        <menu id="mnuImageCopy" label="图片副本" screentip="按页生成 PNG 或 JPG 图片副本" supertip="在文档所在目录生成同名_n 图片，适合无法打开 Word 或 PDF 的环境。" >
+                            <button id="imagecopy.png" label="PNG 图片副本" onAction="OnAction" screentip="生成 PNG 图片副本" supertip="逐页输出同名_n.png 到文档目录。" />
+                            <button id="imagecopy.jpg" label="JPG 图片副本" onAction="OnAction" screentip="生成 JPG 图片副本" supertip="逐页输出同名_n.jpg 到文档目录。" />
+                        </menu>
                     </menu>
                     <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码" supertip="设置限制编辑、打开密码和修改密码。" >
                         <button id="security.protectDocument" label="限制编辑" getImage="GetImage" onAction="OnAction" screentip="限制文档编辑" supertip="可设置密码，仅允许只读。" />

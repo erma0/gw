@@ -8,7 +8,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    width: 248px;
+    width: 232px;
     background: #fafbfc;
     border-right: 1px solid var(--border);
 }
