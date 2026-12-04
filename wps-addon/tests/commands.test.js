@@ -344,6 +344,50 @@ test('标题编号修正：统一手工编号并跳过自动编号', () => {
     assert.match(app.StatusBar, /共 8 处/)
 })
 
+test('标题编号：自动编号字体字号跟随标题设置', () => {
+    const listLevel = { Font: {} }
+    const template = { Name: 'XKL_GW_HEADING_L2', ListLevels: { Item() { return listLevel } } }
+    const range = {
+        Start: 0,
+        Text: '标题\r',
+        Font: {},
+        ListFormat: { ListString: '', RemoveNumbers() { }, ApplyListTemplate() { } },
+        Paragraphs: null
+    }
+    const paragraph = {
+        Range: range,
+        Format: {},
+        OutlineLevel: 10,
+        Alignment: 0
+    }
+    range.Paragraphs = { Count: 1, Item() { return paragraph } }
+    const doc = {
+        ListTemplates: { Count: 0, Add() { return template } },
+        Range() { return { Delete() { } } }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title2: { name: '楷体', size: 16, bold: false, italic: false } },
+            getDocument() { return doc },
+            getApp() { return app },
+            getSelection() { return { Range: range } },
+            withUndo(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.setLevel(2)
+
+    assert.equal(listLevel.Font.Name, '楷体')
+    assert.equal(listLevel.Font.NameFarEast, '楷体')
+    assert.equal(listLevel.Font.Size, 16)
+    assert.equal(listLevel.NumberFormat, '（%1）')
+    assert.equal(range.Font.Name, '楷体')
+    assert.equal(range.Font.Size, 16)
+})
+
 test('编号互转：圆圈编号转回括号编号', () => {
     const texts = ['①测试', '第⑳项', '没有编号', '（1）已有']
     const paragraphs = texts.map(function (text, index) {

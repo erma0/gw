@@ -329,6 +329,14 @@
                     level.TrailingCharacter = 2
                     level.TextPosition = 0
                     level.NumberPosition = 0
+                    const font = fonts[def.id]
+                    if (font) {
+                        level.Font.Name = font.name
+                        level.Font.NameFarEast = font.name
+                        level.Font.Size = font.size
+                        level.Font.Bold = font.bold ? 1 : 0
+                        level.Font.Italic = font.italic ? 1 : 0
+                    }
                     item.style.LinkToListTemplate(template)
                 } catch (e) {
                     console.warn('创建样式编号失败：' + STYLE_NAMES[def.id], e)

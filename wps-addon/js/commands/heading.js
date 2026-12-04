@@ -50,6 +50,15 @@
             listLevel.TextPosition = 0
             listLevel.Alignment = 0
             listLevel.StartAt = 1
+
+            const font = api.FONTS && api.FONTS['title' + level]
+            if (font) {
+                listLevel.Font.Name = font.name
+                listLevel.Font.NameFarEast = font.name
+                listLevel.Font.Size = font.size
+                listLevel.Font.Bold = font.bold ? 1 : 0
+                listLevel.Font.Italic = font.italic ? 1 : 0
+            }
         } catch (e) {
             console.warn('设置' + level + '级编号模板失败', e)
         }
