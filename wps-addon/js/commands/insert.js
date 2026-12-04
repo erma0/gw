@@ -13,14 +13,9 @@
         })
     }
 
-    function insertDateBracketed() {
-        api.withUndo('插入日期〔〕', function () {
-            api.setFont(api.FONTS.body)
-            const selection = api.getSelection()
-            selection.TypeText('〔')
-            selection.InsertDateTime('yyyy年M月d日', false)
-            selection.TypeText('〕')
-        })
+    function insertBracketPair() {
+        insertText('〔〕')
+        try { api.getSelection().MoveLeft(1, 1) } catch (e) { }
     }
 
     function insertRedLine() {
@@ -274,7 +269,7 @@
     global.GwInsert = {
         symbols: SYMBOLS,
         insertDate: insertDate,
-        insertDateBracketed: insertDateBracketed,
+        insertBracketPair: insertBracketPair,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
