@@ -8,10 +8,7 @@
             left: 28,
             right: 26,
             footer: 24.7,
-            chars: 28,
-            lines: 22,
             lineSpacing: 28,
-            allowLineSpacing: false,
             gongwenLayout: true,
             embedFonts: false,
             pageNumberMode: 'outside'

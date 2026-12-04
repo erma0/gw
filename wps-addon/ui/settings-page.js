@@ -12,7 +12,7 @@
         { key: 'pageNumber', label: '页码' }
     ]
 
-    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing']
+    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lineSpacing']
 
     let settings = clone(GwSettings.get())
 
@@ -45,8 +45,6 @@
         })
         $('gongwenLayout').checked = !!page.gongwenLayout
         $('embedFonts').checked = !!page.embedFonts
-        $('allowLineSpacing').checked = !!page.allowLineSpacing
-        $('lineSpacing').disabled = !page.allowLineSpacing
         $('pageNumberMode').value = page.pageNumberMode || 'outside'
     }
 
@@ -98,13 +96,10 @@
         page.left = readNumber('left', page.left)
         page.right = readNumber('right', page.right)
         page.footer = readNumber('footer', page.footer)
-        page.lines = readNumber('lines', page.lines)
-        page.chars = readNumber('chars', page.chars)
         page.lineSpacing = readNumber('lineSpacing', page.lineSpacing)
         page.pageNumberMode = $('pageNumberMode').value
         page.gongwenLayout = $('gongwenLayout').checked
         page.embedFonts = $('embedFonts').checked
-        page.allowLineSpacing = $('allowLineSpacing').checked
 
         const checks = [
             { value: page.top, min: 1, max: 100, label: '上边距' },
@@ -112,12 +107,8 @@
             { value: page.left, min: 1, max: 100, label: '左边距' },
             { value: page.right, min: 1, max: 100, label: '右边距' },
             { value: page.footer, min: 1, max: 100, label: '页脚边距' },
-            { value: page.lines, min: 1, max: 100, integer: true, label: '每页行数' },
-            { value: page.chars, min: 1, max: 100, integer: true, label: '每行字数' }
+            { value: page.lineSpacing, min: 1, max: 200, label: '固定行距' }
         ]
-        if (page.allowLineSpacing) {
-            checks.push({ value: page.lineSpacing, min: 1, max: 200, label: '固定行距' })
-        }
 
         for (let i = 0; i < checks.length; i++) {
             const item = checks[i]
@@ -229,9 +220,6 @@
     function bind() {
         document.querySelectorAll('.tab').forEach(function (tab) {
             tab.addEventListener('click', function () { showTab(tab.getAttribute('data-tab')) })
-        })
-        $('allowLineSpacing').addEventListener('change', function () {
-            $('lineSpacing').disabled = !this.checked
         })
         $('save').addEventListener('click', save)
         $('cancel').addEventListener('click', function () { window.close() })

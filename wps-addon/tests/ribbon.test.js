@@ -74,31 +74,36 @@ test('功能区：排版组三行小按钮位于一键排版左侧', () => {
         '一键排版应位于三行小按钮右侧')
 })
 
-test('功能区：标题按钮归组、页码只保留三个常用入口', () => {
+test('功能区：标题按钮归组、序号修正与转换拆开、页码只保留三个常用入口', () => {
     const { xml } = readControls()
     const heading = xml.match(/<group id="grpHeading"[\s\S]*?<\/group>/)[0]
     const pages = xml.match(/<group id="grpPageNumber"[\s\S]*?<\/group>/)[0]
 
     assert.match(heading, /id="btnTitleFormat"/)
     assert.match(heading, /id="btnBodyFormat"/)
-    assert.match(heading, /id="mnuNumberTools"/)
+    assert.match(heading, /id="btnCorrectNumbers"/)
+    assert.match(heading, /id="mnuNumberConvert"/)
+    assert.ok(!xml.includes('mnuNumberTools'))
     assert.equal((pages.match(/<button\b/g) || []).length, 3)
     assert.ok(!xml.includes('mnuPageMore'))
     assert.ok(!xml.includes('btnPageStart'))
     assert.ok(!xml.includes('btnPageHere'))
 })
 
-test('功能区：六角括号移入插入组，符号菜单改为勾选式', () => {
+test('功能区：插入组只保留六角括号、选择框和年份括号', () => {
     const { xml } = readControls()
     const text = xml.match(/<group id="grpText"[\s\S]*?<\/group>/)[0]
     const insert = xml.match(/<group id="grpInsert"[\s\S]*?<\/group>/)[0]
 
     assert.ok(!text.includes('id="btnBracket"'))
     assert.match(insert, /id="btnBracket"/)
-    assert.equal((insert.match(/<checkBox\b/g) || []).length, 10)
-    assert.match(insert, /id="btnInsertSymbols"/)
-    assert.ok(!insert.includes('sym.ellipsis'))
-    assert.ok(!insert.includes('sym.dash'))
+    assert.match(insert, /id="btnCheckbox"/)
+    assert.match(insert, /id="btnBracketToYear"/)
+    assert.ok(!xml.includes('mnuSymbols'))
+    assert.ok(!xml.includes('<checkBox'))
+    assert.ok(!xml.includes('btnInsertSymbols'))
+    assert.ok(!xml.includes('btnSymbolPanel'))
+    assert.ok(!insert.includes('quick.bracketToYear'))
 })
 
 test('功能区：所有控件都有悬浮提示', () => {

@@ -16,7 +16,7 @@
     function applyGongwenPage() {
         const page = api.getSettings().page
         api.applyPageSetup({ gongwenLayout: true })
-        api.getApp().StatusBar = '已应用公文页面：' + page.lines + '行×' + page.chars + '字'
+        api.getApp().StatusBar = '已应用公文页面：固定行距 ' + page.lineSpacing + ' 磅，不对齐网格'
     }
 
     function indentFirstLine() {
@@ -39,6 +39,17 @@
         })
     }
 
+    function alignRight() {
+        api.withUndo('右对齐', function () {
+            const format = api.getSelection().ParagraphFormat
+            format.CharacterUnitFirstLineIndent = 0
+            format.FirstLineIndent = 0
+            format.CharacterUnitLeftIndent = 0
+            format.LeftIndent = 0
+            format.Alignment = api.ENUM.alignRight
+        })
+    }
+
     function convertNumbersToText() {
         if (!confirm('编号转换为文字后，现有项目将无法自动编号。\n确定要继续吗？')) return
         api.withUndo('编号转为文字', function () {
@@ -53,6 +64,7 @@
         applyGongwenPage: applyGongwenPage,
         indentFirstLine: indentFirstLine,
         alignTop: alignTop,
+        alignRight: alignRight,
         convertNumbersToText: convertNumbersToText
     }
 })(window)

@@ -25,18 +25,12 @@
                 </div>
 
                 <div class="row">
-                    <label class="check"><input id="gongwenLayout" type="checkbox">公文版式（22行×28字）</label>
+                    <label class="check"><input id="gongwenLayout" type="checkbox">公文版式（固定行距、不对齐网格）</label>
                     <label class="check"><input id="embedFonts" type="checkbox">嵌入字体</label>
                 </div>
 
                 <div class="grid">
-                    <label>每页行数<input id="lines" type="number"></label>
-                    <label>每行字数<input id="chars" type="number"></label>
-                </div>
-
-                <div class="row">
-                    <label class="check"><input id="allowLineSpacing" type="checkbox">固定行距</label>
-                    <label>磅值<input id="lineSpacing" type="number" step="0.5"></label>
+                    <label>固定行距(磅)<input id="lineSpacing" type="number" step="0.5"></label>
                 </div>
 
                 <div class="grid">
@@ -46,7 +40,7 @@
                         <option value="right">居右</option>
                     </select></label>
                 </div>
-                <p class="hint">保存后，功能区「公文页面」会按这里的页边距、行数、字数和页脚距离一键应用。默认值：上 37、下 35、左 28、右 26 mm，22 行×28 字，页脚 24.7 mm。</p>
+                <p class="hint">保存后，功能区「公文页面」会按这里的页边距、固定行距和页脚距离一键应用。默认值：上 37、下 35、左 28、右 26 mm，固定行距 28 磅，页脚 24.7 mm。</p>
                 <p class="hint">修改页码位置后，保存只会更新文档中已有的页码，不会自动插入页码。</p>
             </section>
 

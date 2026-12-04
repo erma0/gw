@@ -65,6 +65,20 @@
             return
         }
 
+        try {
+            const bars = app.CommandBars
+            const enabled = !bars || typeof bars.GetEnabledMso !== 'function' ||
+                bars.GetEnabledMso('SelectSimilarFormatting')
+            if (bars && typeof bars.ExecuteMso === 'function' && enabled) {
+                const before = selection.End - selection.Start
+                bars.ExecuteMso('SelectSimilarFormatting')
+                if (selection.End - selection.Start > before) {
+                    app.StatusBar = '已选择格式相似的文本'
+                    return
+                }
+            }
+        } catch (e) { }
+
         if (selection.Type !== 2) {
             selection.Words.Item(1).Select()
         }
@@ -84,7 +98,9 @@
         find.Wrap = 1
 
         const found = find.Execute('', false, false, false, false, false, true, 1, true, '', 0)
-        app.StatusBar = found ? '已选择下一个同格式文本' : '未找到同格式文本'
+        app.StatusBar = found
+            ? '当前 WPS 不支持多选，已定位到下一处同格式文本'
+            : '未找到同格式文本'
     }
 
     function speakSelection() {

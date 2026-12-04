@@ -28,9 +28,12 @@
         btnGongwenPage: 'scan',
         btnIndent: 'indent-increase',
         btnAlignTop: 'align-start-vertical',
+        btnAlignRight: 'align-right',
         btnNumToText: 'arrow-right-left',
         btnDate: 'calendar-days',
         btnBracket: 'brackets',
+        btnCheckbox: 'checkbox',
+        btnBracketToYear: 'calendar-days',
         btnRedLine: 'minus',
         btnFootSingle: 'rows-2',
         btnFootDouble: 'rows-3',
@@ -59,18 +62,15 @@
         btnHelp: 'circle-help',
         btnFeedback: 'message-square',
         mnuFontPreset: 'replace',
-        mnuNumberTools: 'list-ordered',
+        mnuNumberConvert: 'list-ordered',
         mnuMore: 'file-cog',
         mnuHeading: 'list-ordered',
         mnuTextMore: 'type',
         mnuFoot: 'rows-2',
         mnuRedHeader: 'flag',
-        mnuSymbols: 'sigma',
         mnuClean: 'sparkles',
         mnuSecurity: 'shield-check',
         mnuHelp: 'circle-help',
-        btnInsertSymbols: 'list-checks',
-        btnSymbolPanel: 'sigma',
         'clean.removeAllSpaces': 'eraser',
         'clean.removeSelectionSpaces': 'eraser',
         'clean.reflowParagraphs': 'wrap-text',
@@ -122,7 +122,6 @@
         'quick.h3ToH4': function () { global.GwHeading.convertLevel(3, 4) },
         'quick.h4ToBody': function () { global.GwHeading.convertToBody() },
         'quick.bracketToCircle': function () { global.GwInsert.convertBracketsToCircled() },
-        'quick.bracketToYear': function () { global.GwInsert.convertSymbolBrackets() },
 
         btnHead: function () { global.GwFormat.setHeadFormat() },
         btnName: function () { global.GwFormat.setNameFormat() },
@@ -135,10 +134,13 @@
         btnGongwenPage: function () { global.GwLayout.applyGongwenPage() },
         btnIndent: function () { global.GwLayout.indentFirstLine() },
         btnAlignTop: function () { global.GwLayout.alignTop() },
+        btnAlignRight: function () { global.GwLayout.alignRight() },
         btnNumToText: function () { global.GwLayout.convertNumbersToText() },
 
         btnDate: function () { global.GwInsert.insertDate() },
         btnBracket: function () { global.GwInsert.insertBracketPair() },
+        btnCheckbox: function () { global.GwInsert.insertCheckbox() },
+        btnBracketToYear: function () { global.GwInsert.convertSymbolBrackets() },
         btnRedLine: function () { global.GwInsert.insertRedLine() },
         btnFootSingle: function () { global.GwInsert.insertSingleFootTable() },
         btnFootDouble: function () { global.GwInsert.insertDoubleFootTable() },
@@ -147,8 +149,6 @@
         btnTopLetterLine: function () { global.GwInsert.insertTopLetterLine() },
         btnBottomLetterLine: function () { global.GwInsert.insertBottomLetterLine() },
         btnProcessTail: function () { global.GwInsert.processTail() },
-        btnInsertSymbols: function () { global.GwInsert.insertSelectedSymbols() },
-        btnSymbolPanel: function () { global.GwInsert.openSymbolsDialog() },
         btnSeal: function () { global.GwSeal.openDialog() },
 
         btnPageCenter: function () { global.GwPageNumber.addCenter() },
@@ -229,23 +229,6 @@
     })
 
     ;[
-        'sym.bracket',
-        'sym.circled',
-        'sym.square',
-        'sym.star',
-        'sym.triangle',
-        'sym.check',
-        'sym.reference',
-        'sym.squareMeter',
-        'sym.celsius',
-        'sym.permille'
-    ].forEach(function (id) {
-        ACTIONS[id] = function (control) {
-            global.GwInsert.toggleSymbol(id, control && control.Pressed)
-        }
-    })
-
-    ;[
         ['protectDocument', 'protect'],
         ['unprotectDocument', 'unprotect'],
         ['setOpenPassword', 'open'],
@@ -267,10 +250,6 @@
         return name ? ICON_DIR + name + '.png' : ''
     }
 
-    function GetPressed(control) {
-        return !!(global.GwInsert && global.GwInsert.isSymbolSelected(control.Id))
-    }
-
     function OnAction(control) {
         const action = ACTIONS[control.Id]
         if (!action) {
@@ -287,6 +266,5 @@
 
     global.OnAddinLoad = OnAddinLoad
     global.GetImage = GetImage
-    global.GetPressed = GetPressed
     global.OnAction = OnAction
 })(window)

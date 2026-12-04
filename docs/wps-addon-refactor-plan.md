@@ -735,3 +735,17 @@ npm run build        # 生成 dist/
 - `node --check` 全部通过；`npm test` 17 项通过；`npm run build` 产物正常。
 
 
+
+## 29. 第十五轮：公文行距、右对齐、同格式文本与序号/符号重组
+
+- 公文页面改为固定值行距：`LayoutMode` 使用默认（0），段落 `SnapToGrid = false`，`LineSpacingRule = wdLineSpaceExactly`，行距取设置中的磅值（默认 28 磅）。不再写入每页行数、每行字数，也不再提供「固定行距」开关。
+- 页面设置页删除行数、字数与固定行距复选框，仅保留固定行距磅值；「公文页面」状态栏提示改为固定行距磅数。
+- 排版组新增「右对齐」小按钮，命令为 `GwLayout.alignRight`，同时清除首行缩进和左缩进，方便写落款。
+- 同格式文本优先尝试 `CommandBars.ExecuteMso('SelectSimilarFormatting')`，以选中范围是否扩大判断成功；WPS 不支持多选时降级为定位下一处同格式文本，并在状态栏说明。
+- 原「序号处理」菜单拆为独立「序号修正」按钮与「序号转换」菜单（四级标题转换 + 括号序号转圆圈序号）。
+- 年份括号替换移入插入组符号区，与六角括号、选择框并列；删除原「符号」勾选菜单、符号面板及 `ui/symbols.html`、`ui/symbols-page.js`。
+- 新增图标 `align-right.png`（由 align-left 水平镜像）与 `checkbox.png`。
+
+### 29.1 验证
+
+- `node --check` 全部通过；`npm test` 17 项通过；`npm run build` 产物正常。

@@ -2,10 +2,11 @@
     const ENUM = {
         alignLeft: 0,
         alignCenter: 1,
+        alignRight: 2,
         orientPortrait: 0,
         orientLandscape: 1,
         paperA4: 7,
-        layoutGrid: 1,
+        layoutDefault: 0,
         lineSpaceExactly: 4,
         emphasisNone: 0,
         emphasisUnderSolidCircle: 4,
@@ -143,13 +144,11 @@
                     pageSetup.PageHeight = app.CentimetersToPoints(29.7)
 
                     if (cfg.gongwenLayout) {
-                        pageSetup.LayoutMode = ENUM.layoutGrid
-                        pageSetup.CharsLine = cfg.chars
-                        pageSetup.LinesPage = cfg.lines
-                    }
-                    if (cfg.allowLineSpacing) {
-                        section.Range.ParagraphFormat.LineSpacingRule = ENUM.lineSpaceExactly
-                        section.Range.ParagraphFormat.LineSpacing = cfg.lineSpacing
+                        pageSetup.LayoutMode = ENUM.layoutDefault
+                        const format = section.Range.ParagraphFormat
+                        try { format.SnapToGrid = false } catch (e) { }
+                        format.LineSpacingRule = ENUM.lineSpaceExactly
+                        format.LineSpacing = cfg.lineSpacing
                     }
                 } else {
                     pageSetup.PageWidth = app.CentimetersToPoints(29.7)

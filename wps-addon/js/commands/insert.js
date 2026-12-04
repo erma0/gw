@@ -1,24 +1,6 @@
 (function (global) {
     const api = global.GwApi
 
-    const SYMBOLS = ['㎡', 'm³', '‰', '℃', '·', '……', '、', '——', '～', '〔〕', '《》', '〈〉',
-        '×', '÷', '＋', '－', '①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '□', '★']
-
-    const SYMBOL_OPTIONS = [
-        { id: 'sym.bracket', text: '〔〕' },
-        { id: 'sym.circled', text: '①' },
-        { id: 'sym.square', text: '□' },
-        { id: 'sym.star', text: '★' },
-        { id: 'sym.triangle', text: '△' },
-        { id: 'sym.check', text: '√' },
-        { id: 'sym.reference', text: '※' },
-        { id: 'sym.squareMeter', text: '㎡' },
-        { id: 'sym.celsius', text: '℃' },
-        { id: 'sym.permille', text: '‰' }
-    ]
-
-    const selectedSymbols = {}
-
     function insertDate() {
         api.withUndo('插入日期', function () {
             api.setFont(api.FONTS.body)
@@ -33,28 +15,8 @@
         try { api.getSelection().MoveLeft(1, 1) } catch (e) { }
     }
 
-    function isSymbolSelected(id) {
-        return !!selectedSymbols[id]
-    }
-
-    function toggleSymbol(id, pressed) {
-        selectedSymbols[id] = typeof pressed === 'boolean' ? pressed : !selectedSymbols[id]
-    }
-
-    function insertSelectedSymbols() {
-        const text = SYMBOL_OPTIONS
-            .filter(function (item) { return selectedSymbols[item.id] })
-            .map(function (item) { return item.text })
-            .join('')
-        if (!text) {
-            alert('请先勾选需要插入的符号')
-            return
-        }
-        if (text === '〔〕') {
-            insertBracketPair()
-            return
-        }
-        insertText(text)
+    function insertCheckbox() {
+        insertText('□')
     }
 
     function insertRedLine() {
@@ -116,17 +78,6 @@
         api.withUndo('插入符号', function () {
             api.getSelection().TypeText(text)
         })
-    }
-
-    function openSymbolsDialog() {
-        const dpr = global.devicePixelRatio || 1
-        api.getApp().ShowDialog(
-            api.getUrlPath() + '/ui/symbols.html',
-            '公文符号',
-            Math.round(560 * dpr),
-            Math.round(520 * dpr),
-            true
-        )
     }
 
     function convertSymbolBrackets() {
@@ -306,18 +257,13 @@
     }
 
     global.GwInsert = {
-        symbols: SYMBOLS,
-        symbolOptions: SYMBOL_OPTIONS,
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
-        isSymbolSelected: isSymbolSelected,
-        toggleSymbol: toggleSymbol,
-        insertSelectedSymbols: insertSelectedSymbols,
+        insertCheckbox: insertCheckbox,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,
-        openSymbolsDialog: openSymbolsDialog,
         convertSymbolBrackets: convertSymbolBrackets,
         convertBracketsToCircled: convertBracketsToCircled,
         insertRedHeaderSingle: insertRedHeaderSingle,
