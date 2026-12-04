@@ -262,7 +262,7 @@
         const paragraphs = api.getSelection().Paragraphs
         let changed = 0
 
-        api.withUndo('调整标题序号', function () {
+        api.withUndo('调整标题编号', function () {
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 if (hasAutoNumber(paragraph)) continue
@@ -279,15 +279,15 @@
         })
 
         api.getApp().StatusBar = changed
-            ? '已调整 ' + changed + ' 个标题序号'
-            : '未找到可调整的手工标题序号'
+            ? '已调整 ' + changed + ' 个标题编号'
+            : '未找到可调整的手工标题编号'
     }
 
     function correctNumbers() {
         const doc = api.getDocument()
         let changed = 0
 
-        api.withUndo('标题序号修正', function () {
+        api.withUndo('标题编号修正', function () {
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
@@ -316,7 +316,7 @@
             }
         })
 
-        api.getApp().StatusBar = '标题序号修正完成，共 ' + changed + ' 处'
+        api.getApp().StatusBar = '标题编号修正完成，共 ' + changed + ' 处'
     }
 
     function promote() {

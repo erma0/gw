@@ -75,7 +75,7 @@ test('功能区：排版组三行小按钮位于一键排版左侧', () => {
         '一键排版应位于三行小按钮右侧')
 })
 
-test('功能区：标题按钮归组、序号修正与转换拆开、页码只保留三个常用入口', () => {
+test('功能区：标题按钮归组、编号修正与转换拆开、页码只保留三个常用入口', () => {
     const { xml } = readControls()
     const heading = xml.match(/<group id="grpHeading"[\s\S]*?<\/group>/)[0]
     const pages = xml.match(/<group id="grpPageNumber"[\s\S]*?<\/group>/)[0]
@@ -84,7 +84,7 @@ test('功能区：标题按钮归组、序号修正与转换拆开、页码只�
     assert.match(heading, /id="btnBodyFormat"/)
     assert.match(heading, /id="btnCorrectNumbers"/)
     assert.ok(heading.indexOf('id="btnNumToText"') < heading.indexOf('id="btnCorrectNumbers"'),
-        '编号转文字应位于序号修正之前')
+        '编号转文字应位于编号修正之前')
     assert.match(heading, /id="mnuNumberConvert"/)
     assert.ok(!heading.includes('id="btnDocStyles"'), '创建样式属于排版基础，应放在排版组')
     const convertMenu = heading.match(/<menu id="mnuNumberConvert"[\s\S]*?<\/menu>/)[0]

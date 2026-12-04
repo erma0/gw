@@ -67,7 +67,7 @@
     function convertBracketsToCircled() {
         const selection = api.getSelection()
         const selectionOnly = selection.Characters.Count > 1
-        if (!selectionOnly && !confirm('您未选定范围，将转换全文中的括号序号。\n继续执行？')) return
+        if (!selectionOnly && !confirm('您未选定范围，将转换全文中的括号编号。\n继续执行？')) return
 
         const doc = api.getDocument()
         const target = selectionOnly ? selection.Range : doc.Content
@@ -77,7 +77,7 @@
         const paragraphs = target.Paragraphs
         let count = 0
 
-        api.withUndo('括号转带圈序号', function () {
+        api.withUndo('括号转带圈编号', function () {
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 const start = paragraph.Range.Start
@@ -100,8 +100,8 @@
         })
 
         api.getApp().StatusBar = count
-            ? '已将 ' + count + ' 处括号序号转为带圈序号'
-            : '未找到可转换的括号序号'
+            ? '已将 ' + count + ' 处括号编号转为带圈编号'
+            : '未找到可转换的括号编号'
     }
 
     function insertRedHeader(multiLine) {
