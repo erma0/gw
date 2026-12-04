@@ -1,2 +1,7 @@
 .cache/
 /测试文件.docx
+
+legacy/src/**/bin/
+legacy/src/**/obj/
+legacy/src/.vs/
+legacy/src/packages/

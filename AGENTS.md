@@ -18,8 +18,15 @@
 
 ```powershell
 npm install
+npm run check    # node --check 全部 JS
 npm test
 npm run build
+```
+
+或一次完成语法检查、测试和构建：
+
+```powershell
+npm run verify
 ```
 
 调试前必须修正 PATH，否则 wpsjs 调用的 `REG QUERY` 会命中 Python Impacket 的 `reg.py`：
@@ -54,6 +61,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `ui/font-change.*` | 指定字体替换 |
 | `ui/password.*` | 文档保护与密码 |
 | `ui/seal.*` | 公章插入设置 |
+| `scripts/check-js.js` | 全量 JS 语法检查 |
 
 新增功能按以下顺序接入：
 
@@ -76,7 +84,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 大量操作前设置 `Application.ScreenUpdating = false`，`finally` 恢复。
 - 自动排版走规则驱动：规则包含 pattern、matchType、font、paragraph 和 builtin 标记；第一条命中的规则生效，未命中按正文规则处理。
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
-- 标题同时兼容自动编号（多级列表）和手工序号；标题默认首行缩进 2 字符。
+- 标题同时兼容自动编号（多级列表）和手工序号；文件标题居中，一至四级标题首行缩进 2 字符。
 - 旧 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
 
 ## API 查找
@@ -121,9 +129,10 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 每次提交前至少完成：
 
-1. `node --check` 所有改动 JS。
-2. `npm test` 通过（规则识别、Ribbon 控件与图标一致性）。
+1. `npm run check` 通过。
+2. `npm test` 通过（规则识别、命令层、Ribbon 控件与图标一致性）。
 3. `npm run build` 通过。
+   - 也可以直接运行 `npm run verify`。
 4. WPS 实机加载，「公文助手」选项卡的 9 个分组和 3 个组启动器正常。
 5. 涉及的操作在选区/全文两种场景下各测一次。
 6. 撤销可用，无控制台报错。

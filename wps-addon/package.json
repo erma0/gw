@@ -8,11 +8,13 @@
 		"dev": "vite --port 3889",
 		"build": "vite build",
 		"preview": "vite preview",
-		"test": "node --test \"tests/**/*.test.js\""
+		"check": "node scripts/check-js.js",
+		"test": "node --test \"tests/**/*.test.js\"",
+		"verify": "npm run check && npm test && npm run build"
 	},
 	"devDependencies": {
-		"vite": "^5.3.1",
-		"wps-jsapi-declare": "latest",
-		"wpsjs": "^2.2.3"
+		"vite": "5.4.21",
+		"wps-jsapi-declare": "2.2.0",
+		"wpsjs": "2.2.3"
 	}
 }

@@ -2,7 +2,7 @@
 
 免费开源的 WPS 文字公文排版加载项，按照《党政机关公文格式》（GB/T 9704—2012）整理常用排版操作。
 
-本项目是[小恐龙公文排版助手](https://gw.xkonglong.com)（原 Word/VSTO 版）的 WPS 重写版：保留原有功能习惯，使用 WPS 官方 JSAPI 重新实现，并补充规则化一键排版、批量清理等能力。名称沿用「小恐龙」，WPS 版单独维护。
+本项目是[小恐龙公文排版助手](https://gw.xkonglong.com)（原 VSTO 版）的 WPS 重写版：保留原有功能习惯，使用 WPS 官方 JSAPI 重新实现，并补充规则化一键排版、批量清理等能力。名称沿用「小恐龙」，WPS 版单独维护。
 
 - 原项目：<https://github.com/xkonglong/gw>
 - 本项目：<https://github.com/erma0/gw>
@@ -69,6 +69,12 @@ npm test
 npm run build
 ```
 
+或一次完成语法检查、测试和构建：
+
+```powershell
+npm run verify
+```
+
 `dist/` 是可直接加载的加载项目录。
 
 开发调试：
@@ -97,7 +103,7 @@ npx wpsjs publish
 
 ```text
 wps-addon/       WPS 加载项主线（WPS JSAPI + Vite + wpsjs）
-legacy/          原 Word/VSTO 工程、VBA 脚本和旧截图，只读参考
+legacy/          原 VSTO 工程、VBA 脚本和旧截图，只读参考
 scripts/         WPS 开发文档查询脚本
 AGENTS.md        开发约定、命令、代码结构和已知限制
 README.md        项目说明
@@ -108,8 +114,8 @@ MIT_License.md   许可证
 
 开发前先阅读 [AGENTS.md](AGENTS.md)，其中包含代码结构、功能接入顺序、实现约定、API 查找方式和验证清单。
 
-自动化测试覆盖排版规则识别与迁移、Ribbon 控件注册和图标映射，不依赖 WPS 客户端；实机交互仍需人工确认。
+自动化测试覆盖排版规则识别与迁移、命令层逻辑、Ribbon 控件注册和图标映射，不依赖 WPS 客户端；实机交互仍需人工确认。
 
 ## 许可与致谢
 
-本项目基于小恐龙工作室开源的同名 Word 版二次开发，原版版权归小恐龙工作室所有，遵循 MIT 许可证。WPS 重写部分同样以 MIT 许可证发布。
+本项目基于小恐龙工作室开源的同名 VSTO 版二次开发，原版版权归小恐龙工作室所有，遵循 MIT 许可证。WPS 重写部分同样以 MIT 许可证发布。
