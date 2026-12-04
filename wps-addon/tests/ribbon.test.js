@@ -83,7 +83,9 @@ test('功能区：标题按钮归组、序号修正与转换拆开、页码只�
     assert.match(heading, /id="btnBodyFormat"/)
     assert.match(heading, /id="btnCorrectNumbers"/)
     assert.match(heading, /id="mnuNumberConvert"/)
-    assert.match(heading, /<button id="quick.bracketToCircle"/)
+    assert.match(heading, /<button id="btnCircledNumber"[^>]*onAction="OnAction"/)
+    const convertMenu = heading.match(/<menu id="mnuNumberConvert"[\s\S]*?<\/menu>/)[0]
+    assert.match(convertMenu, /id="quick.bracketToCircle"/)
     assert.ok(!xml.includes('mnuNumberTools'))
     assert.equal((pages.match(/<button\b/g) || []).length, 3)
     assert.ok(!xml.includes('mnuPageMore'))

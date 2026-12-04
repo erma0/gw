@@ -30,8 +30,10 @@
                         <button id="quick.h2ToH3" label="二级标题 → 三级标题" onAction="OnAction" screentip="二级标题改为三级标题" supertip="序号由“（一）”改为“1.”，并套用三级标题格式。" />
                         <button id="quick.h3ToH4" label="三级标题 → 四级标题" onAction="OnAction" screentip="三级标题改为四级标题" supertip="序号由“1.”改为“（1）”，并套用四级标题格式。" />
                         <button id="quick.h4ToBody" label="四级标题 → 正文" onAction="OnAction" screentip="四级标题转为正文" supertip="清除标题序号和编号，并套用正文格式。" />
+                        <menuSeparator id="sepNumber1" />
+                        <button id="quick.bracketToCircle" label="括号序号 → 圆圈序号" onAction="OnAction" screentip="（1）转为①" supertip="将（1）、(1)、[1]、【1】等转为带圈序号，仅支持 1-20。" />
                     </menu>
-                    <button id="quick.bracketToCircle" label="圆圈序号" getImage="GetImage" onAction="OnAction" screentip="括号序号转为圆圈序号" supertip="将（1）、(1)、[1]、【1】等转为①，仅支持 1-20。" />
+                    <button id="btnCircledNumber" label="圆圈序号" getImage="GetImage" onAction="OnAction" screentip="插入圆圈序号" supertip="连续点击自动递增：①②③…最多到⑳。" />
                     <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" screentip="创建或更新公文样式" supertip="生成公文:标题、正文、各级标题等样式，供样式库选用。" />
                     <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" screentip="将自动编号转为文字" supertip="转换后无法再自动编号。" />
                     <dialogBoxLauncher>

@@ -1,5 +1,6 @@
 (function (global) {
     const api = global.GwApi
+    const CIRCLED_NUMBERS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 
     function insertDate() {
         api.withUndo('插入日期', function () {
@@ -17,6 +18,24 @@
 
     function insertCheckbox() {
         insertText('□')
+    }
+
+    function insertCircledNumber() {
+        api.withUndo('插入圆圈序号', function () {
+            const selection = api.getSelection()
+            let previous = ''
+            try {
+                if (selection.Start > 0) {
+                    previous = api.getDocument().Range(selection.Start - 1, selection.Start).Text
+                }
+            } catch (e) { }
+
+            const index = CIRCLED_NUMBERS.indexOf(previous)
+            const next = index < 0 || index === CIRCLED_NUMBERS.length - 1
+                ? CIRCLED_NUMBERS.charAt(0)
+                : CIRCLED_NUMBERS.charAt(index + 1)
+            selection.TypeText(next)
+        })
     }
 
     function insertRedLine() {
@@ -102,7 +121,6 @@
         const target = selectionOnly ? selection.Range : doc.Content
         const scopeStart = target.Start
         const scopeEnd = target.End
-        const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
         const regex = /[（(【\[](\d{1,2})[）)】\]]/g
         const paragraphs = target.Paragraphs
         let count = 0
@@ -123,7 +141,7 @@
                     if (item.value < 1 || item.value > 20) continue
                     const from = start + item.start
                     if (from < scopeStart || from + item.length > scopeEnd) continue
-                    doc.Range(from, from + item.length).Text = circled.charAt(item.value - 1)
+                    doc.Range(from, from + item.length).Text = CIRCLED_NUMBERS.charAt(item.value - 1)
                     count++
                 }
             }
@@ -260,6 +278,7 @@
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
         insertCheckbox: insertCheckbox,
+        insertCircledNumber: insertCircledNumber,
         insertRedLine: insertRedLine,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
