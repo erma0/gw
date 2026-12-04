@@ -83,7 +83,10 @@
 
     function hasAutoNumber(paragraph) {
         try {
-            return !!paragraph.Range.ListFormat.ListString
+            const format = paragraph.Range.ListFormat
+            const listString = format.ListString
+            if (listString && String(listString).trim()) return true
+            return typeof format.ListType === 'number' && format.ListType > 0
         } catch (e) {
             return false
         }
@@ -283,40 +286,49 @@
             : '未找到可调整的手工标题编号'
     }
 
+    function normalizeManualNumber(text) {
+        let match = text.match(/^(\s*)([一二三四五六七八九十百零〇两]+)[．.。，,]/)
+        if (match) return { length: match[0].length, text: match[1] + match[2] + '、' }
+
+        match = text.match(/^(\s*)[（(]([一二三四五六七八九十百零〇两]+)[）)][、，,．.]?/)
+        if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
+
+        match = text.match(/^(\s*)(\d+)[、。．]/)
+        if (match) return { length: match[0].length, text: match[1] + match[2] + '.' }
+
+        match = text.match(/^(\s*)[（(](\d+)[）)][、，,．.]?/)
+        if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
+
+        return null
+    }
+
     function correctNumbers() {
         const doc = api.getDocument()
         let changed = 0
+        let autoSkipped = 0
 
         api.withUndo('标题编号修正', function () {
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
-                if (hasAutoNumber(paragraph)) continue
+                if (hasAutoNumber(paragraph)) {
+                    autoSkipped++
+                    continue
+                }
+
                 const text = paragraph.Range.Text
-
-                let match = text.match(/^(\s*)\(([一二三四五六七八九十百零〇两]+)\)\s*/)
-                if (match) {
-                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + '（' + match[2] + '）')
-                    changed++
-                    continue
-                }
-
-                match = text.match(/^(\s*)(\d+)[、。]\s*/)
-                if (match) {
-                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + match[2] + '.')
-                    changed++
-                    continue
-                }
-
-                match = text.match(/^(\s*)[（(](\d+)[）)]\s*/)
-                if (match) {
-                    replaceParagraphPrefix(paragraph, match[0].length, match[1] + '（' + match[2] + '）')
-                    changed++
-                }
+                const fixed = normalizeManualNumber(text)
+                if (!fixed || fixed.text === text.slice(0, fixed.length)) continue
+                replaceParagraphPrefix(paragraph, fixed.length, fixed.text)
+                changed++
             }
         })
 
-        api.getApp().StatusBar = '标题编号修正完成，共 ' + changed + ' 处'
+        api.getApp().StatusBar = changed
+            ? '标题编号修正完成，共 ' + changed + ' 处'
+            : autoSkipped
+                ? '未发现需要修正的手工编号，自动编号由列表模板控制'
+                : '未发现需要修正的编号'
     }
 
     function promote() {
@@ -337,97 +349,11 @@
         changeLevel(1)
     }
 
-    function getRule(id) {
-        try {
-            return GwRules.getRules().find(function (rule) { return rule.id === id })
-        } catch (e) {
-            return null
-        }
-    }
-
-    function stripAnyManualNumber(paragraph) {
-        if (hasAutoNumber(paragraph)) return false
-        const text = paragraph.Range.Text
-        for (let i = 0; i < MANUAL_PATTERNS.length; i++) {
-            const match = text.match(MANUAL_PATTERNS[i].regex)
-            if (!match) continue
-            replaceParagraphPrefix(paragraph, match[0].length, '')
-            return true
-        }
-        return false
-    }
-
-    function convertLevel(sourceLevel, targetLevel) {
-        const selection = api.getSelection()
-        const paragraphs = selection.Paragraphs
-        let autoCount = 0
-        let manualCount = 0
-
-        for (let i = 1; i <= paragraphs.Count; i++) {
-            const paragraph = paragraphs.Item(i)
-            if (hasAutoNumber(paragraph)) {
-                autoCount++
-                continue
-            }
-            const info = parseManual(paragraph.Range.Text)
-            if (info && info.level === sourceLevel) manualCount++
-        }
-
-        if (!autoCount && !manualCount) {
-            api.getApp().StatusBar = '未找到可转换的' + sourceLevel + '级标题'
-            return
-        }
-
-        api.withUndo('标题转为' + targetLevel + '级', function () {
-            if (autoCount) {
-                applyToRange(selection.Range, targetLevel)
-                return
-            }
-
-            const rule = getRule('title' + targetLevel)
-            for (let i = paragraphs.Count; i >= 1; i--) {
-                const paragraph = paragraphs.Item(i)
-                const info = parseManual(paragraph.Range.Text)
-                if (!info || info.level !== sourceLevel) continue
-                const number = convertNumberForLevel(info.number, targetLevel)
-                const next = MANUAL_PATTERNS[targetLevel - 1].format(info.space, number)
-                replaceParagraphPrefix(paragraph, info.length, next)
-                if (rule) GwRules.applyRule(rule, paragraph)
-            }
-        })
-
-        api.getApp().StatusBar = '已将' + sourceLevel + '级标题转换为' + targetLevel + '级'
-    }
-
-    function convertToBody() {
-        const selection = api.getSelection()
-        const paragraphs = selection.Paragraphs
-        const rule = getRule('body')
-        let count = 0
-
-        api.withUndo('标题转正文', function () {
-            for (let i = paragraphs.Count; i >= 1; i--) {
-                const paragraph = paragraphs.Item(i)
-                if (!currentLevel(paragraph)) continue
-                try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
-                stripAnyManualNumber(paragraph)
-                if (rule) GwRules.applyRule(rule, paragraph)
-                count++
-            }
-        })
-
-        api.getApp().StatusBar = count
-            ? '已将 ' + count + ' 个标题转为正文'
-            : '未找到可转换的标题'
-    }
-
     global.GwHeading = {
         setLevel: setLevel,
         applyToRange: applyToRange,
         promote: promote,
         demote: demote,
-        correctNumbers: correctNumbers,
-        convertLevel: convertLevel,
-        convertToBody: convertToBody
+        correctNumbers: correctNumbers
     }
 })(window)

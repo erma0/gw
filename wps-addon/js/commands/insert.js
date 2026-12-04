@@ -104,6 +104,49 @@
             : '未找到可转换的括号编号'
     }
 
+    function convertCircledToBrackets() {
+        const selection = api.getSelection()
+        const selectionOnly = selection.Characters.Count > 1
+        if (!selectionOnly && !confirm('您未选定范围，将转换全文中的圆圈编号。\n继续执行？')) return
+
+        const doc = api.getDocument()
+        const target = selectionOnly ? selection.Range : doc.Content
+        const scopeStart = target.Start
+        const scopeEnd = target.End
+        const regex = /[\u2460-\u2473]/g
+        const paragraphs = target.Paragraphs
+        let count = 0
+
+        api.withUndo('圆圈转括号编号', function () {
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const start = paragraph.Range.Start
+                const text = paragraph.Range.Text
+                const matches = []
+                let match
+                while ((match = regex.exec(text))) {
+                    matches.push({
+                        start: match.index,
+                        length: match[0].length,
+                        value: match[0].charCodeAt(0) - 0x2460 + 1
+                    })
+                }
+
+                for (let j = matches.length - 1; j >= 0; j--) {
+                    const item = matches[j]
+                    const from = start + item.start
+                    if (from < scopeStart || from + item.length > scopeEnd) continue
+                    doc.Range(from, from + item.length).Text = '（' + item.value + '）'
+                    count++
+                }
+            }
+        })
+
+        api.getApp().StatusBar = count
+            ? '已将 ' + count + ' 处圆圈编号转为括号编号'
+            : '未找到可转换的圆圈编号'
+    }
+
     function insertRedHeader(multiLine) {
         const selection = api.getSelection()
         const selected = selection.Type === 2
@@ -234,6 +277,7 @@
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,
         convertBracketsToCircled: convertBracketsToCircled,
+        convertCircledToBrackets: convertCircledToBrackets,
         insertRedHeaderSingle: insertRedHeaderSingle,
         insertRedHeaderMulti: insertRedHeaderMulti,
         insertTopLetterLine: insertTopLetterLine,

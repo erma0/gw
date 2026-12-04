@@ -104,11 +104,8 @@
         btnPromote: function () { global.GwHeading.promote() },
         btnDemote: function () { global.GwHeading.demote() },
         btnCorrectNumbers: function () { global.GwHeading.correctNumbers() },
-        'quick.h1ToH2': function () { global.GwHeading.convertLevel(1, 2) },
-        'quick.h2ToH3': function () { global.GwHeading.convertLevel(2, 3) },
-        'quick.h3ToH4': function () { global.GwHeading.convertLevel(3, 4) },
-        'quick.h4ToBody': function () { global.GwHeading.convertToBody() },
         'quick.bracketToCircle': function () { global.GwInsert.convertBracketsToCircled() },
+        'quick.circleToBracket': function () { global.GwInsert.convertCircledToBrackets() },
 
         btnHead: function () { global.GwFormat.setHeadFormat() },
         btnName: function () { global.GwFormat.setNameFormat() },

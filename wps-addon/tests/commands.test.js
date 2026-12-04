@@ -293,3 +293,88 @@ test('公章：每节页眉盖章跳过链接页眉', () => {
     assert.deepEqual(added[0], { path: 'seal.png', link: false })
     assert.match(app.StatusBar, /各节页眉/)
 })
+
+test('标题编号修正：统一手工编号并跳过自动编号', () => {
+    const cases = [
+        { text: '(一)测试', list: '', type: 0 },
+        { text: '（一）、测试', list: '', type: 0 },
+        { text: '1、测试', list: '', type: 0 },
+        { text: '1。测试', list: '', type: 0 },
+        { text: '(1)测试', list: '', type: 0 },
+        { text: '（1）、测试', list: '', type: 0 },
+        { text: '一.测试', list: '', type: 0 },
+        { text: '（一）已正确', list: '', type: 0 },
+        { text: '1.已正确', list: '', type: 0 },
+        { text: '（1）已正确', list: '', type: 0 },
+        { text: '一、已正确', list: '', type: 0 },
+        { text: '（一）自动编号', list: '1.', type: 1 },
+        { text: '(二)空白列表号', list: ' ', type: 0 }
+    ]
+    const paragraphs = cases.map(function (item, index) {
+        return {
+            Range: {
+                Text: item.text,
+                Start: index * 100,
+                ListFormat: { ListString: item.list, ListType: item.type }
+            }
+        }
+    })
+    const replacements = []
+    const app = { StatusBar: '' }
+    const doc = {
+        Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } },
+        Range(start) {
+            return { set Text(value) { replacements.push({ start: start, value: value }) } }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.correctNumbers()
+
+    const values = replacements.map(function (item) { return item.value }).sort()
+    assert.deepEqual(values, ['（一）', '（一）', '（二）', '（1）', '（1）', '一、', '1.', '1.'].sort())
+    assert.equal(replacements.length, 8)
+    assert.match(app.StatusBar, /共 8 处/)
+})
+
+test('编号互转：圆圈编号转回括号编号', () => {
+    const texts = ['①测试', '第⑳项', '没有编号', '（1）已有']
+    const paragraphs = texts.map(function (text, index) {
+        return { Range: { Text: text, Start: index * 100 } }
+    })
+    const replacements = []
+    const app = { StatusBar: '' }
+    const doc = {
+        Content: {
+            Start: 0,
+            End: 1000,
+            Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } }
+        },
+        Range(start) {
+            return { set Text(value) { replacements.push({ start: start, value: value }) } }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+
+    sandbox.GwInsert.convertCircledToBrackets()
+
+    const values = replacements.map(function (item) { return item.value }).sort()
+    assert.deepEqual(values, ['（1）', '（20）'])
+    assert.match(app.StatusBar, /2 处圆圈编号转为括号编号/)
+})
