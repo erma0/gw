@@ -28,6 +28,11 @@
             : '已完成 ' + result.done + ' 项'
         $('status').textContent = text
         api.getApp().StatusBar = text
+        if (result.errors && result.errors.length) {
+            alert(text + '\n\n' + result.errors.map(function (item) {
+                return '• ' + item.name + '：' + item.message
+            }).join('\n'))
+        }
     }
 
     $('run').addEventListener('click', run)

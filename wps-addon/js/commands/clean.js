@@ -16,20 +16,25 @@
     }
 
     function runBatch(actions) {
-        if (!actions || !actions.length) return { done: 0, failed: 0 }
+        if (!actions || !actions.length) return { done: 0, failed: 0, errors: [] }
         batchDepth++
         suppressConfirm = true
         let done = 0
+        const errors = []
         try {
             api.withBulk('批量清理', function () {
                 actions.forEach(function (name) {
                     const fn = global.GwClean && global.GwClean[name]
-                    if (typeof fn !== 'function') return
+                    if (typeof fn !== 'function') {
+                        errors.push({ name: name, message: '当前版本不支持该清理项' })
+                        return
+                    }
                     try {
                         fn()
                         done++
                     } catch (e) {
                         console.warn('清理失败', name, e)
+                        errors.push({ name: name, message: e && e.message ? e.message : String(e) })
                     }
                 })
             })
@@ -37,7 +42,7 @@
             suppressConfirm = false
             batchDepth--
         }
-        return { done: done, failed: actions.length - done }
+        return { done: done, failed: errors.length, errors: errors }
     }
 
     const DEFAULT_RULES = [

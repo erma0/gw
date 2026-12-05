@@ -573,6 +573,10 @@ test('清理向导：批量执行只包裹一次并汇总失败', () => {
     assert.equal(bulkCount, 1)
     assert.deepEqual(calls, ['批量清理', 'a'])
     assert.equal(warnings.length, 1)
+    assert.equal(result.errors.length, 2)
+    assert.equal(result.errors[0].name, 'fail')
+    assert.equal(result.errors[0].message, 'x')
+    assert.equal(result.errors[1].name, 'notExist')
 })
 
 function createRedHeaderRange() {
