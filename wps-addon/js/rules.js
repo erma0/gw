@@ -436,28 +436,30 @@
     }
 
     function openFullFormat() {
-        fullFormatAsync().catch(function (e) {
-            api.showError(e, '一键排版失败')
-        })
+        api.showDialog('/ui/format-progress.html', '一键排版', 340, 150,
+            { modal: true, hasCaption: false })
     }
 
-    async function fullFormatAsync() {
+    async function fullFormatAsync(options) {
+        const opts = options || {}
+        const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
         const perfStart = Date.now()
         const selection = api.getSelection()
         const doc = api.getDocument()
         const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-        if (!checkMissingFonts(rules)) return { summary: '' }
+        if (!checkMissingFonts(rules)) return { summary: '', skipped: true }
 
         const app = api.getApp()
         try { app.DisplayStatusBar = true } catch (e) { }
-        // WPS 文字不支持 StatusBar，进度改为显示在文档窗口标题上
+        // WPS 文字不支持 StatusBar，无进度回调时才退回窗口标题显示进度
         let win = null
         try { win = doc.ActiveWindow || app.ActiveWindow } catch (e) { }
         const baseCaption = doc.Name
         let baseAppCaption = ''
         try { baseAppCaption = app.Caption } catch (e) { }
         clearFormatCaptionTimer()
+        restoreCaption()
         function restoreCaption() {
             if (win) {
                 try { win.Caption = baseCaption } catch (e) { }
@@ -482,6 +484,9 @@
         const counts = {}
         let firstContentHandled = false
         let lastProgressAt = 0
+        let progressDone = 0
+        let screenUpdating = true
+        try { screenUpdating = app.ScreenUpdating } catch (e) { }
         function report(text) {
             try { app.StatusBar = text } catch (e) { }
             // 关闭 ScreenUpdating 时标题不会重绘，短暂打开以刷新进度
@@ -497,11 +502,17 @@
                 if (screenUpdating) { try { app.ScreenUpdating = false } catch (e) { } }
             }
         }
+        function notify(done, doneTotal, text) {
+            progressDone = done
+            if (onProgress) {
+                try { onProgress(done, doneTotal, text) } catch (e) { }
+                return
+            }
+            report(text)
+        }
 
-        let screenUpdating = true
-        try { screenUpdating = app.ScreenUpdating } catch (e) { }
         app.ScreenUpdating = false
-        report('正在准备排版…')
+        notify(0, total, '正在准备排版…')
         let aborted = false
         try {
             if (!selectionOnly) api.applyPageSetup()
@@ -511,7 +522,7 @@
                     const now = Date.now()
                     if (i === total || now - lastProgressAt >= 300) {
                         lastProgressAt = now
-                        report('正在排版 ' + i + '/' + total +
+                        notify(i, total, '正在排版 ' + i + '/' + total +
                             '（' + Math.round((i / total) * 100) + '%）')
                     }
                     if (i % 10 === 0) {
@@ -570,11 +581,13 @@
         }
 
         if (aborted) {
-            report('排版已中止：文档内容发生变化')
-            scheduleCaptionRestore(3000)
+            notify(progressDone, total, '排版已中止：文档内容发生变化')
+            if (!onProgress) {
+                scheduleCaptionRestore(3000)
+                api.showError(new Error('排版过程中文档内容已变化，已中止，请重新执行一键排版。'),
+                    '一键排版已中止')
+            }
             if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '中止')
-            api.showError(new Error('排版过程中文档内容已变化，已中止，请重新执行一键排版。'),
-                '一键排版已中止')
             return { summary: '', aborted: true }
         }
 
@@ -583,11 +596,11 @@
         }).join('、')
         const elapsed = Date.now() - perfStart
         if (api.perfLog) api.perfLog('一键排版', elapsed, total + '段')
-        report('已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+        notify(total, total, '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
             '排版' + (summary ? '：' + summary : '') +
             '（' + (elapsed / 1000).toFixed(1) + 's）')
-        scheduleCaptionRestore(2500)
-        return { summary: summary }
+        if (!onProgress) scheduleCaptionRestore(2500)
+        return { summary: summary, elapsed: elapsed, total: total }
     }
 
     function openEditor() {

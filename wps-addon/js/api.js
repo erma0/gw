@@ -241,7 +241,8 @@
         }
     }
 
-    function showDialog(path, title, width, height) {
+    function showDialog(path, title, width, height, options) {
+        const opts = options || {}
         const ratio = Number(global.devicePixelRatio)
         const dpr = ratio > 1 ? ratio : 1
         let w = Math.max(1, Math.round(width * dpr))
@@ -253,7 +254,8 @@
             if (availW > 320) w = Math.min(w, Math.round(availW * 0.95))
             if (availH > 240) h = Math.min(h, Math.round(availH * 0.95))
         } catch (e) { }
-        getApp().ShowDialog(getUrlPath() + path, title, w, h, true)
+        getApp().ShowDialog(getUrlPath() + path, title, w, h,
+            opts.modal !== false, opts.hasCaption !== false)
     }
 
     const PERF_LOG_LINES = 200
