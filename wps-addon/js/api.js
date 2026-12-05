@@ -208,6 +208,8 @@
                         pageSetup.PageHeight = app.CentimetersToPoints(29.7)
 
                         if (cfg.gongwenLayout) {
+                            try { pageSetup.LinesPage = cfg.lines } catch (e) { }
+                            try { pageSetup.CharsLine = cfg.chars } catch (e) { }
                             pageSetup.LayoutMode = ENUM.layoutDefault
                             const format = section.Range.ParagraphFormat
                             try { format.SnapToGrid = false } catch (e) { }

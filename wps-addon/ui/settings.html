@@ -34,6 +34,8 @@
                     </div>
                     <div class="form-grid">
                         <label class="field"><span class="field-label">固定行距（磅）</span><input id="lineSpacing" type="number" step="0.5"></label>
+                        <label class="field"><span class="field-label">每页行数</span><input id="lines" type="number" step="1"></label>
+                        <label class="field"><span class="field-label">每行字数</span><input id="chars" type="number" step="1"></label>
                         <label class="field"><span class="field-label">页码位置</span>
                             <select id="pageNumberMode">
                                 <option value="outside">外侧</option>
@@ -44,7 +46,7 @@
                     </div>
                 </div>
 
-                <p class="tip">默认：上 37、下 35、左 28、右 26 mm，页脚 24.7 mm，固定行距 28 磅。页码位置只更新已有页码，不会自动插入。</p>
+                <p class="tip">默认：上 37、下 35、左 28、右 26 mm，页脚 24.7 mm，固定行距 28 磅，每页 22 行、每行 28 字。页脚 24.7 为原版默认值；国标规定下边距 35 mm、页码距版心下边缘 7 mm。页码位置只更新已有页码，不会自动插入。</p>
             </section>
 
             <section id="fonts" class="panel">
@@ -56,19 +58,25 @@
                     <span>斜</span>
                 </div>
                 <div class="font-table" id="fontTable"></div>
+                <div class="section">
+                    <div class="section-title">西文与数字</div>
+                    <div class="form-grid">
+                        <label class="field"><span class="field-label">西文字体</span><input id="latinFont" list="fontList"></label>
+                        <label class="field"><span class="field-label">数字字体</span><input id="numberFont" list="fontList"></label>
+                    </div>
+                </div>
             </section>
 
             <section id="general" class="panel">
                 <div class="section">
                     <div class="section-title">常规</div>
                     <div class="form-grid single">
-                        <label class="field"><span class="field-label">西文字体</span><input id="latinFont" list="fontList"></label>
                         <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
                         <label class="field"><span class="field-label">图片副本清晰度</span>
                             <select id="imageScale">
-                                <option value="0">标准（96 DPI，快速）</option>
+                                <option value="0" selected>标准（96 DPI，快速）</option>
                                 <option value="1.5">高清（1.5 倍）</option>
-                                <option value="2" selected>高清（2 倍）</option>
+                                <option value="2">高清（2 倍）</option>
                                 <option value="3">超清（3 倍）</option>
                             </select>
                         </label>

@@ -3,6 +3,7 @@
     const REV_KEY = KEY + ':rev'
 
     const DEFAULTS = {
+        version: 2,
         page: {
             top: 37,
             bottom: 35,
@@ -10,8 +11,10 @@
             right: 26,
             footer: 24.7,
             lineSpacing: 28,
+            lines: 22,
+            chars: 28,
             gongwenLayout: true,
-            embedFonts: false,
+            embedFonts: true,
             pageNumberMode: 'outside'
         },
         fonts: {
@@ -30,7 +33,7 @@
             latinFont: 'Times New Roman',
             numberFont: 'Times New Roman',
             redHeaderNumber: true,
-            imageScale: 2,
+            imageScale: 0,
             speakRate: 1
         },
         seal: {
@@ -85,6 +88,17 @@
             const raw = localStorage.getItem(KEY)
             if (!raw) return clone(DEFAULTS)
             const data = normalizeByType(DEFAULTS, JSON.parse(raw))
+            if (!data.version || data.version < 2) {
+                data.version = 2
+                data.page.embedFonts = true
+                data.page.lines = data.page.lines || 22
+                data.page.chars = data.page.chars || 28
+                data.general.imageScale = 0
+                try {
+                    localStorage.setItem(KEY, JSON.stringify(data))
+                    localStorage.setItem(REV_KEY, String(Date.now()) + '-migrate')
+                } catch (e) { }
+            }
             if (data.page) delete data.page.pageNumberStart
             if (data.general) delete data.general.dpi
             return data

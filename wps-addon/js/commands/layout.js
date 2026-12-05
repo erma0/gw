@@ -3,7 +3,7 @@
 
     function openSettings(tab) {
         const url = '/ui/settings.html' + (tab ? '?tab=' + encodeURIComponent(tab) : '')
-        api.showDialog(url, '公文设置', 760, 720)
+        api.showDialog(url, '公文设置', 580, 620)
     }
 
     function applyPageSetup(options) {
