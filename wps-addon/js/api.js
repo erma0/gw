@@ -28,7 +28,8 @@
         informationInTable: 12,
         pageBreak: 7,
         formatDocument: 0,
-        formatDocumentDefault: 16
+        formatDocumentDefault: 16,
+        taskPaneFormatting: 0
     }
 
     function getApp() {

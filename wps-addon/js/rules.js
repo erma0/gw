@@ -397,12 +397,32 @@
         return result
     }
 
-    function createDocumentStyles() {
-        if (!confirm('将创建或更新“公文:标题、公文:正文、公文:正文(缩进)、公文:各级标题”样式。是否继续？')) return
+    function showStylePane() {
+        const app = api.getApp()
+        let shown = false
+        try {
+            const pane = app.TaskPanes.Item(api.ENUM.taskPaneFormatting)
+            if (pane) {
+                pane.Visible = true
+                shown = true
+            }
+        } catch (e) { }
+        if (!shown) {
+            try {
+                const bars = app.CommandBars
+                if (bars && typeof bars.ExecuteMso === 'function') {
+                    bars.ExecuteMso('StylesPane')
+                }
+            } catch (e) { }
+        }
+        try { app.ShowStylePreviews = true } catch (e) { }
+    }
 
+    function createDocumentStyles() {
         api.withBulk('创建公文样式', function () {
             ensureDocumentStyles()
         })
+        showStylePane()
         api.getApp().StatusBar = '公文样式已创建或更新，可在样式库中选用'
     }
 
