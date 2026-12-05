@@ -274,9 +274,20 @@
             console.warn('未注册的功能区命令：' + control.Id)
             return true
         }
+        const started = Date.now()
         try {
-            action(control)
+            const result = action(control)
+            if (result && typeof result.then === 'function') {
+                result.then(function () {
+                    if (api.perfLog) api.perfLog('Ribbon:' + control.Id, Date.now() - started)
+                }, function () {
+                    if (api.perfLog) api.perfLog('Ribbon:' + control.Id, Date.now() - started, '失败')
+                })
+            } else if (api.perfLog) {
+                api.perfLog('Ribbon:' + control.Id, Date.now() - started)
+            }
         } catch (e) {
+            if (api.perfLog) api.perfLog('Ribbon:' + control.Id, Date.now() - started, '异常')
             api.showError(e, '执行失败')
         }
         return true

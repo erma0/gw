@@ -16,25 +16,33 @@
     }
 
     function runBatch(actions) {
-        if (!actions || !actions.length) return { done: 0, failed: 0, errors: [] }
+        if (!actions || !actions.length) {
+            return { done: 0, failed: 0, errors: [], timings: [], totalMs: 0 }
+        }
         batchDepth++
         suppressConfirm = true
         let done = 0
         const errors = []
+        const timings = []
+        const started = Date.now()
         try {
             api.withBulk('批量清理', function () {
                 actions.forEach(function (name) {
                     const fn = global.GwClean && global.GwClean[name]
+                    const itemStart = Date.now()
                     if (typeof fn !== 'function') {
                         errors.push({ name: name, message: '当前版本不支持该清理项' })
+                        timings.push({ name: name, ms: 0, failed: true })
                         return
                     }
                     try {
                         fn()
                         done++
+                        timings.push({ name: name, ms: Date.now() - itemStart })
                     } catch (e) {
                         console.warn('清理失败', name, e)
                         errors.push({ name: name, message: e && e.message ? e.message : String(e) })
+                        timings.push({ name: name, ms: Date.now() - itemStart, failed: true })
                     }
                 })
             })
@@ -42,7 +50,11 @@
             suppressConfirm = false
             batchDepth--
         }
-        return { done: done, failed: errors.length, errors: errors }
+        const totalMs = Date.now() - started
+        if (api.perfLog) {
+            api.perfLog('清理向导', totalMs, done + '项成功/' + errors.length + '项失败')
+        }
+        return { done: done, failed: errors.length, errors: errors, timings: timings, totalMs: totalMs }
     }
 
     const DEFAULT_RULES = [

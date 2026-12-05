@@ -242,6 +242,19 @@
         getApp().ShowDialog(getUrlPath() + path, title, w, h, true)
     }
 
+    function perfLog(name, ms, extra) {
+        const line = new Date().toISOString() + ' ' + name + ' ' + ms + 'ms' +
+            (extra ? ' ' + extra : '') + '\r\n'
+        try { console.log('[GW Perf] ' + line.trim()) } catch (e) { }
+        try {
+            const fs = getApp().FileSystem
+            const path = joinPath(fs.tmpdir(), 'gw-perf.log')
+            let old = ''
+            try { old = fs.readAsBinaryString(path) } catch (e) { }
+            fs.writeAsBinaryString(path, old + line)
+        } catch (e) { }
+    }
+
     function cleanupTempFiles(maxAgeMs) {
         const fs = getApp().FileSystem
         if (!fs || typeof fs.readdirSync !== 'function' || typeof fs.tmpdir !== 'function') return 0
@@ -333,6 +346,7 @@
         applyPageSetup: applyPageSetup,
         showDialog: showDialog,
         cleanupTempFiles: cleanupTempFiles,
+        perfLog: perfLog,
         getInstalledFonts: getInstalledFonts,
         invalidateRibbon: invalidateRibbon
     }

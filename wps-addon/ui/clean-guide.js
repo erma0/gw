@@ -23,9 +23,10 @@
         if (!confirm('将依次执行 ' + actions.length + ' 项清理操作，是否继续？')) return
 
         const result = window.GwClean.runBatch(actions)
-        const text = result.failed
+        const seconds = ((result.totalMs || 0) / 1000).toFixed(1)
+        const text = (result.failed
             ? '完成 ' + result.done + ' 项，' + result.failed + ' 项失败'
-            : '已完成 ' + result.done + ' 项'
+            : '已完成 ' + result.done + ' 项') + '，耗时 ' + seconds + ' 秒'
         $('status').textContent = text
         api.getApp().StatusBar = text
         if (result.errors && result.errors.length) {

@@ -425,6 +425,7 @@
     }
 
     async function fullFormatAsync() {
+        const perfStart = Date.now()
         const selection = api.getSelection()
         const doc = api.getDocument()
         const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
@@ -502,8 +503,11 @@
         const summary = Object.keys(counts).map(function (name) {
             return name + ' ' + counts[name]
         }).join('、')
+        const elapsed = Date.now() - perfStart
+        if (api.perfLog) api.perfLog('一键排版', elapsed, total + '段')
         app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
-            '排版' + (summary ? '：' + summary : '')
+            '排版' + (summary ? '：' + summary : '') +
+            '（' + (elapsed / 1000).toFixed(1) + 's）'
         return { summary: summary }
     }
 
