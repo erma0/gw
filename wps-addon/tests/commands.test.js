@@ -574,3 +574,91 @@ test('清理向导：批量执行只包裹一次并汇总失败', () => {
     assert.deepEqual(calls, ['批量清理', 'a'])
     assert.equal(warnings.length, 1)
 })
+
+function createRedHeaderRange() {
+    return {
+        Start: 0,
+        End: 0,
+        Font: {},
+        ParagraphFormat: {},
+        Paragraphs: {
+            Count: 1,
+            Item() {
+                return { Format: { Borders: { Item() { return {} } } } }
+            }
+        }
+    }
+}
+
+function runRedHeader(redHeaderNumber) {
+    const texts = []
+    const selectionRange = createRedHeaderRange()
+    const selection = {
+        Text: '',
+        Range: selectionRange,
+        TypeText(value) {
+            texts.push(value)
+            selectionRange.End += String(value).length
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { colorRed: 255, alignCenter: 1, lineStyleSingle: 1, lineWidth225pt: 8 },
+            getSelection() { return selection },
+            getDocument() { return { Range() { return createRedHeaderRange() } } },
+            getApp() { return { StatusBar: '' } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            getSettings() {
+                return {
+                    general: { redHeaderNumber: redHeaderNumber },
+                    fonts: {
+                        title: { name: '方正小标宋' },
+                        body: { name: '仿宋', size: 16 }
+                    }
+                }
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+    sandbox.GwInsert.insertRedHeaderSingle()
+    return texts
+}
+
+test('插入红头：文号开关关闭时不插入默认文号', () => {
+    assert.ok(runRedHeader(true).includes('××××〔20××〕×号'))
+    assert.ok(!runRedHeader(false).includes('××××〔20××〕×号'))
+})
+
+test('版记：宽度按页面宽度减左右边距计算', () => {
+    const table = {
+        PreferredWidth: 0,
+        Rows: { Height: 0, RelativeVerticalPosition: 0, VerticalPosition: 0, Alignment: 0 },
+        Borders: { Item() { return {} } },
+        Select() { }
+    }
+    const selection = {
+        Range: {},
+        Sections: {
+            Item() {
+                return { PageSetup: { PageWidth: 595, LeftMargin: 85, RightMargin: 85 } }
+            }
+        },
+        Cells: {}
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { lineStyleSingle: 1, lineWidth100pt: 6 },
+            FONTS: { foot: {} },
+            getSelection() { return selection },
+            getDocument() { return { Tables: { Add() { return table } } } },
+            withBulk(name, action) { action() },
+            setFont() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+    sandbox.GwInsert.insertSingleFootTable()
+
+    assert.equal(table.PreferredWidth, 425)
+    assert.equal(table.Rows.Height, 28.5)
+})
