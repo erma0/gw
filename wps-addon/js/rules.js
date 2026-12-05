@@ -429,15 +429,14 @@
     function openFullFormat() {
         const selection = api.getSelection()
         const doc = api.getDocument()
-        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
-        const scope = selectionOnly ? '所选范围' : '全文（含页面设置）'
+        const hasSelection = api.hasSelection(selection)
+        const selectionOnly = hasSelection && !isWholeDocument(selection, doc)
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
 
         if (!checkMissingFonts(rules)) return
 
-        const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
-        const total = paragraphs.Count
-        if (!confirm('将按当前排版规则处理' + scope + '，共 ' + total + ' 段，是否继续？')) return
+        if (!hasSelection &&
+            !confirm('未选择内容，将按当前排版规则排版全文（含页面设置），是否继续？')) return
 
         fullFormatAsync().catch(function (e) {
             api.showError(e, '一键排版失败')
