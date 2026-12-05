@@ -112,12 +112,8 @@
         return cache
     }
 
-    function reset() {
-        cache = clone(DEFAULTS)
-        localStorage.removeItem(KEY)
-        localStorage.removeItem(REV_KEY)
-        cacheRev = ''
-        return cache
+    function revision() {
+        try { return localStorage.getItem(REV_KEY) || '' } catch (e) { return '' }
     }
 
     if (typeof global.addEventListener === 'function') {
@@ -130,7 +126,7 @@
         DEFAULTS: DEFAULTS,
         get: get,
         save: save,
-        reset: reset
+        revision: revision
     }
 
     global.GwSettings = api

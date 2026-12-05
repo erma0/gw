@@ -180,7 +180,8 @@
         const doc = getDocument()
         const settings = getSettings()
         const cfg = Object.assign({}, settings.page, options)
-        const previous = app.ScreenUpdating
+        let previous = true
+        try { previous = app.ScreenUpdating } catch (e) { }
         try { app.ScreenUpdating = false } catch (e) { }
 
         try {
@@ -266,9 +267,21 @@
     }
 
     let installedFonts = null
+    let installedFontsRev = ''
+
+    function settingsRevision() {
+        try {
+            return typeof GwSettings !== 'undefined' && typeof GwSettings.revision === 'function'
+                ? GwSettings.revision()
+                : ''
+        } catch (e) {
+            return ''
+        }
+    }
 
     function getInstalledFonts(force) {
-        if (!force && installedFonts) return installedFonts
+        const rev = settingsRevision()
+        if (!force && installedFonts && rev === installedFontsRev) return installedFonts
         const fallback = []
         try {
             const fontNames = getApp().FontNames
@@ -279,6 +292,7 @@
         }
         fallback.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
         installedFonts = fallback
+        installedFontsRev = rev
         return installedFonts
     }
 

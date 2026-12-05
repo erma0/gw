@@ -122,15 +122,6 @@
         fontWarningShown = false
     }
 
-    function resetRules() {
-        const settings = GwSettings.get()
-        settings.rules = clone(DEFAULT_RULES)
-        GwSettings.save(settings)
-        regexCache = Object.create(null)
-        fontWarningShown = false
-        return settings.rules
-    }
-
     function resolveFont(rule) {
         if (rule.fontRole && rule.fontRole !== 'custom') return GwSettings.get().fonts[rule.fontRole]
         return rule.font
@@ -266,7 +257,7 @@
 
         const installed = {}
         try {
-            const names = typeof api.getInstalledFonts === 'function' ? api.getInstalledFonts(true) : null
+            const names = typeof api.getInstalledFonts === 'function' ? api.getInstalledFonts() : null
             if (names) {
                 names.forEach(function (name) { installed[name.toLowerCase()] = true })
             } else {
@@ -415,85 +406,6 @@
         api.getApp().StatusBar = '公文样式已创建或更新，可在样式库中选用'
     }
 
-    function fullFormat() {
-        const selection = api.getSelection()
-        const doc = api.getDocument()
-        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
-        const scope = selectionOnly ? '所选范围' : '全文（含页面设置）'
-        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-
-        if (!checkMissingFonts(rules)) return
-
-        const app = api.getApp()
-        const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
-        const total = paragraphs.Count
-        if (!confirm('将按当前排版规则处理' + scope + '，共 ' + total + ' 段，是否继续？')) return
-
-        const settings = GwSettings.get()
-        const includeTables = settings.rulesIncludeTables === true
-        const counts = {}
-        let firstContentHandled = false
-
-        let screenUpdating = true
-        try { screenUpdating = app.ScreenUpdating } catch (e) { }
-        app.ScreenUpdating = false
-        app.StatusBar = '正在准备排版…'
-        try {
-            if (!selectionOnly) api.applyPageSetup()
-
-            api.withUndo('规则化排版', function () {
-                for (let i = 1; i <= total; i++) {
-                    const paragraph = paragraphs.Item(i)
-
-                    if (i % 10 === 0) app.StatusBar = '正在排版 ' + i + '/' + total
-                    try {
-                        if (!includeTables && paragraph.Range.Information(api.ENUM.informationInTable)) continue
-                    } catch (e) { }
-
-                    const info = getParagraphInfo(paragraph)
-                    if (!info.text) continue
-
-                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
-                    firstContentHandled = true
-                    if (!matched) continue
-                    counts[matched.name] = (counts[matched.name] || 0) + 1
-
-                    if (matched.id === 'title') {
-                        try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
-                    }
-
-                    const autoNumber = matched.autoNumber === undefined
-                        ? settings.rulesAutoNumber
-                        : matched.autoNumber !== false
-                    if (autoNumber && /^title[1-4]$/.test(matched.id)) {
-                        const alreadyNumbered = !!info.listString || matches(matched, info.text)
-                        if (alreadyNumbered) {
-                            applyRule(matched, paragraph)
-                            GwHeading.syncAutoNumberFont(paragraph, Number(matched.id.slice(-1)))
-                        } else {
-                            GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
-                            applyRule(matched, paragraph, true)
-                        }
-                        try {
-                            paragraph.Format.SpaceBefore = 0
-                            paragraph.Format.SpaceAfter = 0
-                        } catch (e) { }
-                    } else {
-                        applyRule(matched, paragraph)
-                    }
-                }
-            })
-
-            const summary = Object.keys(counts).map(function (name) {
-                return name + ' ' + counts[name]
-            }).join('、')
-            app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
-                '排版' + (summary ? '：' + summary : '')
-        } finally {
-            try { app.ScreenUpdating = screenUpdating } catch (e) { }
-        }
-    }
-
     function openFullFormat() {
         const selection = api.getSelection()
         const doc = api.getDocument()
@@ -593,8 +505,10 @@
         const summary = Object.keys(counts).map(function (name) {
             return name + ' ' + counts[name]
         }).join('、')
-        app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
-            '排版' + (summary ? '：' + summary : '')
+        app.StatusBar = canceled
+            ? '已停止排版，可撤销'
+            : '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+                '排版' + (summary ? '：' + summary : '')
         return { summary: summary, canceled: canceled }
     }
 
@@ -606,12 +520,10 @@
         DEFAULT_RULES: DEFAULT_RULES,
         getRules: getRules,
         saveRules: saveRules,
-        resetRules: resetRules,
         resolveFont: resolveFont,
         applyRule: applyRule,
         applyBuiltin: applyBuiltin,
         createDocumentStyles: createDocumentStyles,
-        fullFormat: fullFormat,
         openFullFormat: openFullFormat,
         fullFormatAsync: fullFormatAsync,
         openEditor: openEditor,

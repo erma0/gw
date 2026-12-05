@@ -3,10 +3,6 @@
 
     const GHOST_CHARS = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\uFEFF', '\u00AD', '\u2060', '\u180E']
 
-    function fullFormat() {
-        GwRules.fullFormat()
-    }
-
     function removeTrailingBlankPage() {
         const doc = api.getDocument()
         const tables = doc.Tables
@@ -168,7 +164,6 @@
     }
 
     global.GwQuick = {
-        fullFormat: fullFormat,
         removeTrailingBlankPage: removeTrailingBlankPage,
         removeGhostChars: removeGhostChars,
         selectSimilarFormatting: selectSimilarFormatting,

@@ -248,7 +248,7 @@ test('空规则自动补全内置规则', () => {
         'title,title1,title2,title3,title4,body')
 })
 
-test('一键排版：取消缺失字体提示后再次执行仍会提示', () => {
+test('一键排版：取消缺失字体提示后再次执行仍会提示', async () => {
     const messages = []
     const app = {
         FontNames: { Count: 1, Item: function () { return '宋体' } },
@@ -274,6 +274,7 @@ test('一键排版：取消缺失字体提示后再次执行仍会提示', () =>
                 return !!selection && selection.Characters.Count > 0
             },
             withUndo(name, action) { action() },
+            withUndoAsync(name, action) { return action() },
             applyPageSetup() { }
         },
         confirm(message) {
@@ -283,8 +284,8 @@ test('一键排版：取消缺失字体提示后再次执行仍会提示', () =>
     })
     loadScript(sandbox, 'js/rules.js')
 
-    sandbox.GwRules.fullFormat()
-    sandbox.GwRules.fullFormat()
+    await sandbox.GwRules.fullFormatAsync()
+    await sandbox.GwRules.fullFormatAsync()
 
     assert.equal(messages.length, 2)
     assert.match(messages[1], /字体未安装/)
@@ -313,7 +314,7 @@ test('设置同步：rev 变化后重新读取设置', () => {
     assert.equal(sandbox.GwSettings.get().fonts.body.name, '黑体')
 })
 
-test('一键排版：表格内段落按开关处理，规则编号可覆盖全局', () => {
+test('一键排版：表格内段落按开关处理，规则编号可覆盖全局', async () => {
     function makeParagraph(text, inTable) {
         return {
             Range: {
@@ -328,7 +329,7 @@ test('一键排版：表格内段落按开关处理，规则编号可覆盖全�
         }
     }
 
-    function run(includeTables, ruleAutoNumber) {
+    async function run(includeTables, ruleAutoNumber) {
         const paragraphs = [
             makeParagraph('一、测试', true),
             makeParagraph('正文内容', false)
@@ -387,6 +388,7 @@ test('一键排版：表格内段落按开关处理，规则编号可覆盖全�
                 getApp() { return app },
                 hasSelection() { return true },
                 withUndo(name, action) { action() },
+                withUndoAsync(name, action) { return action() },
                 applyPageSetup() { },
                 setRangeFont(font, value) {
                     font.Name = value.name
@@ -408,19 +410,19 @@ test('一键排版：表格内段落按开关处理，规则编号可覆盖全�
                 if (rule.id === 'title1') rule.autoNumber = false
             })
         }
-        sandbox.GwRules.fullFormat()
+        await sandbox.GwRules.fullFormatAsync()
         return { paragraphs: paragraphs, headingCalls: headingCalls }
     }
 
-    const skipped = run(false)
+    const skipped = await run(false)
     assert.equal(skipped.paragraphs[0].Range.Font.Name, undefined)
     assert.equal(skipped.paragraphs[1].Range.Font.Name, '仿宋')
     assert.equal(skipped.headingCalls.length, 0)
 
-    const included = run(true)
+    const included = await run(true)
     assert.equal(included.paragraphs[0].Range.Font.Name, '黑体')
     assert.equal(included.headingCalls.length, 1)
 
-    const noAuto = run(true, false)
+    const noAuto = await run(true, false)
     assert.equal(noAuto.headingCalls.length, 0)
 })

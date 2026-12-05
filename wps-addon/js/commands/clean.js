@@ -79,7 +79,7 @@
     function removeEmptyLines() {
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
-        if (!selectionOnly && !confirm('您未选定范围，将删除全文空行。\n继续执行？')) return
+        if (!selectionOnly && !confirmIf('您未选定范围，将删除全文空行。\n继续执行？')) return
 
         let count = 0
         bulk('删除空行', function () {
@@ -102,7 +102,7 @@
     function removeHyperlinks() {
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
-        if (!selectionOnly && !confirm('未选定范围，将删除全文超链接（保留页码、目录等其他域）。继续？')) return
+        if (!selectionOnly && !confirmIf('未选定范围，将删除全文超链接（保留页码、目录等其他域）。继续？')) return
 
         let count = 0
         bulk('删除超链接', function () {
@@ -410,7 +410,7 @@
     function autoReplace() {
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
-        if (!selectionOnly && !confirm('您未选定范围，将对全文执行自动替换。\n继续执行？')) return
+        if (!selectionOnly && !confirmIf('您未选定范围，将对全文执行自动替换。\n继续执行？')) return
 
         const customRules = parseCustomRules((api.getSettings().replaceRules || []).join('\n'))
         const rules = DEFAULT_RULES.concat(customRules)
