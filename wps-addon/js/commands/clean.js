@@ -355,20 +355,21 @@
         const isChinese = function (ch) {
             return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
         }
-        const isLatin = function (ch) {
-            return /[A-Za-z]/.test(ch)
+        const isLatinOrDigit = function (ch) {
+            return /[A-Za-z0-9]/.test(ch)
         }
 
         const positions = []
         for (let i = 0; i < text.length - 1; i++) {
             const current = text.charAt(i)
             const next = text.charAt(i + 1)
-            if ((isChinese(current) && isLatin(next)) || (isLatin(current) && isChinese(next))) {
+            if ((isChinese(current) && isLatinOrDigit(next)) ||
+                (isLatinOrDigit(current) && isChinese(next))) {
                 positions.push(i + 1)
             }
         }
         if (!positions.length) {
-            api.getApp().StatusBar = '未发现需要加空格的中英文边界'
+            api.getApp().StatusBar = '未发现需要加空格的中英文或数字边界'
             return
         }
 
@@ -377,7 +378,48 @@
                 doc.Range(start + positions[i], start + positions[i]).Text = ' '
             }
         })
-        api.getApp().StatusBar = '已在中英文之间补充 ' + positions.length + ' 个空格'
+        api.getApp().StatusBar = '已在中英文、数字之间补充 ' + positions.length + ' 个空格'
+    }
+
+    function removeSpaceBetweenChineseAndLatin() {
+        if (!hasSelectionOrConfirm('中英文之间去空格')) return
+        const selection = api.getSelection()
+        const selectionOnly = api.hasSelection(selection)
+        const doc = api.getDocument()
+        const range = selectionOnly ? selection.Range : doc.Content
+        const start = range.Start
+        const text = range.Text
+        const isChinese = function (ch) {
+            return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
+        }
+        const isLatinOrDigit = function (ch) {
+            return /[A-Za-z0-9]/.test(ch)
+        }
+        const isSpace = function (ch) {
+            return ch === ' ' || ch === '\u3000'
+        }
+
+        const positions = []
+        for (let i = 1; i < text.length - 1; i++) {
+            if (!isSpace(text.charAt(i))) continue
+            const prev = text.charAt(i - 1)
+            const next = text.charAt(i + 1)
+            if ((isChinese(prev) && isLatinOrDigit(next)) ||
+                (isLatinOrDigit(prev) && isChinese(next))) {
+                positions.push(i)
+            }
+        }
+        if (!positions.length) {
+            api.getApp().StatusBar = '未发现中英文、数字之间的空格'
+            return
+        }
+
+        bulk('中英文之间去空格', function () {
+            for (let i = positions.length - 1; i >= 0; i--) {
+                doc.Range(start + positions[i], start + positions[i] + 1).Text = ''
+            }
+        })
+        api.getApp().StatusBar = '已删除中英文、数字之间的 ' + positions.length + ' 个空格'
     }
 
     function punctuationToEnglish() {
@@ -480,6 +522,7 @@
         clearFooters: clearFooters,
         convertLineBreaksToParagraphs: convertLineBreaksToParagraphs,
         addSpaceBetweenChineseAndLatin: addSpaceBetweenChineseAndLatin,
+        removeSpaceBetweenChineseAndLatin: removeSpaceBetweenChineseAndLatin,
         punctuationToChinese: punctuationToChinese,
         punctuationToEnglish: punctuationToEnglish,
         autoReplace: autoReplace,

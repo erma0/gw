@@ -65,6 +65,13 @@
                         <menuSeparator id="sepFont4" />
                         <button id="btnWesternTimes" label="西文改 Times New Roman" onAction="OnAction" screentip="西文和数字改为 Times New Roman" supertip="有选区时只处理选区，否则处理全文。" />
                     </menu>
+                    <menu id="mnuChineseLatin" label="中英文" getImage="GetImage" screentip="中英文空格与标点转换" supertip="处理中文与英文、数字之间的空格，以及中英文标点互转。" >
+                        <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文与英文、数字之间插入空格" supertip="只在汉字与字母或数字相邻时加空格。" />
+                        <button id="clean.removeChineseLatinSpace" label="中英文去空格" getImage="GetImage" onAction="OnAction" screentip="删除中文与英文、数字之间的空格" supertip="只删除汉字与字母或数字之间的空格。" />
+                        <menuSeparator id="sepChineseLatin1" />
+                        <button id="clean.punctuationToChinese" label="标点转中文" getImage="GetImage" onAction="OnAction" screentip="英文标点转为中文标点" supertip="同时处理数字之间的小数点。" />
+                        <button id="clean.punctuationToEnglish" label="标点转英文" getImage="GetImage" onAction="OnAction" screentip="中文标点转为英文标点" supertip="句号仅在数字之间转换。" />
+                    </menu>
                     <dialogBoxLauncher>
                         <button id="btnDlgFonts" onAction="OnAction" screentip="字体设置" supertip="设置标题、正文、版记、页码等字体和字号。" />
                     </dialogBoxLauncher>
@@ -129,10 +136,6 @@
                         <button id="clean.removeGraphics" label="删除嵌入图片" getImage="GetImage" onAction="OnAction" screentip="删除嵌入的图片和图表" supertip="不删除浮动形状。" />
                         <button id="clean.removeHeaderWatermark" label="删除页眉水印" getImage="GetImage" onAction="OnAction" screentip="删除各节页眉中的图形水印" supertip="只处理页眉，不处理正文图形。" />
                         <button id="clean.removeMessyFormatting" label="清除杂乱格式" getImage="GetImage" onAction="OnAction" screentip="清除直接格式，恢复样式格式" supertip="处理选区，未选中时处理全文。" />
-                        <menuSeparator id="sepClean4" />
-                        <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文和英文之间插入空格" supertip="逐字符扫描中英文边界。" />
-                        <button id="clean.punctuationToChinese" label="标点转中文" getImage="GetImage" onAction="OnAction" screentip="英文标点转为中文标点" supertip="同时处理数字之间的小数点。" />
-                        <button id="clean.punctuationToEnglish" label="标点转英文" getImage="GetImage" onAction="OnAction" screentip="中文标点转为英文标点" supertip="句号仅在数字之间转换。" />
                         <menuSeparator id="sepClean5" />
                         <button id="btnPageRemove" label="删除页码" getImage="GetImage" onAction="OnAction" screentip="删除页脚中的页码" supertip="保留页脚中的其他内容。" />
                         <button id="clean.removeHeaders" label="删除页眉" getImage="GetImage" onAction="OnAction" screentip="清空所有节的页眉内容" supertip="删除前会要求确认。" />

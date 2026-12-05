@@ -179,7 +179,7 @@ test('功能区：清理菜单动作都指向已导出的 GwClean 方法', () =>
     loadScript(sandbox, 'js/ribbon.js')
 
     ids.forEach(function (id) { sandbox.OnAction({ Id: id }) })
-    assert.equal(ids.length, 19)
+    assert.equal(ids.length, 20)
     assert.equal(calls.length, ids.length)
     assert.deepEqual(errors, [])
 })
