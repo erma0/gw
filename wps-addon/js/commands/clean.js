@@ -411,27 +411,33 @@
             return ch === ' ' || ch === '\u3000'
         }
 
-        const positions = []
+        const ranges = []
+        let removed = 0
         for (let i = 1; i < text.length - 1; i++) {
             if (!isSpace(text.charAt(i))) continue
+            let end = i
+            while (end < text.length && isSpace(text.charAt(end))) end++
+            if (end >= text.length) break
             const prev = text.charAt(i - 1)
-            const next = text.charAt(i + 1)
+            const next = text.charAt(end)
             if ((isChinese(prev) && isLatin(next)) ||
                 (isLatin(prev) && isChinese(next))) {
-                positions.push(i)
+                ranges.push([i, end])
+                removed += end - i
             }
+            i = end - 1
         }
-        if (!positions.length) {
+        if (!ranges.length) {
             api.getApp().StatusBar = '未发现中英文之间的空格'
             return
         }
 
         bulk('中英文之间去空格', function () {
-            for (let i = positions.length - 1; i >= 0; i--) {
-                doc.Range(start + positions[i], start + positions[i] + 1).Text = ''
+            for (let i = ranges.length - 1; i >= 0; i--) {
+                doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
             }
         })
-        api.getApp().StatusBar = '已删除中英文之间的 ' + positions.length + ' 个空格'
+        api.getApp().StatusBar = '已删除中英文之间的 ' + removed + ' 个空格'
     }
 
     function punctuationToEnglish() {

@@ -458,6 +458,7 @@
         try { screenUpdating = app.ScreenUpdating } catch (e) { }
         app.ScreenUpdating = false
         report('正在准备排版…')
+        let aborted = false
         try {
             if (!selectionOnly) api.applyPageSetup()
 
@@ -471,6 +472,11 @@
                     }
                     if (i % 10 === 0) {
                         await new Promise(function (resolve) { setTimeout(resolve, 0) })
+                    }
+                    // 异步让出期间用户可能编辑文档，段落数变化会导致索引错位，直接中止
+                    if (paragraphs.Count !== total) {
+                        aborted = true
+                        break
                     }
 
                     const paragraph = paragraphs.Item(i)
@@ -514,6 +520,14 @@
             })
         } finally {
             try { app.ScreenUpdating = screenUpdating } catch (e) { }
+        }
+
+        if (aborted) {
+            try { app.StatusBar = '排版已中止：文档内容发生变化' } catch (e) { }
+            if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '中止')
+            api.showError(new Error('排版过程中文档内容已变化，已中止，请重新执行一键排版。'),
+                '一键排版已中止')
+            return { summary: '', aborted: true }
         }
 
         const summary = Object.keys(counts).map(function (name) {

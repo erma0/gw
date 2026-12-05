@@ -185,6 +185,38 @@ test('清理命令：幽灵字符按连续区间批量删除', () => {
     assert.match(app.StatusBar, /已删除 2 个幽灵字符/)
 })
 
+test('中英文去空格：连续空格按整段删除', () => {
+    const deleted = []
+    const text = '中文   abc'
+    const doc = {
+        Content: { Start: 0, Text: text },
+        Range(start, end) {
+            return {
+                set Text(value) {
+                    deleted.push([start, end, value])
+                }
+            }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return doc },
+            getApp() { return app },
+            hasSelection() { return false },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeSpaceBetweenChineseAndLatin()
+
+    assert.deepEqual(deleted, [[2, 5, '']])
+    assert.match(app.StatusBar, /已删除中英文之间的 3 个空格/)
+})
+
 
 test('页码清理：只删除 PAGE 域和残留破折号', () => {
     const deletedFields = []

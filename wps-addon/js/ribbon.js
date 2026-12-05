@@ -279,19 +279,26 @@
             return true
         }
         const started = Date.now()
+        const slow = 200
+        function logIfSlow(extra) {
+            const elapsed = Date.now() - started
+            if (api.perfLog && (extra || elapsed >= slow)) {
+                api.perfLog('Ribbon:' + control.Id, elapsed, extra)
+            }
+        }
         try {
             const result = action(control)
             if (result && typeof result.then === 'function') {
                 result.then(function () {
-                    if (api.perfLog) api.perfLog('Ribbon:' + control.Id, Date.now() - started)
+                    logIfSlow()
                 }, function () {
-                    if (api.perfLog) api.perfLog('Ribbon:' + control.Id, Date.now() - started, '失败')
+                    logIfSlow('失败')
                 })
-            } else if (api.perfLog) {
-                api.perfLog('Ribbon:' + control.Id, Date.now() - started)
+            } else {
+                logIfSlow()
             }
         } catch (e) {
-            if (api.perfLog) api.perfLog('Ribbon:' + control.Id, Date.now() - started, '异常')
+            logIfSlow('异常')
             api.showError(e, '执行失败')
         }
         return true

@@ -221,8 +221,7 @@
                         assignIfChanged(pageSetup, 'PageHeight', app.CentimetersToPoints(29.7), 1)
 
                         if (cfg.gongwenLayout) {
-                            try { assignIfChanged(pageSetup, 'LinesPage', cfg.lines) } catch (e) { }
-                            try { assignIfChanged(pageSetup, 'CharsLine', cfg.chars) } catch (e) { }
+                            // 公文版式靠页边距 + 固定行距控制版心，明确关闭自动网格
                             assignIfChanged(pageSetup, 'LayoutMode', ENUM.layoutDefault)
                             const format = section.Range.ParagraphFormat
                             try { assignIfChanged(format, 'SnapToGrid', false) } catch (e) { }
@@ -257,16 +256,28 @@
         getApp().ShowDialog(getUrlPath() + path, title, w, h, true)
     }
 
+    const PERF_LOG_LINES = 200
+    const PERF_LOG_BYTES = 64 * 1024
+
     function perfLog(name, ms, extra) {
         const line = new Date().toISOString() + ' ' + name + ' ' + ms + 'ms' +
-            (extra ? ' ' + extra : '') + '\r\n'
-        try { console.log('[GW Perf] ' + line.trim()) } catch (e) { }
+            (extra ? ' ' + extra : '')
+        try { console.log('[GW Perf] ' + line) } catch (e) { }
         try {
             const fs = getApp().FileSystem
             const path = joinPath(fs.tmpdir(), 'gw-perf.log')
             let old = ''
             try { old = fs.readAsBinaryString(path) } catch (e) { }
-            fs.writeAsBinaryString(path, old + line)
+            let lines = (old + '\r\n' + line).split(/\r?\n/).filter(function (item) {
+                return !!item
+            })
+            if (lines.length > PERF_LOG_LINES) lines = lines.slice(-PERF_LOG_LINES)
+            let content = lines.join('\r\n') + '\r\n'
+            while (content.length > PERF_LOG_BYTES && lines.length > 1) {
+                lines.shift()
+                content = lines.join('\r\n') + '\r\n'
+            }
+            fs.writeAsBinaryString(path, content)
         } catch (e) { }
     }
 
@@ -283,7 +294,8 @@
         let removed = 0
 
         names.forEach(function (name) {
-            if (!/^(gw-pdf-|gw-image-|gw-export-).+\.(pdf|png|jpg)$/i.test(name)) return
+            const isTemp = /^(gw-pdf-|gw-image-|gw-export-).+\.(pdf|png|jpg)$/i.test(name)
+            if (!isTemp && name !== 'gw-perf.log') return
             const path = joinPath(dir, name)
             try {
                 if (maxAgeMs && typeof fs.stat === 'function') {
