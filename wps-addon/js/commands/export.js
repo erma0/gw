@@ -164,12 +164,14 @@
         try {
             pages = getPages()
         } catch (e) {
-            api.showError(e, '图片副本生成失败')
+            console.warn('原生页面导出不可用，改用高清图片副本', e)
+            savePdfImageCopy(base, dir, 'png')
             return
         }
         const total = pages.Count
         if (!total) {
-            api.showError(new Error('当前文档没有可导出的页面。'), '图片副本生成失败')
+            console.warn('原生页面集合为空，改用高清图片副本')
+            savePdfImageCopy(base, dir, 'png')
             return
         }
 
@@ -211,7 +213,10 @@
         try {
             getPages().Item(page).SaveAsPNG(output)
         } catch (e) {
-            api.showError(e, '当前页图片导出失败')
+            console.warn('原生当前页导出失败', e)
+            if (confirm('当前页原生导出不可用，是否改用高清图片副本（整篇）？')) {
+                saveImageCopy('png')
+            }
             return
         }
 
@@ -221,27 +226,9 @@
         }
     }
 
-    function saveImageCopy(format) {
+    function savePdfImageCopy(base, dir, ext) {
         const app = api.getApp()
         const doc = api.getDocument()
-        if (!doc.Path) {
-            alert('请先保存当前文档，再生成图片副本')
-            return
-        }
-
-        const dir = doc.Path
-        const base = api.getDocumentBaseName()
-        const ext = format === 'jpg' ? 'jpg' : 'png'
-        const scale = Number(global.GwSettings.get().general.imageScale)
-        if (scale === 0) {
-            if (ext !== 'png') {
-                alert('标准清晰度只支持 PNG，请选择 PNG 图片副本，或在设置中改用高清。')
-                return
-            }
-            saveNativePageCopies(base, dir)
-            return
-        }
-
         let pages = 1
         try { pages = doc.ComputeStatistics(2) } catch (e) { }
         const firstImage = api.joinPath(dir, base + '_1.' + ext)
@@ -255,7 +242,6 @@
         }
 
         api.cleanupTempFiles(24 * 60 * 60 * 1000)
-        const fs = app.FileSystem
         const temp = tempPath('gw-image-', '.pdf')
         let exported = false
         app.StatusBar = '正在生成临时 PDF...'
@@ -280,6 +266,30 @@
             remove(temp)
             api.showError(e, '图片副本生成失败')
         }
+    }
+
+    function saveImageCopy(format) {
+        const app = api.getApp()
+        const doc = api.getDocument()
+        if (!doc.Path) {
+            alert('请先保存当前文档，再生成图片副本')
+            return
+        }
+
+        const dir = doc.Path
+        const base = api.getDocumentBaseName()
+        const ext = format === 'jpg' ? 'jpg' : 'png'
+        const scale = Number(global.GwSettings.get().general.imageScale)
+        if (scale === 0) {
+            if (ext !== 'png') {
+                alert('标准清晰度只支持 PNG，请选择 PNG 图片副本，或在设置中改用高清。')
+                return
+            }
+            saveNativePageCopies(base, dir)
+            return
+        }
+
+        savePdfImageCopy(base, dir, ext)
     }
 
     global.GwExport = {
