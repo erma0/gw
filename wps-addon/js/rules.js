@@ -433,22 +433,38 @@
         if (!checkMissingFonts(rules)) return { summary: '' }
 
         const app = api.getApp()
+        try { app.DisplayStatusBar = true } catch (e) { }
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
         const total = paragraphs.Count
         const settings = GwSettings.get()
         const includeTables = settings.rulesIncludeTables === true
         const counts = {}
         let firstContentHandled = false
+        let lastProgressAt = 0
+        function report(text) {
+            try { app.StatusBar = text } catch (e) { }
+            try { app.ScreenRefresh() } catch (e) { }
+        }
 
         let screenUpdating = true
         try { screenUpdating = app.ScreenUpdating } catch (e) { }
         app.ScreenUpdating = false
-        app.StatusBar = '正在准备排版…'
+        report('正在准备排版…')
         try {
             if (!selectionOnly) api.applyPageSetup()
 
             await api.withUndoAsync('规则化排版', async function () {
                 for (let i = 1; i <= total; i++) {
+                    const now = Date.now()
+                    if (i === total || now - lastProgressAt >= 300) {
+                        lastProgressAt = now
+                        report('正在排版 ' + i + '/' + total +
+                            '（' + Math.round((i / total) * 100) + '%）')
+                    }
+                    if (i % 10 === 0) {
+                        await new Promise(function (resolve) { setTimeout(resolve, 0) })
+                    }
+
                     const paragraph = paragraphs.Item(i)
 
                     try {
@@ -486,14 +502,6 @@
                     } else {
                         applyRule(matched, paragraph)
                     }
-
-                    if (i % 10 === 0 || i === total) {
-                        app.StatusBar = '正在排版 ' + i + '/' + total +
-                            '（' + Math.round((i / total) * 100) + '%）'
-                    }
-                    if (i % 10 === 0) {
-                        await new Promise(function (resolve) { setTimeout(resolve, 0) })
-                    }
                 }
             })
         } finally {
@@ -505,9 +513,9 @@
         }).join('、')
         const elapsed = Date.now() - perfStart
         if (api.perfLog) api.perfLog('一键排版', elapsed, total + '段')
-        app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+        report('已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
             '排版' + (summary ? '：' + summary : '') +
-            '（' + (elapsed / 1000).toFixed(1) + 's）'
+            '（' + (elapsed / 1000).toFixed(1) + 's）')
         return { summary: summary }
     }
 
