@@ -20,7 +20,7 @@ function readControls() {
     return { xml: xml, controls: controls }
 }
 
-function loadRibbon() {
+function loadRibbon(overrides) {
     const warnings = []
     const errors = []
     const callable = new Proxy({}, {
@@ -46,10 +46,10 @@ function loadRibbon() {
         }
     }
     const sandbox = createSandbox(Object.assign(globals, {
-        GwApi: {
+        GwApi: Object.assign({
             showError(err) { errors.push(err) },
             ribbon: null
-        },
+        }, overrides && overrides.GwApi),
         console: {
             log() {},
             error() {},
@@ -259,4 +259,27 @@ test('功能区：图标文件统一为 32×32 且内容不重复', () => {
             assert.ok(!seen.has(hash), name + ' 与 ' + seen.get(hash) + ' 内容相同')
             seen.set(hash, name)
         })
+})
+
+test('功能区：GetEnabled 按保存状态和页数禁用', () => {
+    const doc = {
+        Path: '',
+        Name: '未命名',
+        ComputeStatistics() { return 1 }
+    }
+    const { sandbox } = loadRibbon({
+        GwApi: {
+            getDocument() { return doc }
+        }
+    })
+
+    assert.equal(sandbox.GetEnabled({ Id: 'mnuCopy' }), false)
+    doc.Path = 'C:\\a.docx'
+    assert.equal(sandbox.GetEnabled({ Id: 'mnuCopy' }), true)
+    assert.equal(sandbox.GetEnabled({ Id: 'btnPageOutside' }), false)
+
+    doc.Path = 'C:\\b.docx'
+    doc.ComputeStatistics = function () { return 2 }
+    assert.equal(sandbox.GetEnabled({ Id: 'btnPageOutside' }), true)
+    assert.equal(sandbox.GetEnabled({ Id: 'btnUnknown' }), true)
 })

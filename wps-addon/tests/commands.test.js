@@ -550,3 +550,27 @@ test('编号互转：圆圈编号转回括号编号', () => {
     assert.deepEqual(values, ['（1）', '（20）'])
     assert.match(app.StatusBar, /2 处圆圈编号转为括号编号/)
 })
+
+test('清理向导：批量执行只包裹一次并汇总失败', () => {
+    const calls = []
+    const warnings = []
+    let bulkCount = 0
+    const sandbox = createSandbox({
+        GwApi: {
+            withBulk(name, action) { bulkCount++; calls.push(name); action() },
+            showError() { }
+        },
+        console: { log() {}, warn() { warnings.push(true) } }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeAllSpaces = function () { calls.push('a') }
+    sandbox.GwClean.fail = function () { throw new Error('x') }
+
+    const result = sandbox.GwClean.runBatch(['removeAllSpaces', 'fail', 'notExist'])
+    assert.equal(result.done, 1)
+    assert.equal(result.failed, 2)
+    assert.equal(bulkCount, 1)
+    assert.deepEqual(calls, ['批量清理', 'a'])
+    assert.equal(warnings.length, 1)
+})
