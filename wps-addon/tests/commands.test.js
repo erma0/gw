@@ -662,3 +662,28 @@ test('版记：宽度按页面宽度减左右边距计算', () => {
     assert.equal(table.PreferredWidth, 425)
     assert.equal(table.Rows.Height, 28.5)
 })
+
+test('对象转换：图片转浮动统计失败数量', () => {
+    const shapes = [
+        { ConvertToShape() { throw new Error('失败') } },
+        { ConvertToShape() { return { WrapFormat: {} } } }
+    ]
+    const inlineShapes = {
+        Count: shapes.length,
+        Item(index) { return shapes[index - 1] }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return { InlineShapes: inlineShapes } },
+            getApp() { return app },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true },
+        console: { warn() { } }
+    })
+    loadScript(sandbox, 'js/commands/objects.js')
+    sandbox.GwObjects.imagesToFloating()
+
+    assert.match(app.StatusBar, /已转换 1 张，1 张失败/)
+})
