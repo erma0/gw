@@ -9,7 +9,7 @@
                     <button id="btnAlignRight" label="右对齐" getImage="GetImage" onAction="OnAction" screentip="段落右对齐" supertip="清除缩进并右对齐，适合落款。" />
                     <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、固定行距和页脚距离，参数可在页面设置中修改。" />
                     <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" screentip="创建或更新公文样式" supertip="生成公文:标题、正文、各级标题等样式，供样式库选用。" />
-                    <button id="btnFullFormat" label="一键排版" keytip="P" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
+                    <button id="btnFullFormat" label="一键排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
                     <dialogBoxLauncher>
                         <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和页码位置，保存后「公文页面」使用新值。" />
                     </dialogBoxLauncher>
@@ -66,8 +66,8 @@
                         <button id="btnWesternTimes" label="西文改 Times New Roman" onAction="OnAction" screentip="西文和数字改为 Times New Roman" supertip="有选区时只处理选区，否则处理全文。" />
                     </menu>
                     <menu id="mnuChineseLatin" label="中英文" getImage="GetImage" screentip="中英文空格与标点转换" supertip="处理中文与英文、数字之间的空格，以及中英文标点互转。" >
-                        <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文与英文、数字之间插入空格" supertip="只在汉字与字母或数字相邻时加空格。" />
-                        <button id="clean.removeChineseLatinSpace" label="中英文去空格" getImage="GetImage" onAction="OnAction" screentip="删除中文与英文、数字之间的空格" supertip="只删除汉字与字母或数字之间的空格。" />
+                        <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文与英文之间插入空格" supertip="只在汉字与英文字母相邻时加空格。" />
+                        <button id="clean.removeChineseLatinSpace" label="中英文去空格" getImage="GetImage" onAction="OnAction" screentip="删除中文与英文之间的空格" supertip="只删除汉字与英文字母之间的空格。" />
                         <menuSeparator id="sepChineseLatin1" />
                         <button id="clean.punctuationToChinese" label="标点转中文" getImage="GetImage" onAction="OnAction" screentip="英文标点转为中文标点" supertip="同时处理数字之间的小数点。" />
                         <button id="clean.punctuationToEnglish" label="标点转英文" getImage="GetImage" onAction="OnAction" screentip="中文标点转为英文标点" supertip="句号仅在数字之间转换。" />
@@ -96,7 +96,7 @@
                     <button id="btnBracket" label="六角括号" getImage="GetImage" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
                     <button id="btnCheckbox" label="选择框" getImage="GetImage" onAction="OnAction" screentip="插入选择框□" supertip="插入一个空白方框。" />
                     <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" screentip="插入公章图片" supertip="选择图片后按设置插入或链接公章。" />
-                    <button id="btnPdfImport" label="插入 PDF" keytip="I" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
+                    <button id="btnPdfImport" label="插入 PDF" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
                 </group>
 
                 <group id="grpObjects" label="选择与图片">
@@ -117,7 +117,7 @@
 
                 <group id="grpClean" label="清理">
                     <separator id="sepGroup7" />
-                    <button id="btnCleanGuide" label="清理向导" keytip="C" getImage="GetImage" onAction="OnAction" screentip="勾选多项清理操作一次执行" supertip="适合收尾时集中清理，部分操作仍会单独确认。" />
+                    <button id="btnCleanGuide" label="清理向导" getImage="GetImage" onAction="OnAction" screentip="勾选多项清理操作一次执行" supertip="适合收尾时集中清理，部分操作仍会单独确认。" />
                     <menu id="mnuClean" label="批量清理" getImage="GetImage" screentip="空格、空行、断行、分页符等" supertip="清理前多数操作会要求确认。" >
                         <button id="clean.removeAllSpaces" label="删除所有空格" getImage="GetImage" onAction="OnAction" screentip="删除全文或选区的空白" supertip="包括半角、全角和制表符。" />
                         <button id="clean.removeSelectionSpaces" label="删除选区空格" getImage="GetImage" onAction="OnAction" screentip="只删除所选范围的半角空格" supertip="未选中时提示先选择范围。" />
