@@ -143,6 +143,7 @@
                     </menu>
                     <button id="btnRemoveTrailingBlank" label="删表后空页" getImage="GetImage" onAction="OnAction" screentip="压缩表格后的空白页" supertip="将表后空段行距和字号设为 1 磅。" />
                     <button id="btnRemoveGhost" label="删幽灵字符" getImage="GetImage" onAction="OnAction" screentip="删除零宽字符和不可见字符" supertip="清理从网页复制产生的干扰字符。" />
+                    <button id="btnReplaceRules" label="替换规则" getImage="GetImage" onAction="OnAction" screentip="编辑自定义替换规则" supertip="每行一条，格式：查找 =&gt; 替换。" />
                     <button id="btnAutoReplace" label="自定义替换" getImage="GetImage" onAction="OnAction" screentip="按替换规则批量替换" supertip="未配置规则时会打开替换规则设置。" />
                 </group>
 
@@ -182,11 +183,6 @@
                 <group id="grpSettings" label="设置">
                     <separator id="sepGroup10" />
                     <button id="btnGeneralSettings" label="常规设置" size="large" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
-                    <menu id="mnuSettings" label="其他设置" getImage="GetImage" screentip="页面、排版规则与替换规则" supertip="集中管理插件的专项设置。" >
-                        <button id="btnSettingsPage" label="页面与字体" onAction="OnAction" screentip="页边距、行数、字数与字体" supertip="保存后应用到当前文档。" />
-                        <button id="btnSettingsRules" label="排版规则" onAction="OnAction" screentip="标题与正文识别规则" supertip="调整后一键排版按新规则执行。" />
-                        <button id="btnSettingsReplace" label="替换规则" onAction="OnAction" screentip="自定义查找替换规则" supertip="每行一条，格式：查找 =&gt; 替换。" />
-                    </menu>
                 </group>
             </tab>
         </tabs>
