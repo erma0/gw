@@ -47,8 +47,8 @@
                         <button id="btnFontChange" label="指定字体替换…" onAction="OnAction" screentip="指定原字体和新字体" supertip="可手动输入，也可从本机已安装字体中选择。" />
                         <menuSeparator id="sepFont1" />
                         <button id="preset.fs2fsG" label="仿宋 → 仿宋_GB2312" onAction="OnAction" screentip="仿宋改为仿宋_GB2312" supertip="有选区时只处理选区，否则处理全文。" />
-                        <button id="preset.fsG2fs" label="仿宋_GB2312 → 仿宋" onAction="OnAction" screentip="仿宋_GB2312 改为仿宋" supertip="有选区时只处理选区，否则处理全文。" />
                         <button id="preset.kt2ktG" label="楷体 → 楷体_GB2312" onAction="OnAction" screentip="楷体改为楷体_GB2312" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.fsG2fs" label="仿宋_GB2312 → 仿宋" onAction="OnAction" screentip="仿宋_GB2312 改为仿宋" supertip="有选区时只处理选区，否则处理全文。" />
                         <button id="preset.ktG2kt" label="楷体_GB2312 → 楷体" onAction="OnAction" screentip="楷体_GB2312 改为楷体" supertip="有选区时只处理选区，否则处理全文。" />
                         <menuSeparator id="sepFont2" />
                         <button id="preset.fs2fsGbk" label="仿宋 → 方正仿宋_GBK" onAction="OnAction" screentip="仿宋改为方正仿宋_GBK" supertip="有选区时只处理选区，否则处理全文。" />
