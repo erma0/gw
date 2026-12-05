@@ -312,3 +312,115 @@ test('设置同步：rev 变化后重新读取设置', () => {
     store['xkl-gw-settings-v1:rev'] = '2'
     assert.equal(sandbox.GwSettings.get().fonts.body.name, '黑体')
 })
+
+test('一键排版：表格内段落按开关处理，规则编号可覆盖全局', () => {
+    function makeParagraph(text, inTable) {
+        return {
+            Range: {
+                Text: text + '\r',
+                Information(type) { return type === 12 ? (inTable ? 1 : 0) : 0 },
+                ListFormat: { ListString: '', RemoveNumbers() { } },
+                Font: {},
+                ParagraphFormat: {}
+            },
+            Format: { SpaceBefore: 0, SpaceAfter: 0 },
+            Style: { NameLocal: '正文' }
+        }
+    }
+
+    function run(includeTables, ruleAutoNumber) {
+        const paragraphs = [
+            makeParagraph('一、测试', true),
+            makeParagraph('正文内容', false)
+        ]
+        const headingCalls = []
+        const settings = {
+            fonts: {
+                title: { name: '方正小标宋', size: 22 },
+                title1: { name: '黑体', size: 16 },
+                title2: { name: '楷体', size: 16 },
+                title3: { name: '仿宋', size: 16 },
+                title4: { name: '仿宋', size: 16 },
+                body: { name: '仿宋', size: 16 },
+                head: { name: '黑体', size: 16 },
+                name: { name: '楷体', size: 16 },
+                foot: { name: '仿宋', size: 14 },
+                pageNumber: { name: '宋体', size: 14 }
+            },
+            rules: [],
+            rulesVersion: 3,
+            rulesIncludeTables: includeTables,
+            rulesAutoNumber: true
+        }
+        const app = {
+            ScreenUpdating: true,
+            StatusBar: '',
+            FontNames: {
+                Count: 9,
+                Item(index) {
+                    const names = Object.keys(settings.fonts).map(function (key) {
+                        return settings.fonts[key].name
+                    })
+                    return names[index - 1]
+                }
+            }
+        }
+        const selection = {
+            Characters: { Count: 1 },
+            Start: 0,
+            End: 0,
+            Text: '',
+            Paragraphs: {
+                Count: paragraphs.length,
+                Item(index) { return paragraphs[index - 1] }
+            }
+        }
+        const sandbox = createSandbox({
+            GwSettings: {
+                get() { return settings },
+                save() { }
+            },
+            GwApi: {
+                ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+                getSelection() { return selection },
+                getDocument() { return { Content: { Start: 0, End: 100 } } },
+                getApp() { return app },
+                hasSelection() { return true },
+                withUndo(name, action) { action() },
+                applyPageSetup() { },
+                setRangeFont(font, value) {
+                    font.Name = value.name
+                    font.Size = value.size
+                    font.Bold = value.bold ? 1 : 0
+                }
+            },
+            GwHeading: {
+                applyToRange(range, level) { headingCalls.push(level) },
+                syncAutoNumberFont(paragraph, level) { headingCalls.push(level) }
+            },
+            confirm() { return true },
+            console: { warn() { } }
+        })
+        loadScript(sandbox, 'js/rules.js')
+        if (ruleAutoNumber === false) {
+            settings.rules = sandbox.GwRules.getRules()
+            settings.rules.forEach(function (rule) {
+                if (rule.id === 'title1') rule.autoNumber = false
+            })
+        }
+        sandbox.GwRules.fullFormat()
+        return { paragraphs: paragraphs, headingCalls: headingCalls }
+    }
+
+    const skipped = run(false)
+    assert.equal(skipped.paragraphs[0].Range.Font.Name, undefined)
+    assert.equal(skipped.paragraphs[1].Range.Font.Name, '仿宋')
+    assert.equal(skipped.headingCalls.length, 0)
+
+    const included = run(true)
+    assert.equal(included.paragraphs[0].Range.Font.Name, '黑体')
+    assert.equal(included.headingCalls.length, 1)
+
+    const noAuto = run(true, false)
+    assert.equal(noAuto.headingCalls.length, 0)
+})
