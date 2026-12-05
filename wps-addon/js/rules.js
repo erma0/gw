@@ -426,6 +426,15 @@
         api.getApp().StatusBar = '公文样式已创建或更新，可在样式库中选用'
     }
 
+    let formatCaptionTimer = null
+
+    function clearFormatCaptionTimer() {
+        if (formatCaptionTimer !== null) {
+            clearTimeout(formatCaptionTimer)
+            formatCaptionTimer = null
+        }
+    }
+
     function openFullFormat() {
         fullFormatAsync().catch(function (e) {
             api.showError(e, '一键排版失败')
@@ -442,6 +451,30 @@
 
         const app = api.getApp()
         try { app.DisplayStatusBar = true } catch (e) { }
+        // WPS 文字不支持 StatusBar，进度改为显示在文档窗口标题上
+        let win = null
+        try { win = doc.ActiveWindow || app.ActiveWindow } catch (e) { }
+        const baseCaption = doc.Name
+        let baseAppCaption = ''
+        try { baseAppCaption = app.Caption } catch (e) { }
+        clearFormatCaptionTimer()
+        function restoreCaption() {
+            if (win) {
+                try { win.Caption = baseCaption } catch (e) { }
+            }
+            try { app.Caption = baseAppCaption } catch (e) { }
+        }
+        function scheduleCaptionRestore(delay) {
+            clearFormatCaptionTimer()
+            if (typeof setTimeout !== 'function') {
+                restoreCaption()
+                return
+            }
+            formatCaptionTimer = setTimeout(function () {
+                formatCaptionTimer = null
+                restoreCaption()
+            }, delay)
+        }
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
         const total = paragraphs.Count
         const settings = GwSettings.get()
@@ -451,7 +484,18 @@
         let lastProgressAt = 0
         function report(text) {
             try { app.StatusBar = text } catch (e) { }
-            try { app.ScreenRefresh() } catch (e) { }
+            // 关闭 ScreenUpdating 时标题不会重绘，短暂打开以刷新进度
+            try {
+                if (screenUpdating) app.ScreenUpdating = true
+                try { app.Caption = text } catch (e) { }
+                if (win) {
+                    try { win.Caption = text + ' - ' + baseCaption } catch (e) { }
+                }
+                try { app.ScreenRefresh() } catch (e) { }
+            } catch (e) {
+            } finally {
+                if (screenUpdating) { try { app.ScreenUpdating = false } catch (e) { } }
+            }
         }
 
         let screenUpdating = true
@@ -518,12 +562,16 @@
                     }
                 }
             })
+        } catch (e) {
+            restoreCaption()
+            throw e
         } finally {
             try { app.ScreenUpdating = screenUpdating } catch (e) { }
         }
 
         if (aborted) {
-            try { app.StatusBar = '排版已中止：文档内容发生变化' } catch (e) { }
+            report('排版已中止：文档内容发生变化')
+            scheduleCaptionRestore(3000)
             if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '中止')
             api.showError(new Error('排版过程中文档内容已变化，已中止，请重新执行一键排版。'),
                 '一键排版已中止')
@@ -538,6 +586,7 @@
         report('已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
             '排版' + (summary ? '：' + summary : '') +
             '（' + (elapsed / 1000).toFixed(1) + 's）')
+        scheduleCaptionRestore(2500)
         return { summary: summary }
     }
 
