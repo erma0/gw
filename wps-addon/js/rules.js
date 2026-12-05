@@ -419,16 +419,17 @@
         const total = paragraphs.Count
         if (!confirm('将按当前排版规则处理' + scope + '，共 ' + total + ' 段，是否继续？')) return
 
-        api.showDialog('/ui/format-progress.html', '一键排版', 420, 220)
+        fullFormatAsync().catch(function (e) {
+            api.showError(e, '一键排版失败')
+        })
     }
 
-    async function fullFormatAsync(options) {
-        const opts = options || {}
+    async function fullFormatAsync() {
         const selection = api.getSelection()
         const doc = api.getDocument()
         const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-        if (!checkMissingFonts(rules)) return { summary: '', canceled: true }
+        if (!checkMissingFonts(rules)) return { summary: '' }
 
         const app = api.getApp()
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
@@ -437,7 +438,6 @@
         const includeTables = settings.rulesIncludeTables === true
         const counts = {}
         let firstContentHandled = false
-        let canceled = false
 
         let screenUpdating = true
         try { screenUpdating = app.ScreenUpdating } catch (e) { }
@@ -448,10 +448,6 @@
 
             await api.withUndoAsync('规则化排版', async function () {
                 for (let i = 1; i <= total; i++) {
-                    if (opts.isCanceled && opts.isCanceled()) {
-                        canceled = true
-                        break
-                    }
                     const paragraph = paragraphs.Item(i)
 
                     try {
@@ -490,8 +486,9 @@
                         applyRule(matched, paragraph)
                     }
 
-                    if (opts.onProgress && (i % 10 === 0 || i === total)) {
-                        opts.onProgress(i, total, '正在排版 ' + i + '/' + total)
+                    if (i % 10 === 0 || i === total) {
+                        app.StatusBar = '正在排版 ' + i + '/' + total +
+                            '（' + Math.round((i / total) * 100) + '%）'
                     }
                     if (i % 10 === 0) {
                         await new Promise(function (resolve) { setTimeout(resolve, 0) })
@@ -505,11 +502,9 @@
         const summary = Object.keys(counts).map(function (name) {
             return name + ' ' + counts[name]
         }).join('、')
-        app.StatusBar = canceled
-            ? '已停止排版，可撤销'
-            : '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
-                '排版' + (summary ? '：' + summary : '')
-        return { summary: summary, canceled: canceled }
+        app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+            '排版' + (summary ? '：' + summary : '')
+        return { summary: summary }
     }
 
     function openEditor() {

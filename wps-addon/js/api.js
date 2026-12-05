@@ -228,13 +228,16 @@
     }
 
     function showDialog(path, title, width, height) {
-        const dpr = global.devicePixelRatio || 1
+        const ratio = Number(global.devicePixelRatio)
+        const dpr = ratio > 1 ? ratio : 1
         let w = Math.max(1, Math.round(width * dpr))
         let h = Math.max(1, Math.round(height * dpr))
         try {
             const screen = global.screen
-            if (screen && screen.availWidth) w = Math.min(w, Math.round(screen.availWidth * 0.95))
-            if (screen && screen.availHeight) h = Math.min(h, Math.round(screen.availHeight * 0.95))
+            const availW = screen && Number(screen.availWidth)
+            const availH = screen && Number(screen.availHeight)
+            if (availW > 320) w = Math.min(w, Math.round(availW * 0.95))
+            if (availH > 240) h = Math.min(h, Math.round(availH * 0.95))
         } catch (e) { }
         getApp().ShowDialog(getUrlPath() + path, title, w, h, true)
     }
