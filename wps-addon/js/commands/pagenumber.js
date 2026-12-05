@@ -74,7 +74,7 @@
                     if (mode === 'center') insertIntoFooter(footer, 1)
                     else if (mode === 'right') insertIntoFooter(footer, 2)
                     // 外侧页码：偶数页靠左，奇数页和首页靠右
-                    else if (types[j] === 2) insertIntoFooter(footer, 0, { left: 1 })
+                    else if (types[j] === 3) insertIntoFooter(footer, 0, { left: 1 })
                     else insertIntoFooter(footer, 2, { right: 1 })
                 } catch (e) {
                     console.warn('补充节页码失败', e)

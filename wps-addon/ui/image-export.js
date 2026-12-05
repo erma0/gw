@@ -72,7 +72,8 @@
 
             const canvas = document.createElement('canvas')
             const context = canvas.getContext('2d')
-            const scale = Number(GwSettings.get().general.imageScale) || 2
+            const raw = Number(GwSettings.get().general.imageScale)
+            const scale = raw === 0 ? 1 : (raw > 0 ? raw : 2)
 
             for (let i = 1; i <= pdf.numPages; i++) {
                 if (canceled) break

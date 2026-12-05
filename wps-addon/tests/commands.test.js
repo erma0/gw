@@ -185,6 +185,7 @@ test('清理命令：幽灵字符按连续区间批量删除', () => {
     assert.match(app.StatusBar, /已删除 2 个幽灵字符/)
 })
 
+
 test('页码清理：只删除 PAGE 域和残留破折号', () => {
     const deletedFields = []
     const deletedRanges = []
@@ -251,6 +252,82 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
     assert.deepEqual(deletedFields, ['PAGE'])
     assert.deepEqual(deletedRanges, [[30, 34]])
     assert.match(app.StatusBar, /已删除页码/)
+})
+
+test('外侧页码：奇数页与首页靠右，偶数页靠左', () => {
+    const alignments = {}
+
+    function makeFooter(index) {
+        const paragraphFormat = {}
+        Object.defineProperty(paragraphFormat, 'Alignment', {
+            get() { return alignments[index] },
+            set(value) { alignments[index] = value }
+        })
+        const fields = []
+        const range = {
+            Start: 0,
+            End: 10,
+            ParagraphFormat: paragraphFormat,
+            Font: {},
+            Fields: {
+                get Count() { return fields.length },
+                Item(fieldIndex) { return fields[fieldIndex - 1] },
+                Add() {
+                    fields.push({ Type: 33, Code: { Text: 'PAGE \\* Arabic' }, Result: { End: 0 } })
+                }
+            },
+            SetRange(start, end) {
+                this.Start = start
+                this.End = end
+            },
+            InsertAfter(text) {
+                this.End += String(text).length
+            }
+        }
+        return { Range: range, LinkToPrevious: false }
+    }
+
+    const footers = { 1: makeFooter(1), 2: makeFooter(2), 3: makeFooter(3) }
+    const section = {
+        PageSetup: {},
+        Footers: {
+            Item(index) {
+                if (!footers[index]) throw new Error('没有更多页脚')
+                return footers[index]
+            }
+        }
+    }
+    const doc = {
+        PageSetup: {},
+        ComputeStatistics() { return 2 },
+        Sections: { Count: 1, Item() { return section } }
+    }
+    const app = { StatusBar: '' }
+    const settings = {
+        page: { pageNumberMode: 'outside' },
+        fonts: { pageNumber: { name: '宋体', size: 14, bold: false, italic: false } }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { fieldPage: 33 },
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() },
+            showError() { throw new Error('不应触发页码校验失败') }
+        },
+        GwSettings: {
+            get() { return settings },
+            save() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/pagenumber.js')
+
+    sandbox.GwPageNumber.addOutside()
+
+    assert.equal(alignments[1], 2)
+    assert.equal(alignments[2], 2)
+    assert.equal(alignments[3], 0)
+    assert.match(app.StatusBar, /已设置外侧页码/)
 })
 
 test('公章：每节页眉盖章跳过链接页眉', () => {
