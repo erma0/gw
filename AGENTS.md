@@ -128,7 +128,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 没有可靠的 `SelectSimilarFormatting` 多区域选择，已退化为查找下一个同格式文本。
 - 图片副本默认用临时 PDF + 本地 PDF.js 渲染；标准清晰度改用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI，类型声明和 COM 实测可用，官方在线文档未单列）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页图片同样用原生 `SaveAsPNG`，不可用时回退高清图片副本。JS 无法解码 EMF。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
-- Ribbon `keytip` 在 WPS JS 加载项下实测无效，已移除；不要在 `ribbon.xml` 中重复添加。
+- Ribbon `keytip` 已按需求主动移除，并非兼容性问题；除明确要求外不要补回。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。
 - WPS 与 Word 行为不完全一致，关键接口先做特性检测和最小实机验证。
