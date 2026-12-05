@@ -150,6 +150,18 @@
         return !!(selection.Characters && selection.Characters.Count > 1)
     }
 
+    function assignIfChanged(target, key, value, tolerance) {
+        try {
+            const current = target[key]
+            if (tolerance !== undefined) {
+                if (Math.abs(Number(current) - Number(value)) < tolerance) return
+            } else if (current === value) {
+                return
+            }
+        } catch (e) { }
+        target[key] = value
+    }
+
     function applyBaseFonts(gongwenLayout) {
         const doc = getDocument()
         const settings = getSettings()
@@ -157,20 +169,20 @@
         if (!bodyFont) return
 
         const layout = typeof gongwenLayout === 'boolean' ? gongwenLayout : settings.page.gongwenLayout
-        const normal = doc.Styles.Item(-1)
-        normal.Font.NameFarEast = bodyFont.name
+        const font = doc.Styles.Item(-1).Font
+        assignIfChanged(font, 'NameFarEast', bodyFont.name)
         if (settings.general.latinFont) {
-            normal.Font.NameAscii = settings.general.latinFont
-            try { normal.Font.NameOther = settings.general.latinFont } catch (e) { }
+            assignIfChanged(font, 'NameAscii', settings.general.latinFont)
+            try { assignIfChanged(font, 'NameOther', settings.general.latinFont) } catch (e) { }
         }
-        if (layout) normal.Font.Size = bodyFont.size
+        if (layout) assignIfChanged(font, 'Size', bodyFont.size)
     }
 
     function applyEmbedFonts(enabled) {
         const doc = getDocument()
         try {
-            doc.EmbedTrueTypeFonts = !!enabled
-            doc.SaveSubsetFonts = !!enabled
+            assignIfChanged(doc, 'EmbedTrueTypeFonts', !!enabled)
+            assignIfChanged(doc, 'SaveSubsetFonts', !!enabled)
         } catch (e) {
             console.warn('嵌入字体设置失败', e)
         }
@@ -198,28 +210,28 @@
                     const section = sections.Item(i)
                     const pageSetup = section.PageSetup
 
-                    pageSetup.TopMargin = app.MillimetersToPoints(cfg.top)
-                    pageSetup.BottomMargin = app.MillimetersToPoints(cfg.bottom)
-                    pageSetup.LeftMargin = app.MillimetersToPoints(cfg.left)
-                    pageSetup.RightMargin = app.MillimetersToPoints(cfg.right)
-                    pageSetup.FooterDistance = app.MillimetersToPoints(cfg.footer)
+                    assignIfChanged(pageSetup, 'TopMargin', app.MillimetersToPoints(cfg.top), 0.5)
+                    assignIfChanged(pageSetup, 'BottomMargin', app.MillimetersToPoints(cfg.bottom), 0.5)
+                    assignIfChanged(pageSetup, 'LeftMargin', app.MillimetersToPoints(cfg.left), 0.5)
+                    assignIfChanged(pageSetup, 'RightMargin', app.MillimetersToPoints(cfg.right), 0.5)
+                    assignIfChanged(pageSetup, 'FooterDistance', app.MillimetersToPoints(cfg.footer), 0.5)
 
                     if (pageSetup.Orientation === ENUM.orientPortrait) {
-                        pageSetup.PageWidth = app.CentimetersToPoints(21)
-                        pageSetup.PageHeight = app.CentimetersToPoints(29.7)
+                        assignIfChanged(pageSetup, 'PageWidth', app.CentimetersToPoints(21), 1)
+                        assignIfChanged(pageSetup, 'PageHeight', app.CentimetersToPoints(29.7), 1)
 
                         if (cfg.gongwenLayout) {
-                            try { pageSetup.LinesPage = cfg.lines } catch (e) { }
-                            try { pageSetup.CharsLine = cfg.chars } catch (e) { }
-                            pageSetup.LayoutMode = ENUM.layoutDefault
+                            try { assignIfChanged(pageSetup, 'LinesPage', cfg.lines) } catch (e) { }
+                            try { assignIfChanged(pageSetup, 'CharsLine', cfg.chars) } catch (e) { }
+                            assignIfChanged(pageSetup, 'LayoutMode', ENUM.layoutDefault)
                             const format = section.Range.ParagraphFormat
-                            try { format.SnapToGrid = false } catch (e) { }
-                            format.LineSpacingRule = ENUM.lineSpaceExactly
-                            format.LineSpacing = cfg.lineSpacing
+                            try { assignIfChanged(format, 'SnapToGrid', false) } catch (e) { }
+                            assignIfChanged(format, 'LineSpacingRule', ENUM.lineSpaceExactly)
+                            assignIfChanged(format, 'LineSpacing', cfg.lineSpacing, 0.5)
                         }
                     } else {
-                        pageSetup.PageWidth = app.CentimetersToPoints(29.7)
-                        pageSetup.PageHeight = app.CentimetersToPoints(21)
+                        assignIfChanged(pageSetup, 'PageWidth', app.CentimetersToPoints(29.7), 1)
+                        assignIfChanged(pageSetup, 'PageHeight', app.CentimetersToPoints(21), 1)
                     }
                 }
 
