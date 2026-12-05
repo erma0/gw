@@ -90,7 +90,7 @@
     }
 
     const ACTIONS = {
-        btnFullFormat: function () { global.GwQuick.fullFormat() },
+        btnFullFormat: function () { global.GwRules.openFullFormat() },
         btnTitleFormat: function () { global.GwFormat.setTitleFormat() },
         btnBodyFormat: function () { global.GwFormat.setBodyFormat() },
         btnDocStyles: function () { global.GwRules.createDocumentStyles() },
@@ -241,13 +241,26 @@
         return name ? ICON_DIR + name + '.png' : ''
     }
 
+    let pageCountCache = { key: '', time: 0, count: 0 }
+
+    function documentPageCount(doc) {
+        const key = doc.Path || doc.Name || ''
+        const now = Date.now()
+        if (key === pageCountCache.key && now - pageCountCache.time < 1000) {
+            return pageCountCache.count
+        }
+        const count = doc.ComputeStatistics(2)
+        pageCountCache = { key: key, time: now, count: count }
+        return count
+    }
+
     function GetEnabled(control) {
         const id = control && control.Id
         if (id === 'mnuCopy') {
             try { return !!api.getDocument().Path } catch (e) { return false }
         }
         if (id === 'btnPageOutside') {
-            try { return api.getDocument().ComputeStatistics(2) > 1 } catch (e) { return true }
+            try { return documentPageCount(api.getDocument()) > 1 } catch (e) { return true }
         }
         return true
     }

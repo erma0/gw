@@ -494,6 +494,110 @@
         }
     }
 
+    function openFullFormat() {
+        const selection = api.getSelection()
+        const doc = api.getDocument()
+        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
+        const scope = selectionOnly ? '所选范围' : '全文（含页面设置）'
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+
+        if (!checkMissingFonts(rules)) return
+
+        const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
+        const total = paragraphs.Count
+        if (!confirm('将按当前排版规则处理' + scope + '，共 ' + total + ' 段，是否继续？')) return
+
+        api.showDialog('/ui/format-progress.html', '一键排版', 420, 220)
+    }
+
+    async function fullFormatAsync(options) {
+        const opts = options || {}
+        const selection = api.getSelection()
+        const doc = api.getDocument()
+        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+        if (!checkMissingFonts(rules)) return { summary: '', canceled: true }
+
+        const app = api.getApp()
+        const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
+        const total = paragraphs.Count
+        const settings = GwSettings.get()
+        const includeTables = settings.rulesIncludeTables === true
+        const counts = {}
+        let firstContentHandled = false
+        let canceled = false
+
+        let screenUpdating = true
+        try { screenUpdating = app.ScreenUpdating } catch (e) { }
+        app.ScreenUpdating = false
+        app.StatusBar = '正在准备排版…'
+        try {
+            if (!selectionOnly) api.applyPageSetup()
+
+            await api.withUndoAsync('规则化排版', async function () {
+                for (let i = 1; i <= total; i++) {
+                    if (opts.isCanceled && opts.isCanceled()) {
+                        canceled = true
+                        break
+                    }
+                    const paragraph = paragraphs.Item(i)
+
+                    try {
+                        if (!includeTables && paragraph.Range.Information(api.ENUM.informationInTable)) continue
+                    } catch (e) { }
+
+                    const info = getParagraphInfo(paragraph)
+                    if (!info.text) continue
+
+                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
+                    firstContentHandled = true
+                    if (!matched) continue
+                    counts[matched.name] = (counts[matched.name] || 0) + 1
+
+                    if (matched.id === 'title') {
+                        try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                    }
+
+                    const autoNumber = matched.autoNumber === undefined
+                        ? settings.rulesAutoNumber
+                        : matched.autoNumber !== false
+                    if (autoNumber && /^title[1-4]$/.test(matched.id)) {
+                        const alreadyNumbered = !!info.listString || matches(matched, info.text)
+                        if (alreadyNumbered) {
+                            applyRule(matched, paragraph)
+                            GwHeading.syncAutoNumberFont(paragraph, Number(matched.id.slice(-1)))
+                        } else {
+                            GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
+                            applyRule(matched, paragraph, true)
+                        }
+                        try {
+                            paragraph.Format.SpaceBefore = 0
+                            paragraph.Format.SpaceAfter = 0
+                        } catch (e) { }
+                    } else {
+                        applyRule(matched, paragraph)
+                    }
+
+                    if (opts.onProgress && (i % 10 === 0 || i === total)) {
+                        opts.onProgress(i, total, '正在排版 ' + i + '/' + total)
+                    }
+                    if (i % 10 === 0) {
+                        await new Promise(function (resolve) { setTimeout(resolve, 0) })
+                    }
+                }
+            })
+        } finally {
+            try { app.ScreenUpdating = screenUpdating } catch (e) { }
+        }
+
+        const summary = Object.keys(counts).map(function (name) {
+            return name + ' ' + counts[name]
+        }).join('、')
+        app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+            '排版' + (summary ? '：' + summary : '')
+        return { summary: summary, canceled: canceled }
+    }
+
     function openEditor() {
         api.showDialog('/ui/rules.html', '排版规则', 760, 660)
     }
@@ -508,6 +612,8 @@
         applyBuiltin: applyBuiltin,
         createDocumentStyles: createDocumentStyles,
         fullFormat: fullFormat,
+        openFullFormat: openFullFormat,
+        fullFormatAsync: fullFormatAsync,
         openEditor: openEditor,
         getParagraphInfo: getParagraphInfo,
         isHeadingMatch: isHeadingMatch,

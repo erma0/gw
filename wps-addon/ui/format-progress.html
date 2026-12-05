@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>一键排版</title>
+    <link rel="stylesheet" href="base.css">
+    <style>
+        body { padding: 18px; }
+        .progress-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+        progress { flex: 1; height: 8px; }
+        footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+    </style>
+</head>
+<body>
+    <div class="section">
+        <div class="section-title">一键排版</div>
+        <p id="status" class="tip">正在准备…</p>
+        <div class="progress-row">
+            <progress id="bar" max="100" value="0"></progress>
+            <span id="percent">0%</span>
+        </div>
+    </div>
+    <footer>
+        <button id="cancel" class="ghost">取消</button>
+    </footer>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/rules.js"></script>
+    <script src="../js/commands/heading.js"></script>
+    <script src="format-progress.js"></script>
+</body>
+</html>

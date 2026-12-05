@@ -73,6 +73,16 @@
         }
     }
 
+    async function withUndoAsync(name, action) {
+        const undo = getApp().UndoRecord
+        if (undo) undo.StartCustomRecord(name)
+        try {
+            return await action()
+        } finally {
+            if (undo) undo.EndCustomRecord()
+        }
+    }
+
     function setRangeFont(rangeFont, font) {
         if (!rangeFont || !font) return
         const general = getSettings().general || {}
@@ -290,6 +300,7 @@
         getSelection: getSelection,
         withUndo: withUndo,
         withBulk: withBulk,
+        withUndoAsync: withUndoAsync,
         setFont: setFont,
         setRangeFont: setRangeFont,
         mmToPoints: mmToPoints,
