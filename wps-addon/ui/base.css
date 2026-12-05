@@ -452,7 +452,8 @@ button:disabled {
     text-overflow: ellipsis;
 }
 
-.combo-option:hover {
+.combo-option:hover,
+.combo-option.active {
     background: var(--accent-soft);
     color: var(--accent);
 }

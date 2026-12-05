@@ -119,6 +119,7 @@
         settings.rules = clone(rules)
         GwSettings.save(settings)
         regexCache = Object.create(null)
+        fontWarningShown = false
     }
 
     function resetRules() {
@@ -126,6 +127,7 @@
         settings.rules = clone(DEFAULT_RULES)
         GwSettings.save(settings)
         regexCache = Object.create(null)
+        fontWarningShown = false
         return settings.rules
     }
 

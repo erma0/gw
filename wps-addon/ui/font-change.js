@@ -51,9 +51,30 @@
         const combo = input.parentNode
         const toggle = combo.querySelector('.combo-toggle')
         const list = combo.querySelector('.combo-list')
+        let activeIndex = -1
 
-        input.addEventListener('focus', function () { openList(input) })
+        function options() {
+            return Array.prototype.slice.call(list.querySelectorAll('.combo-option'))
+        }
+
+        function setActive(index) {
+            const items = options()
+            items.forEach(function (item) { item.classList.remove('active') })
+            if (index < 0 || index >= items.length) {
+                activeIndex = -1
+                return
+            }
+            activeIndex = index
+            items[index].classList.add('active')
+            items[index].scrollIntoView({ block: 'nearest' })
+        }
+
+        input.addEventListener('focus', function () {
+            activeIndex = -1
+            openList(input)
+        })
         input.addEventListener('input', function () {
+            activeIndex = -1
             renderList(input, true)
             list.classList.add('open')
         })
@@ -63,8 +84,21 @@
                 e.preventDefault()
                 return
             }
-            if (e.key === 'Enter' && list.classList.contains('open')) {
-                const option = list.querySelector('.combo-option')
+            if (!list.classList.contains('open')) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                const items = options()
+                if (!items.length) return
+                if (e.key === 'ArrowDown') {
+                    setActive(activeIndex >= items.length - 1 ? 0 : activeIndex + 1)
+                } else {
+                    setActive(activeIndex <= 0 ? items.length - 1 : activeIndex - 1)
+                }
+                return
+            }
+            if (e.key === 'Enter') {
+                const items = options()
+                const option = items[activeIndex] || items[0]
                 if (option) input.value = option.textContent
                 closeLists()
                 e.preventDefault()
