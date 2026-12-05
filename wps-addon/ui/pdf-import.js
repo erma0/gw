@@ -70,11 +70,12 @@
         return bytes
     }
 
-    function writePng(dataUrl, pageNumber) {
+    function writeImage(dataUrl, pageNumber, format) {
         const fs = api.getApp().FileSystem
         const base64 = dataUrl.substring(dataUrl.indexOf(',') + 1)
         const binary = atob(base64)
-        const name = 'gw-pdf-' + Date.now() + '-' + pageNumber + '.png'
+        const ext = format === 'jpg' ? 'jpg' : 'png'
+        const name = 'gw-pdf-' + Date.now() + '-' + pageNumber + '.' + ext
         const path = api.joinPath(fs.tmpdir(), name)
         if (typeof fs.writeAsBinaryString === 'function') {
             fs.writeAsBinaryString(path, binary)
@@ -141,7 +142,7 @@
     }
 
     function setBusy(busy) {
-        ;['path', 'quality', 'pages', 'browse', 'apply'].forEach(function (id) {
+        ;['path', 'quality', 'pages', 'format', 'browse', 'apply'].forEach(function (id) {
             $(id).disabled = busy
         })
     }
@@ -189,8 +190,12 @@
                 alert('没有可插入的页码')
                 return
             }
+            if (pages.length > 50 && !confirm('将渲染 ' + pages.length + ' 页，可能耗时并占用较多内存，是否继续？')) {
+                return
+            }
 
             const scale = Number($('quality').value) || 2
+            const format = $('format').value === 'jpg' ? 'jpg' : 'png'
             const limit = contentSize()
             const canvas = document.createElement('canvas')
             const context = canvas.getContext('2d')
@@ -211,8 +216,12 @@
                 context.fillStyle = '#ffffff'
                 context.fillRect(0, 0, canvas.width, canvas.height)
                 await page.render({ canvasContext: context, viewport: viewport }).promise
+                try { page.cleanup() } catch (e) { }
 
-                const temp = writePng(canvas.toDataURL('image/png'), pages[i])
+                const dataUrl = format === 'jpg'
+                    ? canvas.toDataURL('image/jpeg', 0.9)
+                    : canvas.toDataURL('image/png')
+                const temp = writeImage(dataUrl, pages[i], format)
                 tempFiles.push(temp)
                 insertImage(temp, limit)
                 inserted++
@@ -247,13 +256,16 @@
         const path = pickPdf()
         if (path) $('path').value = path
     })
-    $('apply').addEventListener('click', run)
-    $('cancel').addEventListener('click', function () {
+    function cancel() {
         if (running) {
             canceled = true
             $('status').textContent = '正在停止，请稍候…'
             return
         }
         window.close()
-    })
+    }
+
+    $('apply').addEventListener('click', run)
+    $('cancel').addEventListener('click', cancel)
+    if (window.GwDialog) window.GwDialog.bind({ save: run, cancel: cancel })
 })(window)

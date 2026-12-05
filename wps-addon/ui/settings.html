@@ -7,11 +7,10 @@
 </head>
 <body>
     <div class="app">
-        <header class="tabs">
-            <button class="tab active" data-tab="page">页面</button>
-            <button class="tab" data-tab="rules">排版规则</button>
-            <button class="tab" data-tab="fonts">字体</button>
-            <button class="tab" data-tab="general">常规</button>
+        <header class="tabs" role="tablist" aria-label="设置分类">
+            <button class="tab active" data-tab="page" role="tab" aria-selected="true">页面</button>
+            <button class="tab" data-tab="fonts" role="tab" aria-selected="false">字体</button>
+            <button class="tab" data-tab="general" role="tab" aria-selected="false">常规</button>
         </header>
 
         <main class="content">
@@ -45,12 +44,7 @@
                     </div>
                 </div>
 
-                <p class="tip">保存后，功能区「公文页面」会按这里的页边距、固定行距和页脚距离一键应用。默认值：上 37、下 35、左 28、右 26 mm，固定行距 28 磅，页脚 24.7 mm。</p>
-                <p class="tip">修改页码位置后，保存只会更新文档中已有的页码，不会自动插入页码。</p>
-            </section>
-
-            <section id="rules" class="panel">
-                <iframe src="rules.html" title="排版规则"></iframe>
+                <p class="tip">默认：上 37、下 35、左 28、右 26 mm，页脚 24.7 mm，固定行距 28 磅。页码位置只更新已有页码，不会自动插入。</p>
             </section>
 
             <section id="fonts" class="panel">
@@ -69,8 +63,18 @@
                     <div class="section-title">常规</div>
                     <div class="form-grid single">
                         <label class="field"><span class="field-label">西文字体</span><input id="latinFont" list="fontList"></label>
-                        <label class="field"><span class="field-label">数字字体</span><input id="numberFont" list="fontList"></label>
                         <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
+                        <label class="field"><span class="field-label">图片副本清晰度</span>
+                            <select id="imageScale">
+                                <option value="1.5">标准</option>
+                                <option value="2" selected>高清</option>
+                                <option value="3">超清</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="check-row">
+                        <label class="check"><input id="redHeaderNumber" type="checkbox">插入红头时附带文号</label>
+                        <label class="check"><input id="rulesIncludeTables" type="checkbox">一键排版包含表格内段落</label>
                     </div>
                 </div>
 
@@ -96,6 +100,7 @@
     <script src="../js/api.js"></script>
     <script src="../js/commands/layout.js"></script>
     <script src="../js/commands/pagenumber.js"></script>
+    <script src="dialog.js"></script>
     <script src="settings-page.js"></script>
 </body>
 </html>

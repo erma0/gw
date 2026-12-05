@@ -67,14 +67,7 @@
     function openDialog(mode) {
         const info = DIALOGS[mode]
         if (!info) return
-        const dpr = global.devicePixelRatio || 1
-        api.getApp().ShowDialog(
-            api.getUrlPath() + '/ui/password.html?mode=' + mode,
-            info.title,
-            Math.round(460 * dpr),
-            Math.round((info.confirm ? 400 : 340) * dpr),
-            true
-        )
+        api.showDialog('/ui/password.html?mode=' + mode, info.title, 460, info.confirm ? 400 : 340)
     }
 
     function getDialogInfo(mode) {

@@ -44,6 +44,7 @@
                         </div>
                         <div class="check-row">
                             <label class="check"><input id="autoNumber" type="checkbox">识别到标题时自动编号（全局）</label>
+                            <label class="check"><input id="ruleAutoNumber" type="checkbox">该规则自动编号（覆盖全局）</label>
                         </div>
                     </div>
 
@@ -82,9 +83,12 @@
                                     <option value="0">左对齐</option>
                                     <option value="1">居中</option>
                                     <option value="2">右对齐</option>
+                                    <option value="3">两端对齐</option>
                                 </select>
                             </label>
                             <label class="field"><span class="field-label">首行缩进</span><input id="firstLineIndent" type="number" step="1"></label>
+                            <label class="field"><span class="field-label">段前（磅）</span><input id="spaceBefore" type="number" step="0.5"></label>
+                            <label class="field"><span class="field-label">段后（磅）</span><input id="spaceAfter" type="number" step="0.5"></label>
                             <label class="field"><span class="field-label">大纲级别</span>
                                 <select id="outlineLevel">
                                     <option value="10">正文</option>
@@ -128,6 +132,7 @@
     <script src="../js/settings.js"></script>
     <script src="../js/api.js"></script>
     <script src="../js/rules.js"></script>
+    <script src="dialog.js"></script>
     <script src="rules-page.js"></script>
 </body>
 </html>

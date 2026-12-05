@@ -59,6 +59,7 @@
         mnuFoot: 'rows-2',
         mnuRedHeader: 'flag',
         mnuClean: 'sparkles',
+        btnCleanGuide: 'wand-sparkles',
         mnuSecurity: 'shield-check',
         mnuHelp: 'circle-help',
         'clean.removeAllSpaces': 'eraser',
@@ -193,6 +194,7 @@
         const method = CLEAN_ACTIONS[id]
         ACTIONS['clean.' + id] = function () { global.GwClean[method]() }
     })
+    ACTIONS['btnCleanGuide'] = function () { global.GwClean.openCleanGuide() }
 
     ;[
         'fsG2fs',
@@ -227,12 +229,26 @@
 
     function OnAddinLoad(ribbonUI) {
         api.ribbon = ribbonUI
+        if (typeof api.cleanupTempFiles === 'function') {
+            try { api.cleanupTempFiles(24 * 60 * 60 * 1000) } catch (e) { }
+        }
         return true
     }
 
     function GetImage(control) {
         const name = IMAGE_MAP[control.Id]
         return name ? ICON_DIR + name + '.png' : ''
+    }
+
+    function GetEnabled(control) {
+        const id = control && control.Id
+        if (id === 'mnuCopy') {
+            try { return !!api.getDocument().Path } catch (e) { return false }
+        }
+        if (id === 'btnPageOutside') {
+            try { return api.getDocument().ComputeStatistics(2) > 1 } catch (e) { return true }
+        }
+        return true
     }
 
     function OnAction(control) {
@@ -251,5 +267,6 @@
 
     global.OnAddinLoad = OnAddinLoad
     global.GetImage = GetImage
+    global.GetEnabled = GetEnabled
     global.OnAction = OnAction
 })(window)

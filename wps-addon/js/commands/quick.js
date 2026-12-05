@@ -22,7 +22,7 @@
             return
         }
 
-        api.withUndo('删除表后空白页', function () {
+        api.withBulk('删除表后空白页', function () {
             tail.ParagraphFormat.LineSpacingRule = api.ENUM.lineSpaceExactly
             tail.ParagraphFormat.LineSpacing = 1
             tail.ParagraphFormat.SpaceBefore = 0
@@ -38,7 +38,7 @@
         const ranges = []
         let count = 0
 
-        api.withUndo('删除幽灵字符', function () {
+        api.withBulk('删除幽灵字符', function () {
             const paragraphs = doc.Paragraphs
             for (let p = paragraphs.Count; p >= 1; p--) {
                 const range = paragraphs.Item(p).Range
@@ -90,7 +90,7 @@
             }
         } catch (e) { }
 
-        if (selection.Type !== 2) {
+        if (!api.hasSelection(selection)) {
             selection.Words.Item(1).Select()
         }
 
@@ -128,19 +128,25 @@
         }
 
         const selection = api.getSelection()
-        let text = selection.Type === 2 && selection.Text.trim()
-            ? selection.Text
-            : api.getDocument().Content.Text
+        const doc = api.getDocument()
+        const content = doc.Content
+        const isSelection = api.hasSelection(selection)
+        const contentLength = Math.max(0, content.End - content.Start)
+        const selectionLength = isSelection ? Math.max(0, selection.Range.End - selection.Range.Start) : 0
+        const length = isSelection ? selectionLength : contentLength
+
+        if (length > 20000 && !confirm('朗读内容较长，将只朗读前 20000 个字符。继续？')) return
+
+        let text = isSelection
+            ? selection.Range.Text
+            : doc.Range(content.Start, content.Start + Math.min(contentLength, 20000)).Text
         text = text.replace(/[\r\a\v\f\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
 
         if (!text) {
             alert('没有可朗读的内容')
             return
         }
-        if (text.length > 20000) {
-            if (!confirm('内容较长，将只朗读前 20000 个字符。继续？')) return
-            text = text.substring(0, 20000)
-        }
+        if (text.length > 20000) text = text.substring(0, 20000)
 
         const utterance = new global.SpeechSynthesisUtterance(text)
         utterance.lang = 'zh-CN'

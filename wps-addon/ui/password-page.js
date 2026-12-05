@@ -37,9 +37,5 @@
     })
     document.getElementById('ok').addEventListener('click', submit)
     document.getElementById('cancel').addEventListener('click', function () { window.close() })
-    ;[password, confirmInput].forEach(function (input) {
-        input.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter') submit()
-        })
-    })
+    if (window.GwDialog) GwDialog.bind({ save: submit, cancel: function () { window.close() } })
 })(window)

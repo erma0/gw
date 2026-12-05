@@ -14,13 +14,7 @@
     }
 
     function loadFontList() {
-        try {
-            const fontNames = window.Application.FontNames
-            for (let i = 1; i <= fontNames.Count; i++) fonts.push(String(fontNames.Item(i)))
-            fonts.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
-        } catch (e) {
-            console.warn('读取字体列表失败', e)
-        }
+        fonts = GwApi.getInstalledFonts().slice()
     }
 
     function closeLists() {
@@ -64,7 +58,17 @@
             list.classList.add('open')
         })
         input.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') closeLists()
+            if (e.key === 'Escape') {
+                closeLists()
+                e.preventDefault()
+                return
+            }
+            if (e.key === 'Enter' && list.classList.contains('open')) {
+                const option = list.querySelector('.combo-option')
+                if (option) input.value = option.textContent
+                closeLists()
+                e.preventDefault()
+            }
         })
         toggle.addEventListener('click', function (e) {
             e.preventDefault()
@@ -130,9 +134,9 @@
         }
 
         try {
-            if (doChinese) GwFormat.fontSwitch(oldFont, newFont)
-            if (doNumber) GwFormat.replaceNumberFont(numberFont)
-            if (doLetter) GwFormat.replaceLetterFont(letterFont)
+            if (doChinese && GwFormat.fontSwitch(oldFont, newFont) === false) return
+            if (doNumber && GwFormat.replaceNumberFont(numberFont) === false) return
+            if (doLetter && GwFormat.replaceLetterFont(letterFont) === false) return
 
             const settings = GwSettings.get()
             if (doNumber) settings.general.numberFont = numberFont
@@ -147,6 +151,7 @@
 
     $('apply').addEventListener('click', apply)
     $('cancel').addEventListener('click', function () { window.close() })
+    if (window.GwDialog) window.GwDialog.bind({ save: apply, cancel: function () { window.close() } })
     ;['doChinese', 'doNumber', 'doLetter'].forEach(function (id) {
         $(id).addEventListener('change', syncDisabled)
     })

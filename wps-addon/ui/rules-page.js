@@ -4,6 +4,7 @@
     const originalSettings = GwSettings.get()
     const fontDraft = JSON.parse(JSON.stringify(originalSettings.fonts))
     let selected = 0
+    let dirty = false
 
     function current() {
         return rules[selected]
@@ -24,17 +25,11 @@
     }
 
     function loadFontList() {
-        try {
-            const fontNames = window.Application.FontNames
-            const names = []
-            for (let i = 1; i <= fontNames.Count; i++) names.push(fontNames.Item(i))
-            names.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
-            $('fontList').innerHTML = names.map(function (name) {
-                return '<option value="' + escapeHtml(name) + '"></option>'
-            }).join('')
-        } catch (e) {
-            console.warn('读取字体列表失败', e)
-        }
+        const names = GwApi.getInstalledFonts()
+        if (!names.length) return
+        $('fontList').innerHTML = names.map(function (name) {
+            return '<option value="' + escapeHtml(name) + '"></option>'
+        }).join('')
     }
 
     function renderList() {
@@ -50,7 +45,7 @@
         $('ruleList').querySelectorAll('.rule-item').forEach(function (item) {
             item.addEventListener('click', function (event) {
                 if (event.target.classList.contains('rule-enabled')) return
-                if (!readForm(true)) return
+                readForm(false)
                 selected = Number(item.getAttribute('data-index'))
                 renderList()
                 fillForm()
@@ -60,6 +55,8 @@
             checkbox.addEventListener('change', function () {
                 const index = Number(checkbox.closest('.rule-item').getAttribute('data-index'))
                 rules[index].enabled = checkbox.checked
+                if (index === selected) $('ruleEnabled').checked = checkbox.checked
+                dirty = true
                 $('status').textContent = ''
             })
         })
@@ -82,9 +79,14 @@
         $('fontItalic').checked = !!font.italic
         $('alignment').value = String(paragraph.alignment === undefined ? 0 : paragraph.alignment)
         $('firstLineIndent').value = paragraph.firstLineIndent === undefined ? 0 : paragraph.firstLineIndent
+        $('spaceBefore').value = paragraph.spaceBefore === undefined ? 0 : paragraph.spaceBefore
+        $('spaceAfter').value = paragraph.spaceAfter === undefined ? 0 : paragraph.spaceAfter
         $('outlineLevel').value = String(paragraph.outlineLevel === undefined ? 10 : paragraph.outlineLevel)
         $('lineSpacingRule').value = paragraph.lineSpacingRule === undefined ? '' : String(paragraph.lineSpacingRule)
         $('lineSpacing').value = paragraph.lineSpacing === undefined ? '' : paragraph.lineSpacing
+        $('ruleAutoNumber').checked = rule.autoNumber === undefined
+            ? !!originalSettings.rulesAutoNumber
+            : rule.autoNumber !== false
 
         updateControlState()
         $('deleteRule').disabled = !!rule.builtin
@@ -96,6 +98,17 @@
         const isRegex = $('matchType').value === 'regex'
         $('pattern').disabled = !isRegex
         $('lineSpacing').disabled = $('lineSpacingRule').value === ''
+    }
+
+    function refreshCurrentItem() {
+        const rule = current()
+        if (!rule) return
+        const row = $('ruleList').querySelector('.rule-item[data-index="' + selected + '"]')
+        if (!row) return
+        const name = row.querySelector('.name')
+        if (name) name.textContent = rule.name || ''
+        const enabled = row.querySelector('.rule-enabled')
+        if (enabled) enabled.checked = rule.enabled !== false
     }
 
     function readForm(showErrors) {
@@ -111,6 +124,8 @@
         const pattern = $('pattern').value
         const fontSize = Number($('fontSize').value)
         const firstLineIndent = Number($('firstLineIndent').value)
+        const spaceBefore = Number($('spaceBefore').value)
+        const spaceAfter = Number($('spaceAfter').value)
         const lineSpacing = $('lineSpacing').value === '' ? null : Number($('lineSpacing').value)
 
         if (!name) return fail('规则名称不能为空')
@@ -119,6 +134,12 @@
         }
         if (!Number.isFinite(firstLineIndent) || firstLineIndent < 0 || firstLineIndent > 20) {
             return fail('首行缩进必须是 0-20 字符')
+        }
+        if (!Number.isFinite(spaceBefore) || spaceBefore < 0 || spaceBefore > 200) {
+            return fail('段前必须是 0-200 磅')
+        }
+        if (!Number.isFinite(spaceAfter) || spaceAfter < 0 || spaceAfter > 200) {
+            return fail('段后必须是 0-200 磅')
         }
         if (lineSpacing !== null && (!Number.isFinite(lineSpacing) || lineSpacing < 1 || lineSpacing > 200)) {
             return fail('行距必须是 1-200 磅')
@@ -152,15 +173,18 @@
         rule.paragraph = {
             alignment: Number($('alignment').value),
             firstLineIndent: firstLineIndent,
+            spaceBefore: spaceBefore,
+            spaceAfter: spaceAfter,
             outlineLevel: Number($('outlineLevel').value)
         }
         if ($('lineSpacingRule').value !== '') {
             rule.paragraph.lineSpacingRule = Number($('lineSpacingRule').value)
             if (lineSpacing !== null) rule.paragraph.lineSpacing = lineSpacing
         }
+        rule.autoNumber = $('ruleAutoNumber').checked
 
         $('status').textContent = ''
-        renderList()
+        refreshCurrentItem()
         return rule
     }
 
@@ -172,6 +196,7 @@
             settings.fonts = fontDraft
             settings.rulesAutoNumber = $('autoNumber').checked
             GwSettings.save(settings)
+            dirty = false
             $('status').textContent = '已保存'
         } catch (e) {
             GwApi.showError(e, '保存规则失败')
@@ -190,9 +215,10 @@
             pattern: '',
             fontRole: 'custom',
             font: { name: bodyFont.name, size: bodyFont.size, bold: false, italic: false },
-            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 10 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
         })
         selected = rules.length - 1
+        dirty = true
         renderList()
         fillForm()
     }
@@ -203,6 +229,7 @@
         if (!confirm('删除规则“' + rule.name + '”？')) return
         rules.splice(selected, 1)
         selected = Math.max(0, selected - 1)
+        dirty = true
         renderList()
         fillForm()
     }
@@ -215,6 +242,7 @@
         rules[selected] = rules[target]
         rules[target] = temp
         selected = target
+        dirty = true
         renderList()
         fillForm()
     }
@@ -223,16 +251,18 @@
         if (!confirm('恢复默认排版规则？\n点击“保存”后才会真正生效。')) return
         rules = JSON.parse(JSON.stringify(GwRules.DEFAULT_RULES))
         selected = 0
+        dirty = true
         renderList()
         fillForm()
     }
 
-    document.querySelectorAll('#ruleName,#pattern,#fontName,#fontSize,#fontBold,#fontItalic,#alignment,#firstLineIndent,#outlineLevel,#lineSpacing,#lineSpacingRule').forEach(function (element) {
-        element.addEventListener('input', function () { readForm(); updateControlState() })
-        element.addEventListener('change', function () { readForm(); updateControlState() })
+    document.querySelectorAll('#ruleName,#ruleEnabled,#ruleAutoNumber,#pattern,#fontName,#fontSize,#fontBold,#fontItalic,#alignment,#firstLineIndent,#spaceBefore,#spaceAfter,#outlineLevel,#lineSpacing,#lineSpacingRule').forEach(function (element) {
+        element.addEventListener('input', function () { dirty = true; readForm(); updateControlState() })
+        element.addEventListener('change', function () { dirty = true; readForm(); updateControlState() })
     })
 
     $('matchType').addEventListener('change', function () {
+        dirty = true
         readForm(false)
         updateControlState()
     })
@@ -240,6 +270,7 @@
     $('fontRole').addEventListener('change', function () {
         const rule = current()
         if (!rule) return
+        dirty = true
 
         const previousRole = rule.fontRole
         const editedFont = {
@@ -275,17 +306,15 @@
     $('moveDown').addEventListener('click', function () { move(1) })
     $('resetRules').addEventListener('click', reset)
     $('save').addEventListener('click', save)
-    $('close').addEventListener('click', function () {
-        if (window.parent && window.parent !== window) {
-            try {
-                window.parent.close()
-                return
-            } catch (e) {
-                console.warn('关闭设置窗口失败', e)
-            }
-        }
+    $('close').addEventListener('click', closeDialog)
+
+    function closeDialog() {
+        if (dirty && !confirm('有未保存的修改，确定关闭？')) return
         window.close()
-    })
+    }
+
+    $('autoNumber').addEventListener('change', function () { dirty = true })
+    if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: closeDialog })
 
     $('autoNumber').checked = !!GwSettings.get().rulesAutoNumber
     loadFontList()

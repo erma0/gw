@@ -23,7 +23,29 @@ function readControls() {
 function loadRibbon() {
     const warnings = []
     const errors = []
-    const sandbox = createSandbox({
+    const callable = new Proxy({}, {
+        get() {
+            return function () { }
+        }
+    })
+    const globals = {
+        GwQuick: callable,
+        GwFormat: callable,
+        GwRules: callable,
+        GwLayout: callable,
+        GwHeading: callable,
+        GwInsert: callable,
+        GwSeal: callable,
+        GwPageNumber: callable,
+        GwObjects: callable,
+        GwClean: callable,
+        GwExport: callable,
+        GwSecurity: callable,
+        GwSettings: {
+            get() { return { replaceRules: [] } }
+        }
+    }
+    const sandbox = createSandbox(Object.assign(globals, {
         GwApi: {
             showError(err) { errors.push(err) },
             ribbon: null
@@ -33,7 +55,7 @@ function loadRibbon() {
             error() {},
             warn(message) { warnings.push(String(message)) }
         }
-    })
+    }))
     loadScript(sandbox, 'js/ribbon.js')
     return { sandbox: sandbox, warnings: warnings, errors: errors }
 }
@@ -49,13 +71,14 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     const ids = controls.map(function (item) { return item.id })
     assert.equal(new Set(ids).size, ids.length, '存在重复控件 id')
 
-    const { sandbox, warnings } = loadRibbon()
+    const { sandbox, warnings, errors } = loadRibbon()
     controls.forEach(function (item) {
         if (item.tag === 'menu') return
         assert.match(item.attrs, /onAction="OnAction"/, item.id + ' 缺少 onAction')
         sandbox.OnAction({ Id: item.id })
     })
     assert.deepEqual(warnings, [], '有按钮未注册到 ACTIONS')
+    assert.deepEqual(errors, [], '存在无法执行的功能区命令')
 
     sandbox.OnAction({ Id: 'btnNotExist' })
     assert.equal(warnings.length, 1, '未注册控件应输出警告')

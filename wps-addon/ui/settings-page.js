@@ -15,6 +15,8 @@
     const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lineSpacing']
 
     let settings = clone(GwSettings.get())
+    const original = clone(settings)
+    let dirty = false
 
     function clone(value) {
         return JSON.parse(JSON.stringify(value))
@@ -51,8 +53,10 @@
     function fillGeneral() {
         const general = settings.general
         $('latinFont').value = general.latinFont
-        $('numberFont').value = general.numberFont
+        $('redHeaderNumber').checked = general.redHeaderNumber !== false
+        $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
         $('speakRate').value = general.speakRate || 1
+        $('imageScale').value = String(general.imageScale || 2)
         $('replaceRules').value = (settings.replaceRules || []).join('\n')
     }
 
@@ -71,17 +75,11 @@
     }
 
     function loadFontList() {
-        try {
-            const fontNames = window.Application.FontNames
-            const names = []
-            for (let i = 1; i <= fontNames.Count; i++) names.push(fontNames.Item(i))
-            names.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
-            $('fontList').innerHTML = names.map(function (name) {
-                return '<option value="' + escapeHtml(name) + '"></option>'
-            }).join('')
-        } catch (e) {
-            console.warn('读取字体列表失败', e)
-        }
+        const names = GwApi.getInstalledFonts()
+        if (!names.length) return
+        $('fontList').innerHTML = names.map(function (name) {
+            return '<option value="' + escapeHtml(name) + '"></option>'
+        }).join('')
     }
 
     function invalidNumber(value, min, max, integer) {
@@ -119,8 +117,10 @@
 
         const general = settings.general
         general.latinFont = $('latinFont').value.trim()
-        general.numberFont = $('numberFont').value.trim()
+        general.redHeaderNumber = $('redHeaderNumber').checked
         general.speakRate = readNumber('speakRate', 1)
+        general.imageScale = Number($('imageScale').value) || 2
+        settings.rulesIncludeTables = $('rulesIncludeTables').checked
 
         const replaceRules = $('replaceRules').value
             .split(/\r?\n/)
@@ -136,8 +136,8 @@
         }
         settings.replaceRules = replaceRules
 
-        if (!general.latinFont || !general.numberFont) {
-            alert('西文字体和数字字体不能为空')
+        if (!general.latinFont) {
+            alert('西文字体不能为空')
             return null
         }
         if (invalidNumber(general.speakRate, 0.5, 2, false)) {
@@ -170,33 +170,81 @@
         return settings
     }
 
+    function pageLayoutChanged(next, previous) {
+        return ['top', 'bottom', 'left', 'right', 'footer', 'lineSpacing', 'gongwenLayout']
+            .some(function (key) { return next[key] !== previous[key] })
+    }
+
+    function fontsChanged(next, previous) {
+        return FONT_ROLES.some(function (role) {
+            const a = next[role.key] || {}
+            const b = previous[role.key] || {}
+            return a.name !== b.name || a.size !== b.size ||
+                a.bold !== b.bold || a.italic !== b.italic
+        })
+    }
+
+    function closeDialog() {
+        if (dirty && !confirm('有未保存的修改，确定关闭？')) return
+        window.close()
+    }
+
+    function invalidateRibbon() {
+        const hosts = [window, window.parent, window.opener]
+        for (let i = 0; i < hosts.length; i++) {
+            try {
+                const host = hosts[i]
+                if (host && host.GwApi && typeof host.GwApi.invalidateRibbon === 'function' &&
+                    host.GwApi.invalidateRibbon()) return
+            } catch (e) { }
+        }
+        try {
+            if (window.Application && window.Application.ribbonUI) {
+                window.Application.ribbonUI.Invalidate()
+            }
+        } catch (e) {
+            console.warn('刷新功能区失败', e)
+        }
+    }
+
     function save() {
         const result = collect()
         if (!result) return
 
+        const layoutChanged = pageLayoutChanged(result.page, original.page)
+        const embedChanged = result.page.embedFonts !== original.page.embedFonts
+        const fontChanged = fontsChanged(result.fonts, original.fonts)
+        const latinChanged = result.general.latinFont !== original.general.latinFont
+        const pageNumberChanged = result.page.pageNumberMode !== original.page.pageNumberMode
+
         GwSettings.save(result)
         try {
-            GwLayout.applyPageSetup()
+            if (layoutChanged) GwLayout.applyPageSetup()
+            else {
+                if (fontChanged || latinChanged) GwApi.applyBaseFonts()
+                if (embedChanged) GwApi.applyEmbedFonts(result.page.embedFonts)
+            }
         } catch (e) {
-            GwApi.showError(e, '页面设置已保存，但应用到当前文档失败')
+            GwApi.showError(e, '设置已保存，但应用到当前文档失败')
             return
         }
-        try {
-            if (GwPageNumber && GwPageNumber.applyFromSettings) GwPageNumber.applyFromSettings()
-        } catch (e) {
-            console.warn('应用页码设置失败', e)
+        if (pageNumberChanged) {
+            try {
+                if (GwPageNumber && GwPageNumber.applyFromSettings) GwPageNumber.applyFromSettings()
+            } catch (e) {
+                console.warn('应用页码设置失败', e)
+            }
         }
-        try {
-            if (window.Application.ribbonUI) window.Application.ribbonUI.Invalidate()
-        } catch (e) {
-            console.warn('刷新功能区失败', e)
-        }
+        invalidateRibbon()
+        dirty = false
         window.close()
     }
 
     function showTab(name) {
         document.querySelectorAll('.tab').forEach(function (tab) {
-            tab.classList.toggle('active', tab.getAttribute('data-tab') === name)
+            const active = tab.getAttribute('data-tab') === name
+            tab.classList.toggle('active', active)
+            tab.setAttribute('aria-selected', active ? 'true' : 'false')
         })
         document.querySelectorAll('.panel').forEach(function (panel) {
             panel.classList.toggle('active', panel.id === name)
@@ -204,11 +252,22 @@
     }
 
     function reset() {
-        if (!confirm('恢复默认设置？\n点击“保存”后才会真正生效。')) return
+        if (!confirm('恢复默认设置？\n仅重置页面、字体和常规选项，排版规则、公章和自动编号设置会保留。')) return
+        const preserved = {
+            rules: clone(settings.rules),
+            rulesVersion: settings.rulesVersion,
+            seal: clone(settings.seal),
+            rulesAutoNumber: settings.rulesAutoNumber,
+            replaceRules: clone(settings.replaceRules)
+        }
         settings = clone(GwSettings.DEFAULTS)
+        ;['rules', 'rulesVersion', 'seal', 'rulesAutoNumber', 'replaceRules'].forEach(function (key) {
+            if (preserved[key] !== undefined) settings[key] = preserved[key]
+        })
         fillPage()
         fillGeneral()
         renderFonts()
+        dirty = true
     }
 
     function bind() {
@@ -216,8 +275,11 @@
             tab.addEventListener('click', function () { showTab(tab.getAttribute('data-tab')) })
         })
         $('save').addEventListener('click', save)
-        $('cancel').addEventListener('click', function () { window.close() })
+        $('cancel').addEventListener('click', closeDialog)
         $('reset').addEventListener('click', reset)
+        document.addEventListener('input', function () { dirty = true })
+        document.addEventListener('change', function () { dirty = true })
+        if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: closeDialog })
     }
 
     fillPage()
@@ -227,5 +289,5 @@
     bind()
 
     const initialTab = new URLSearchParams(location.search).get('tab')
-    if (initialTab) showTab(initialTab)
+    if (initialTab && document.getElementById(initialTab)) showTab(initialTab)
 })(window)

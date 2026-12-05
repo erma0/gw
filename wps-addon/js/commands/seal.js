@@ -55,21 +55,28 @@
 
         const link = options.mode === 'link'
 
-        api.withUndo('插入公章', function () {
+        api.withBulk('插入公章', function () {
             if (options.everyPage) {
                 const sections = doc.Sections
                 for (let i = 1; i <= sections.Count; i++) {
                     const section = sections.Item(i)
-                    const header = section.Headers.Item(1)
+                    const types = [1]
+                    try {
+                        if (section.PageSetup.DifferentFirstPageHeaderFooter) types.push(2)
+                        if (section.PageSetup.OddAndEvenPagesHeaderFooter) types.push(3)
+                    } catch (e) { }
 
-                    if (i > 1) {
-                        let linked = false
-                        try { linked = header.LinkToPrevious } catch (e) { }
-                        if (linked) continue
+                    for (let t = 0; t < types.length; t++) {
+                        const header = section.Headers.Item(types[t])
+                        if (i > 1) {
+                            let linked = false
+                            try { linked = header.LinkToPrevious } catch (e) { }
+                            if (linked) continue
+                        }
+
+                        const shape = header.Shapes.AddPicture(path, link, !link)
+                        positionShape(shape, section.PageSetup, options)
                     }
-
-                    const shape = header.Shapes.AddPicture(path, link, !link)
-                    positionShape(shape, section.PageSetup, options)
                 }
                 return
             }
@@ -95,14 +102,7 @@
     }
 
     function openDialog() {
-        const dpr = global.devicePixelRatio || 1
-        api.getApp().ShowDialog(
-            api.getUrlPath() + '/ui/seal.html',
-            '插入公章',
-            Math.round(520 * dpr),
-            Math.round(500 * dpr),
-            true
-        )
+        api.showDialog('/ui/seal.html', '插入公章', 520, 500)
     }
 
     global.GwSeal = {

@@ -44,22 +44,6 @@
         })
     }
 
-    function isEmphasisMarkPressed() {
-        try {
-            return api.getSelection().Font.EmphasisMark === api.ENUM.emphasisUnderSolidCircle
-        } catch (e) {
-            return false
-        }
-    }
-
-    function isHiddenPressed() {
-        try {
-            return api.getSelection().Font.Hidden !== 0
-        } catch (e) {
-            return false
-        }
-    }
-
     function replaceInRange(target, findText, replaceText, wildcard, fontName) {
         const find = target.Find
         find.ClearFormatting()
@@ -71,12 +55,14 @@
         find.Execute(findText, false, false, !!wildcard, false, false, true, 0, true, replaceText, 2)
     }
 
-    function fontSwitch(oldFont, newFont) {
+    function fontSwitch(oldFont, newFont, skipConfirm) {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
+        if (!selectionOnly && !skipConfirm &&
+            !confirm('未选定范围，将替换全文中的字体“' + oldFont + '”。\n继续执行？')) return false
         const target = selectionOnly ? selection : api.getDocument().Content
 
-        api.withUndo('替换字体', function () {
+        api.withBulk('替换字体', function () {
             const find = target.Find
             find.ClearFormatting()
             find.Font.NameFarEast = oldFont
@@ -85,26 +71,29 @@
             find.Execute('', false, false, false, false, false, true, selectionOnly ? 0 : 1, true, '', 2)
         })
         api.getApp().StatusBar = '字体' + oldFont + '已替换为' + newFont
+        return true
     }
 
     function replaceAsciiFont(findText, fontName, undoName) {
         if (!fontName) return
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
+        if (!selectionOnly && !confirm('未选定范围，将对全文执行“' + undoName + '”。\n继续执行？')) return false
         const target = selectionOnly ? selection : api.getDocument().Content
 
-        api.withUndo(undoName, function () {
+        api.withBulk(undoName, function () {
             replaceInRange(target, findText, '^&', true, fontName)
         })
         api.getApp().StatusBar = undoName + '完成：' + fontName
+        return true
     }
 
     function replaceNumberFont(fontName) {
-        replaceAsciiFont('[0-9]', fontName, '数字字体替换')
+        return replaceAsciiFont('[0-9]', fontName, '数字字体替换')
     }
 
     function replaceLetterFont(fontName) {
-        replaceAsciiFont('[a-zA-Z]', fontName, '字母字体替换')
+        return replaceAsciiFont('[a-zA-Z]', fontName, '字母字体替换')
     }
 
     const FONT_PRESETS = {
@@ -127,8 +116,11 @@
     function applyFontPreset(key) {
         const pairs = FONT_PRESETS[key]
         if (!pairs) return
+        const batch = pairs.length > 1
+        if (batch && !api.hasSelection(api.getSelection()) &&
+            !confirm('未选定范围，将替换全文中的相关字体。\n继续执行？')) return
         pairs.forEach(function (pair) {
-            fontSwitch(pair[0], pair[1])
+            fontSwitch(pair[0], pair[1], batch)
         })
     }
 
@@ -136,10 +128,11 @@
         if (!fontName) return
 
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
+        if (!selectionOnly && !confirm('未选定范围，将把全文西文和数字字体改为 ' + fontName + '。\n继续执行？')) return
         const target = selectionOnly ? selection : api.getDocument().Content
 
-        api.withUndo('西文字体替换', function () {
+        api.withBulk('西文字体替换', function () {
             replaceInRange(target, '[A-Za-z]', '^&', true, fontName)
             replaceInRange(target, '[0-9]', '^&', true, fontName)
         })
@@ -161,14 +154,7 @@
     }
 
     function openFontChangeDialog() {
-        const dpr = global.devicePixelRatio || 1
-        api.getApp().ShowDialog(
-            api.getUrlPath() + '/ui/font-change.html',
-            '指定字体替换',
-            Math.round(520 * dpr),
-            Math.round(520 * dpr),
-            true
-        )
+        api.showDialog('/ui/font-change.html', '指定字体替换', 520, 520)
     }
 
     global.GwFormat = {
@@ -179,8 +165,6 @@
         setFootFormat: setFootFormat,
         toggleEmphasisMark: toggleEmphasisMark,
         toggleHidden: toggleHidden,
-        isEmphasisMarkPressed: isEmphasisMarkPressed,
-        isHiddenPressed: isHiddenPressed,
         fontSwitch: fontSwitch,
         applyFontPreset: applyFontPreset,
         applyWesternFont: applyWesternFont,

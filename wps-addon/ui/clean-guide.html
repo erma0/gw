@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>批量清理</title>
+    <link rel="stylesheet" href="base.css">
+</head>
+<body>
+    <div class="app">
+        <main class="content">
+            <section class="panel active">
+                <p class="tip">勾选需要的清理项，按顺序执行。涉及全文的操作会再次确认；每项操作可单独撤销。</p>
+
+                <div class="section">
+                    <div class="section-title">空白与段落</div>
+                    <div class="check-row">
+                        <label class="check"><input type="checkbox" data-action="removeAllSpaces">删除所有空格</label>
+                        <label class="check"><input type="checkbox" data-action="removeParagraphLeadingSpaces">删除段首空格</label>
+                        <label class="check"><input type="checkbox" data-action="removeEmptyLines">删除空行</label>
+                        <label class="check"><input type="checkbox" data-action="reflowParagraphs">合并断行</label>
+                        <label class="check"><input type="checkbox" data-action="convertLineBreaksToParagraphs">换行转段落</label>
+                        <label class="check"><input type="checkbox" data-action="removeBlankPages">删除空白页</label>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">分页与页眉页脚</div>
+                    <div class="check-row">
+                        <label class="check"><input type="checkbox" data-action="removePageBreaks">删除分页符</label>
+                        <label class="check"><input type="checkbox" data-action="removeSectionBreaks">删除分节符</label>
+                        <label class="check"><input type="checkbox" data-action="removeHeaderWatermark">删除页眉水印</label>
+                        <label class="check"><input type="checkbox" data-action="clearHeaders">删除页眉</label>
+                        <label class="check"><input type="checkbox" data-action="clearFooters">删除页脚</label>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">表格与对象</div>
+                    <div class="check-row">
+                        <label class="check"><input type="checkbox" data-action="removeTableEmptyRows">删除表格空行</label>
+                        <label class="check"><input type="checkbox" data-action="removeGraphics">删除嵌入图片</label>
+                        <label class="check"><input type="checkbox" data-action="removeHyperlinks">删除超链接</label>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">标点与格式</div>
+                    <div class="check-row">
+                        <label class="check"><input type="checkbox" data-action="addSpaceBetweenChineseAndLatin">中英文加空格</label>
+                        <label class="check"><input type="checkbox" data-action="punctuationToChinese">标点转中文</label>
+                        <label class="check"><input type="checkbox" data-action="punctuationToEnglish">标点转英文</label>
+                        <label class="check"><input type="checkbox" data-action="removeMessyFormatting">清除杂乱格式</label>
+                        <label class="check"><input type="checkbox" data-action="autoReplace">自定义替换</label>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <button id="selectAll" class="ghost">全选</button>
+            <button id="clearAll" class="ghost">全不选</button>
+            <div class="spacer"></div>
+            <span id="status"></span>
+            <button id="close" class="ghost">关闭</button>
+            <button id="run" class="primary">执行</button>
+        </footer>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/commands/clean.js"></script>
+    <script src="clean-guide.js"></script>
+</body>
+</html>

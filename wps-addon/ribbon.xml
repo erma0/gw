@@ -74,11 +74,11 @@
                     <separator id="sepGroup4" />
                     <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" screentip="插入公文日期" supertip="插入 yyyy年M月d日。" />
                     <menu id="mnuFoot" label="版记" getImage="GetImage" screentip="插入单行或双行版记" supertip="版记使用表格和上下框线。" >
-                        <button id="btnFootSingle" label="版记单线" getImage="GetImage" onAction="OnAction" screentip="插入单行版记" supertip="单行表格，上下边线。" />
-                        <button id="btnFootDouble" label="版记双线" getImage="GetImage" onAction="OnAction" screentip="插入双行版记" supertip="两行表格，上下边线和中间横线。" />
+                        <button id="btnFootSingle" label="版记单行" getImage="GetImage" onAction="OnAction" screentip="插入单行版记" supertip="单行表格，上下边线。" />
+                        <button id="btnFootDouble" label="版记双行" getImage="GetImage" onAction="OnAction" screentip="插入双行版记" supertip="两行表格，上下边线和中间横线。" />
                     </menu>
                     <menu id="mnuRedHeader" label="红头函线" getImage="GetImage" screentip="插入红头、函线与尾页说明" supertip="红头可选中文字直接套用，未选中时插入占位内容。" >
-                        <button id="btnRedHeaderSingle" label="红头单线" getImage="GetImage" onAction="OnAction" screentip="插入单行红头" supertip="选中文字时直接套用，未选中时插入占位文字。" />
+                        <button id="btnRedHeaderSingle" label="红头单行" getImage="GetImage" onAction="OnAction" screentip="插入单行红头" supertip="选中文字时直接套用，未选中时插入占位文字。" />
                         <button id="btnRedHeaderMulti" label="红头多行" getImage="GetImage" onAction="OnAction" screentip="插入多行红头" supertip="选中文字时直接套用，未选中时插入占位文字。" />
                         <menuSeparator id="sepRed1" />
                         <button id="btnTopLetterLine" label="上行文红线" getImage="GetImage" onAction="OnAction" screentip="插入上行文红线" supertip="在当前段落上方插入红色函线。" />
@@ -105,11 +105,12 @@
                     <separator id="sepGroup6" />
                     <button id="btnPageCenter" label="居中页码" getImage="GetImage" onAction="OnAction" screentip="每页底部居中显示页码" supertip="插入前会先清除已有页码。" />
                     <button id="btnPageRight" label="右侧页码" getImage="GetImage" onAction="OnAction" screentip="每页底部右侧显示页码" supertip="插入前会先清除已有页码。" />
-                    <button id="btnPageOutside" label="两侧页码" getImage="GetImage" onAction="OnAction" screentip="奇数页右侧、偶数页左侧" supertip="文档仅一页时无法设置，插入前会先清除已有页码。" />
+                    <button id="btnPageOutside" label="外侧页码" getImage="GetImage" getEnabled="GetEnabled" onAction="OnAction" screentip="奇数页右侧、偶数页左侧" supertip="文档仅一页时无法设置，插入前会先清除已有页码。" />
                 </group>
 
                 <group id="grpClean" label="清理">
                     <separator id="sepGroup7" />
+                    <button id="btnCleanGuide" label="清理向导" getImage="GetImage" onAction="OnAction" screentip="勾选多项清理操作一次执行" supertip="适合收尾时集中清理，部分操作仍会单独确认。" />
                     <menu id="mnuClean" label="批量清理" getImage="GetImage" screentip="空格、空行、断行、分页符等" supertip="清理前多数操作会要求确认。" >
                         <button id="clean.removeAllSpaces" label="删除所有空格" getImage="GetImage" onAction="OnAction" screentip="删除全文或选区的空白" supertip="包括半角、全角和制表符。" />
                         <button id="clean.removeSelectionSpaces" label="删除选区空格" getImage="GetImage" onAction="OnAction" screentip="只删除所选范围的半角空格" supertip="未选中时提示先选择范围。" />
@@ -144,7 +145,7 @@
 
                 <group id="grpExport" label="导出与保护">
                     <separator id="sepGroup8" />
-                    <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >
+                    <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" getEnabled="GetEnabled" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >
                         <button id="btnPdf" label="PDF 副本" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
                         <button id="btnDoc" label="DOC 副本" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
                         <menu id="mnuImageCopy" label="图片副本" screentip="按页生成 PNG 或 JPG 图片副本" supertip="在文档所在目录生成同名_n 图片，适合无法打开 Word 或 PDF 的环境。" >

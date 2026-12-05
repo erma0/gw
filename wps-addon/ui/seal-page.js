@@ -80,6 +80,7 @@
     })
     $('apply').addEventListener('click', apply)
     $('cancel').addEventListener('click', function () { window.close() })
+    if (window.GwDialog) window.GwDialog.bind({ save: apply, cancel: function () { window.close() } })
 
     fill()
 })(window)

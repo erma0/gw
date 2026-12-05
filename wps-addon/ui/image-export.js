@@ -72,18 +72,20 @@
 
             const canvas = document.createElement('canvas')
             const context = canvas.getContext('2d')
+            const scale = Number(GwSettings.get().general.imageScale) || 2
 
             for (let i = 1; i <= pdf.numPages; i++) {
                 if (canceled) break
                 setProgress(i - 1, pdf.numPages, '正在导出第 ' + i + ' / ' + pdf.numPages + ' 页…')
 
                 const page = await pdf.getPage(i)
-                const viewport = page.getViewport({ scale: 2 })
+                const viewport = page.getViewport({ scale: scale })
                 canvas.width = Math.ceil(viewport.width)
                 canvas.height = Math.ceil(viewport.height)
                 context.fillStyle = '#ffffff'
                 context.fillRect(0, 0, canvas.width, canvas.height)
                 await page.render({ canvasContext: context, viewport: viewport }).promise
+                try { page.cleanup() } catch (e) { }
 
                 const dataUrl = format === 'jpg'
                     ? canvas.toDataURL('image/jpeg', 0.92)
@@ -104,12 +106,20 @@
                 try { pdf.destroy() } catch (e) { }
             }
             try { fs.Remove(pdfPath) } catch (e) { }
+            if (canceled) {
+                try { window.close() } catch (e) { }
+            }
         }
     }
 
     $('cancel').addEventListener('click', function () {
         canceled = true
         $('status').textContent = '正在取消，请稍候…'
+    })
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        $('cancel').click()
     })
 
     run()
