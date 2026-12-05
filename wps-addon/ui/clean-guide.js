@@ -28,7 +28,6 @@
             ? '完成 ' + result.done + ' 项，' + result.failed + ' 项失败'
             : '已完成 ' + result.done + ' 项') + '，耗时 ' + seconds + ' 秒'
         $('status').textContent = text
-        api.getApp().StatusBar = text
         if (result.errors && result.errors.length) {
             alert(text + '\n\n' + result.errors.map(function (item) {
                 return '• ' + item.name + '：' + item.message

@@ -60,7 +60,7 @@
             throw new Error('未知操作：' + mode)
         }
 
-        api.getApp().StatusBar = message
+        api.notify(message)
         return message
     }
 
@@ -83,7 +83,7 @@
             api.showError(e, '清除打开密码失败')
             return
         }
-        api.getApp().StatusBar = '已清除打开密码，保存文档后生效'
+        api.notify('已清除打开密码，保存文档后生效')
     }
 
     function clearWritePassword() {
@@ -95,7 +95,7 @@
             api.showError(e, '清除修改密码失败')
             return
         }
-        api.getApp().StatusBar = '已清除修改密码，保存文档后生效'
+        api.notify('已清除修改密码，保存文档后生效')
     }
 
     global.GwSecurity = {

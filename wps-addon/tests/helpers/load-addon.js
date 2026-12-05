@@ -12,6 +12,16 @@ function createSandbox(overrides) {
         prompt: () => null
     }, overrides)
     sandbox.window = sandbox
+    if (sandbox.GwApi && typeof sandbox.GwApi.notify !== 'function') {
+        sandbox.GwApi.notify = function (message) {
+            try {
+                if (typeof sandbox.GwApi.getApp === 'function') {
+                    sandbox.GwApi.getApp().StatusBar = message
+                }
+            } catch (e) { }
+            return message
+        }
+    }
     vm.createContext(sandbox)
     return sandbox
 }

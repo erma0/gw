@@ -134,6 +134,35 @@
         alert((title ? title + '\n\n' : '') + text)
     }
 
+    let notifyTimer = null
+    let notifyBaseCaption = null
+
+    function notify(message, duration) {
+        if (!message) return
+        const app = getApp()
+        try { app.StatusBar = message } catch (e) { }
+        if (notifyBaseCaption === null) {
+            try { notifyBaseCaption = app.Caption || '' } catch (e) { notifyBaseCaption = '' }
+        }
+        if (notifyTimer !== null) {
+            try { clearTimeout(notifyTimer) } catch (e) { }
+            notifyTimer = null
+        }
+        try { app.Caption = message } catch (e) {
+            notifyBaseCaption = null
+            return
+        }
+        try { app.ScreenRefresh() } catch (e) { }
+        if (typeof setTimeout !== 'function') return
+        notifyTimer = setTimeout(function () {
+            notifyTimer = null
+            const base = notifyBaseCaption
+            notifyBaseCaption = null
+            try { app.Caption = base } catch (e) { }
+        }, typeof duration === 'number' ? duration : 2200)
+        if (notifyTimer && typeof notifyTimer.unref === 'function') notifyTimer.unref()
+    }
+
     function openUrl(url) {
         try {
             getApp().OAAssist.ShellExecute(url)
@@ -254,8 +283,27 @@
             if (availW > 320) w = Math.min(w, Math.round(availW * 0.95))
             if (availH > 240) h = Math.min(h, Math.round(availH * 0.95))
         } catch (e) { }
-        getApp().ShowDialog(getUrlPath() + path, title, w, h,
-            opts.modal !== false, opts.hasCaption !== false)
+        let baseCaption = ''
+        let captured = false
+        try {
+            baseCaption = getApp().Caption
+            captured = true
+        } catch (e) { }
+        try {
+            getApp().ShowDialog(getUrlPath() + path, title, w, h,
+                opts.modal !== false, opts.hasCaption !== false)
+        } finally {
+            // 弹窗内调用 notify 时计时器会随窗口销毁，返回后统一恢复标题
+            if (captured && opts.modal !== false) {
+                if (notifyTimer !== null) {
+                    try { clearTimeout(notifyTimer) } catch (e) { }
+                    notifyTimer = null
+                }
+                const base = notifyBaseCaption !== null ? notifyBaseCaption : baseCaption
+                notifyBaseCaption = null
+                try { getApp().Caption = base } catch (e) { }
+            }
+        }
     }
 
     const PERF_LOG_LINES = 200
@@ -368,6 +416,7 @@
         getDocumentBaseName: getDocumentBaseName,
         getUrlPath: getUrlPath,
         showError: showError,
+        notify: notify,
         openUrl: openUrl,
         hasSelection: hasSelection,
         applyBaseFonts: applyBaseFonts,

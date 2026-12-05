@@ -70,7 +70,7 @@
             find.Replacement.Font.NameFarEast = newFont
             find.Execute('', false, false, false, false, false, true, selectionOnly ? 0 : 1, true, '', 2)
         })
-        api.getApp().StatusBar = '字体' + oldFont + '已替换为' + newFont
+        api.notify('字体' + oldFont + '已替换为' + newFont)
         return true
     }
 
@@ -84,7 +84,7 @@
         api.withBulk(undoName, function () {
             replaceInRange(target, findText, '^&', true, fontName)
         })
-        api.getApp().StatusBar = undoName + '完成：' + fontName
+        api.notify(undoName + '完成：' + fontName)
         return true
     }
 
@@ -150,7 +150,7 @@
             } catch (e) { }
         }
 
-        api.getApp().StatusBar = '西文与数字字体已改为 ' + fontName
+        api.notify('西文与数字字体已改为 ' + fontName)
     }
 
     function openFontChangeDialog() {

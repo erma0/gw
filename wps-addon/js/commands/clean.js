@@ -85,7 +85,7 @@
             wordReplace(false, '^w', '', selectionOnly)
             wordReplace(false, '　', '', selectionOnly)
         })
-        api.getApp().StatusBar = '已删除所有空白'
+        api.notify('已删除所有空白')
     }
 
     function removeEmptyLines() {
@@ -108,7 +108,7 @@
                 count++
             }
         })
-        api.getApp().StatusBar = '已删除 ' + count + ' 个空行'
+        api.notify('已删除 ' + count + ' 个空行')
     }
 
     function removeHyperlinks() {
@@ -146,7 +146,7 @@
                 }
             }
         })
-        api.getApp().StatusBar = '已删除 ' + count + ' 个超链接'
+        api.notify('已删除 ' + count + ' 个超链接')
     }
 
     function removeGraphics() {
@@ -155,7 +155,7 @@
         bulk('删除图片图表', function () {
             wordReplace(false, '^g', '', selectionOnly)
         })
-        api.getApp().StatusBar = '已删除图片图表'
+        api.notify('已删除图片图表')
     }
 
     function punctuationToChinese() {
@@ -166,7 +166,7 @@
         let text = ''
         try { text = target.Text } catch (e) { }
         if (text && !/[.,;:?~!()\[\]]/.test(text)) {
-            api.getApp().StatusBar = '未发现需要转换为中文的标点'
+            api.notify('未发现需要转换为中文的标点')
             return
         }
 
@@ -181,7 +181,7 @@
                 wordReplace(false, pair[0], pair[1], selectionOnly)
             })
         })
-        api.getApp().StatusBar = '标点符号已转换为中文'
+        api.notify('标点符号已转换为中文')
     }
 
     function parseCustomRules(text) {
@@ -205,7 +205,7 @@
         bulk('删除分页符', function () {
             wordReplace(false, '^m', '', false)
         })
-        api.getApp().StatusBar = '已删除分页符'
+        api.notify('已删除分页符')
     }
 
     function removeSectionBreaks() {
@@ -213,7 +213,7 @@
         bulk('删除分节符', function () {
             wordReplace(false, '^b', '', false)
         })
-        api.getApp().StatusBar = '已删除分节符'
+        api.notify('已删除分节符')
     }
 
     function removeBlankPages() {
@@ -231,7 +231,7 @@
                 paragraph.Range.Delete()
             }
         })
-        api.getApp().StatusBar = '已清理空白页'
+        api.notify('已清理空白页')
     }
 
     function removeParagraphLeadingSpaces() {
@@ -250,7 +250,7 @@
                 count++
             }
         })
-        api.getApp().StatusBar = '已处理 ' + count + ' 个段前空格'
+        api.notify('已处理 ' + count + ' 个段前空格')
     }
 
     function removeTableEmptyRows() {
@@ -284,9 +284,9 @@
                 }
             }
         })
-        api.getApp().StatusBar = failed
+        api.notify(failed
             ? '已删除 ' + count + ' 个空行，' + failed + ' 个表格跳过'
-            : '已删除 ' + count + ' 个表中空行'
+            : '已删除 ' + count + ' 个表中空行')
     }
 
     function removeHeaderWatermark() {
@@ -310,7 +310,7 @@
                 }
             }
         })
-        api.getApp().StatusBar = '已删除 ' + count + ' 个页眉图形'
+        api.notify('已删除 ' + count + ' 个页眉图形')
     }
 
     function removeMessyFormatting() {
@@ -323,7 +323,7 @@
             try { range.Font.Reset() } catch (e) { console.warn('重置字体格式失败', e) }
             try { range.ParagraphFormat.Reset() } catch (e) { console.warn('重置段落格式失败', e) }
         })
-        api.getApp().StatusBar = '已清除混乱格式'
+        api.notify('已清除混乱格式')
     }
 
     function reflowParagraphs() {
@@ -332,7 +332,7 @@
         bulk('断行重排', function () {
             wordReplace(true, '([!。：！？])^13@', '\\1', selectionOnly)
         })
-        api.getApp().StatusBar = '断行重排完成'
+        api.notify('断行重排完成')
     }
 
     function removeSelectionSpaces() {
@@ -344,7 +344,7 @@
         bulk('删除选定空格', function () {
             wordReplace(false, ' ', '', true)
         })
-        api.getApp().StatusBar = '已删除选定范围内的半角空格'
+        api.notify('已删除选定范围内的半角空格')
     }
 
     function convertLineBreaksToParagraphs() {
@@ -353,7 +353,7 @@
         bulk('换行符转回车', function () {
             wordReplace(false, '^l', '^p', selectionOnly)
         })
-        api.getApp().StatusBar = '换行符已转为段落标记'
+        api.notify('换行符已转为段落标记')
     }
 
     function addSpaceBetweenChineseAndLatin() {
@@ -381,7 +381,7 @@
             }
         }
         if (!positions.length) {
-            api.getApp().StatusBar = '未发现需要加空格的中英文边界'
+            api.notify('未发现需要加空格的中英文边界')
             return
         }
 
@@ -390,7 +390,7 @@
                 doc.Range(start + positions[i], start + positions[i]).Text = ' '
             }
         })
-        api.getApp().StatusBar = '已在中英文之间补充 ' + positions.length + ' 个空格'
+        api.notify('已在中英文之间补充 ' + positions.length + ' 个空格')
     }
 
     function removeSpaceBetweenChineseAndLatin() {
@@ -428,7 +428,7 @@
             i = end - 1
         }
         if (!ranges.length) {
-            api.getApp().StatusBar = '未发现中英文之间的空格'
+            api.notify('未发现中英文之间的空格')
             return
         }
 
@@ -437,7 +437,7 @@
                 doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
             }
         })
-        api.getApp().StatusBar = '已删除中英文之间的 ' + removed + ' 个空格'
+        api.notify('已删除中英文之间的 ' + removed + ' 个空格')
     }
 
     function punctuationToEnglish() {
@@ -448,7 +448,7 @@
         let text = ''
         try { text = target.Text } catch (e) { }
         if (text && !/[，。；：？！（）【】［］“”‘’—～、…]/.test(text)) {
-            api.getApp().StatusBar = '未发现需要转换为英文的标点'
+            api.notify('未发现需要转换为英文的标点')
             return
         }
 
@@ -464,7 +464,7 @@
                 wordReplace(false, pair[0], pair[1], selectionOnly)
             })
         })
-        api.getApp().StatusBar = '标点符号已转换为英文'
+        api.notify('标点符号已转换为英文')
     }
 
     function autoReplace() {
@@ -483,7 +483,7 @@
                 wordReplace(rule.wildcard, rule.find, rule.replace, selectionOnly)
             })
         })
-        api.getApp().StatusBar = '自动替换完成，共 ' + rules.length + ' 条规则'
+        api.notify('自动替换完成，共 ' + rules.length + ' 条规则')
     }
 
     function clearHeaderFooter(kind) {
@@ -507,7 +507,7 @@
                 }
             }
         })
-        api.getApp().StatusBar = '已清空 ' + count + ' 处' + label
+        api.notify('已清空 ' + count + ' 处' + label)
     }
 
     function clearHeaders() {

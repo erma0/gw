@@ -423,7 +423,7 @@
             ensureDocumentStyles()
         })
         showStylePane()
-        api.getApp().StatusBar = '公文样式已创建或更新，可在样式库中选用'
+        api.notify('公文样式已创建或更新，可在样式库中选用')
     }
 
     let formatCaptionTimer = null
@@ -451,7 +451,6 @@
         if (!checkMissingFonts(rules)) return { summary: '', skipped: true }
 
         const app = api.getApp()
-        try { app.DisplayStatusBar = true } catch (e) { }
         // WPS 文字不支持 StatusBar，无进度回调时才退回窗口标题显示进度
         let win = null
         try { win = doc.ActiveWindow || app.ActiveWindow } catch (e) { }

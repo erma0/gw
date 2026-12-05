@@ -16,13 +16,13 @@
 
     function applyPageSetup(options) {
         api.applyPageSetup(options)
-        api.getApp().StatusBar = '已应用公文页面设置'
+        api.notify('已应用公文页面设置')
     }
 
     function applyGongwenPage() {
         const page = api.getSettings().page
         api.applyPageSetup({ gongwenLayout: true })
-        api.getApp().StatusBar = '已应用公文页面：固定行距 ' + page.lineSpacing + ' 磅，不对齐网格'
+        api.notify('已应用公文页面：固定行距 ' + page.lineSpacing + ' 磅，不对齐网格')
     }
 
     function indentFirstLine() {
@@ -61,7 +61,7 @@
         api.withUndo('编号转为文字', function () {
             api.getDocument().Content.ListFormat.ConvertNumbersToText()
         })
-        api.getApp().StatusBar = '编号已全部转为文字形式'
+        api.notify('编号已全部转为文字形式')
     }
 
     global.GwLayout = {

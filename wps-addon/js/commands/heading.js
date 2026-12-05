@@ -215,7 +215,7 @@
         api.withBulk('设置' + level + '级标题', function () {
             applyToRange(api.getSelection().Range, level)
         })
-        api.getApp().StatusBar = '已设置为' + level + '级标题（自动编号）'
+        api.notify('已设置为' + level + '级标题（自动编号）')
     }
 
     function currentLevel(paragraph) {
@@ -236,13 +236,13 @@
         const base = currentLevel(first)
 
         if (!base) {
-            api.getApp().StatusBar = '当前段落不是标题，无法调整级别'
+            api.notify('当前段落不是标题，无法调整级别')
             return
         }
 
         const target = Math.max(1, Math.min(4, base + delta))
         if (target === base) {
-            api.getApp().StatusBar = '当前已是' + base + '级标题'
+            api.notify('当前已是' + base + '级标题')
             return
         }
         setLevel(target)
@@ -331,9 +331,9 @@
             }
         })
 
-        api.getApp().StatusBar = changed
+        api.notify(changed
             ? '已调整 ' + changed + ' 个标题编号'
-            : '未找到可调整的手工标题编号'
+            : '未找到可调整的手工标题编号')
     }
 
     function normalizeManualNumber(text) {
@@ -375,11 +375,11 @@
             }
         })
 
-        api.getApp().StatusBar = changed
+        api.notify(changed
             ? '标题编号修正完成，共 ' + changed + ' 处'
             : autoSkipped
                 ? '未发现需要修正的手工编号，自动编号由列表模板控制'
-                : '未发现需要修正的编号'
+                : '未发现需要修正的编号')
     }
 
     function promote() {

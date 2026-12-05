@@ -65,7 +65,7 @@
         const temp = tempPath('gw-export-', '.pdf')
         let exported = false
 
-        app.StatusBar = '正在生成 PDF 格式副本...'
+        api.notify('正在生成 PDF 格式副本...')
         try {
             doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
             exported = exists(temp)
@@ -96,7 +96,7 @@
             return
         }
 
-        app.StatusBar = '已生成 PDF 格式副本：' + output
+        api.notify('已生成 PDF 格式副本：' + output)
         if (confirm('已生成 PDF 格式副本：\n' + output + '\n\n是否立即打开？')) {
             api.openUrl(output)
         }
@@ -120,7 +120,7 @@
 
         api.cleanupTempFiles(24 * 60 * 60 * 1000)
         const temp = tempPath('gw-export-', ext)
-        app.StatusBar = '正在生成 DOC 格式副本...'
+        api.notify('正在生成 DOC 格式副本...')
 
         try {
             doc.SaveCopyAs(temp, docx ? api.ENUM.formatDocumentDefault : api.ENUM.formatDocument)
@@ -142,7 +142,7 @@
             return
         }
 
-        app.StatusBar = '已生成 DOC 格式副本：' + output
+        api.notify('已生成 DOC 格式副本：' + output)
     }
 
     function getPages() {
@@ -181,7 +181,7 @@
             first + ' …\n\n继续？')) return
 
         let failed = 0
-        app.StatusBar = '正在导出图片...'
+        api.notify('正在导出图片...')
         for (let i = 1; i <= total; i++) {
             try {
                 pages.Item(i).SaveAsPNG(api.joinPath(dir, base + '_' + i + '.png'))
@@ -193,7 +193,7 @@
         if (failed) {
             api.showError(new Error('有 ' + failed + ' 页导出失败，请检查文档目录写入权限。'), '图片副本生成失败')
         } else {
-            app.StatusBar = '已生成 ' + total + ' 张 PNG 图片：' + first + ' …'
+            api.notify('已生成 ' + total + ' 张 PNG 图片：' + first + ' …')
         }
     }
 
@@ -212,7 +212,7 @@
         const output = api.joinPath(dir, base + '_第' + page + '页.png')
         if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) return
 
-        app.StatusBar = '正在导出第 ' + page + ' 页...'
+        api.notify('正在导出第 ' + page + ' 页...')
         try {
             getPages().Item(page).SaveAsPNG(output)
         } catch (e) {
@@ -223,7 +223,7 @@
             return
         }
 
-        app.StatusBar = '已导出第 ' + page + ' 页：' + output
+        api.notify('已导出第 ' + page + ' 页：' + output)
         if (confirm('已导出第 ' + page + ' 页图片：\n' + output + '\n\n是否打开？')) {
             api.openUrl(output)
         }
@@ -247,7 +247,7 @@
         api.cleanupTempFiles(24 * 60 * 60 * 1000)
         const temp = tempPath('gw-image-', '.pdf')
         let exported = false
-        app.StatusBar = '正在生成临时 PDF...'
+        api.notify('正在生成临时 PDF...')
         try {
             doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
             exported = exists(temp)

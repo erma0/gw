@@ -26,7 +26,7 @@
             tail.ParagraphFormat.PageBreakBefore = 0
             tail.Font.Size = 1
         })
-        api.getApp().StatusBar = '已将表后段落行距设为 1 磅'
+        api.notify('已将表后段落行距设为 1 磅')
     }
 
     function removeGhostChars() {
@@ -59,7 +59,7 @@
             })
         })
 
-        api.getApp().StatusBar = '已删除 ' + count + ' 个幽灵字符'
+        api.notify('已删除 ' + count + ' 个幽灵字符')
     }
 
     function selectSimilarFormatting() {
@@ -68,7 +68,7 @@
 
         if (typeof selection.SelectSimilarFormatting === 'function') {
             selection.SelectSimilarFormatting()
-            app.StatusBar = '已选择格式相似的文本'
+            api.notify('已选择格式相似的文本')
             return
         }
 
@@ -80,7 +80,7 @@
                 const before = selection.End - selection.Start
                 bars.ExecuteMso('SelectSimilarFormatting')
                 if (selection.End - selection.Start > before) {
-                    app.StatusBar = '已选择格式相似的文本'
+                    api.notify('已选择格式相似的文本')
                     return
                 }
             }
@@ -105,9 +105,9 @@
         find.Wrap = 1
 
         const found = find.Execute('', false, false, false, false, false, true, 1, true, '', 0)
-        app.StatusBar = found
+        api.notify(found
             ? '当前 WPS 不支持多选，已定位到下一处同格式文本'
-            : '未找到同格式文本'
+            : '未找到同格式文本')
     }
 
     function speakSelection() {
@@ -119,7 +119,7 @@
 
         if (synth.speaking) {
             synth.cancel()
-            api.getApp().StatusBar = '已停止朗读'
+            api.notify('已停止朗读')
             return
         }
 
@@ -148,11 +148,11 @@
         utterance.lang = 'zh-CN'
         utterance.rate = Number(api.getSettings().general.speakRate) || 1
         utterance.onend = function () {
-            try { api.getApp().StatusBar = '朗读结束' } catch (e) { }
+            try { api.notify('朗读结束') } catch (e) { }
         }
         synth.cancel()
         synth.speak(utterance)
-        api.getApp().StatusBar = '正在朗读，再次点击可停止'
+        api.notify('正在朗读，再次点击可停止')
     }
 
     function openHelp() {

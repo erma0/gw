@@ -128,7 +128,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 没有可靠的 `SelectSimilarFormatting` 多区域选择，已退化为查找下一个同格式文本。
 - 图片副本默认用临时 PDF + 本地 PDF.js 渲染；标准清晰度改用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI，类型声明和 COM 实测可用，官方在线文档未单列）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页图片同样用原生 `SaveAsPNG`，不可用时回退高清图片副本。JS 无法解码 EMF。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
-- WPS 文字不支持 `Application.StatusBar`（官方文档标注"不再支持此属性"），状态栏提示不会显示；一键排版进度使用无边框 Web 对话框（`ui/format-progress.html`），无进度回调时回退到窗口标题。
+- WPS 文字不支持 `Application.StatusBar`（官方文档标注"不再支持此属性"），状态栏提示不会显示；所有操作反馈统一走 `GwApi.notify()`（写入窗口标题，2 秒后恢复），一键排版进度使用无边框 Web 对话框（`ui/format-progress.html`）。
 - Ribbon `keytip` 已按需求主动移除，并非兼容性问题；除明确要求外不要补回。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。

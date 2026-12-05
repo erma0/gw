@@ -244,11 +244,10 @@
         }
 
         if (inserted > 0) {
-            api.getApp().StatusBar = '已将 PDF 的 ' + inserted + ' 页转为图片插入文档'
             alert('已插入 ' + inserted + ' 页' + (canceled ? '（操作已停止）' : ''))
             window.close()
         } else if (!canceled) {
-            api.getApp().StatusBar = '未插入任何页面'
+            $('status').textContent = '未插入任何页面'
         }
     }
 
