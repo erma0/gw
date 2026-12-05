@@ -186,13 +186,19 @@ test('清理命令：幽灵字符按连续区间批量删除', () => {
 })
 
 test('页码清理：只删除 PAGE 域和残留破折号', () => {
-    const deletes = []
-    const paragraph = {
-        Range: {
-            Text: '— —',
-            Start: 30,
-            End: 35,
-            Fields: { Count: 1, Item() { return { Type: 33, Code: { Text: 'PAGE' } } } }
+    const deletedFields = []
+    const deletedRanges = []
+
+    const dashRange = {
+        Text: '— —',
+        Start: 30,
+        End: 35,
+        SetRange(start, end) {
+            this.Start = start
+            this.End = end
+        },
+        Delete() {
+            deletedRanges.push([this.Start, this.End])
         }
     }
     const fields = {
@@ -202,13 +208,21 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
                 return {
                     Type: 33,
                     Code: { Text: 'PAGE', Start: 20 },
-                    Result: { End: 24, Paragraphs: { Item() { return paragraph } } }
+                    Result: { End: 24 },
+                    Delete() { deletedFields.push('PAGE') }
                 }
             }
             return { Type: 88, Code: { Text: 'HYPERLINK' } }
         }
     }
-    const footer = { Range: { Fields: fields, Paragraphs: { Count: 1, Item() { return paragraph } } } }
+    dashRange.Fields = fields
+    const paragraph = { Range: dashRange }
+    const footer = {
+        Range: {
+            Fields: fields,
+            Paragraphs: { Count: 1, Item() { return paragraph } }
+        }
+    }
     const section = {
         Footers: {
             Item(index) {
@@ -218,10 +232,7 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
         }
     }
     const doc = {
-        Sections: { Count: 1, Item() { return section } },
-        Range(start, end) {
-            return { Delete() { deletes.push([start, end]) } }
-        }
+        Sections: { Count: 1, Item() { return section } }
     }
     const app = { StatusBar: '' }
     const sandbox = createSandbox({
@@ -237,7 +248,8 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
 
     sandbox.GwPageNumber.remove()
 
-    assert.deepEqual(deletes, [[20, 24], [30, 34]])
+    assert.deepEqual(deletedFields, ['PAGE'])
+    assert.deepEqual(deletedRanges, [[30, 34]])
     assert.match(app.StatusBar, /已删除页码/)
 })
 

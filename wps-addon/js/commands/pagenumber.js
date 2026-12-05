@@ -1,34 +1,22 @@
 (function (global) {
     const api = global.GwApi
     const EMPTY_FIELD = -1
-    const SEEK_MAIN = 0
-    const SEEK_PRIMARY_FOOTER = 4
-    const SEEK_EVEN_FOOTER = 6
-    const SEEK_CURRENT_FOOTER = 10
 
     function pageFont() {
         return GwSettings.get().fonts.pageNumber
     }
 
-    function applyFont(selection) {
+    function applyFont(target) {
         const font = pageFont()
         try {
-            selection.Font.Name = font.name
-            selection.Font.NameFarEast = font.name
-            selection.Font.Size = font.size
-            selection.Font.Bold = font.bold ? 1 : 0
-            selection.Font.Italic = font.italic ? 1 : 0
+            target.Font.Name = font.name
+            target.Font.NameFarEast = font.name
+            target.Font.Size = font.size
+            target.Font.Bold = font.bold ? 1 : 0
+            target.Font.Italic = font.italic ? 1 : 0
         } catch (e) {
             console.warn('设置页码字体失败', e)
         }
-    }
-
-    function insertNumber() {
-        const selection = api.getSelection()
-        applyFont(selection)
-        selection.TypeText('— ')
-        selection.Fields.Add(selection.Range, EMPTY_FIELD, 'PAGE \\* Arabic')
-        selection.TypeText(' —')
     }
 
     function footerHasPageNumber(footer) {
@@ -42,7 +30,6 @@
     }
 
     function insertIntoFooter(footer, alignment, indent) {
-        const font = pageFont()
         const range = footer.Range
         try { range.ParagraphFormat.Alignment = alignment } catch (e) { }
         if (indent) {
@@ -50,19 +37,23 @@
             try { range.ParagraphFormat.CharacterUnitLeftIndent = indent.left || 0 } catch (e) { }
             try { range.ParagraphFormat.CharacterUnitFirstLineIndent = indent.first || 0 } catch (e) { }
         }
-        try {
-            range.Font.Name = font.name
-            range.Font.NameFarEast = font.name
-            range.Font.Size = font.size
-            range.Font.Bold = font.bold ? 1 : 0
-            range.Font.Italic = font.italic ? 1 : 0
-        } catch (e) { }
+        applyFont(range)
 
-        range.InsertAfter('— ')
-        const doc = api.getDocument()
-        const end = footer.Range.End
-        doc.Fields.Add(doc.Range(end - 1, end - 1), EMPTY_FIELD, 'PAGE \\* Arabic')
-        footer.Range.InsertAfter(' —')
+        // 页脚 Range 的 End 包含段落标记，直接 InsertAfter 会被忽略，必须在 End - 1 处插入
+        const appended = footer.Range
+        appended.SetRange(appended.End - 1, appended.End - 1)
+        appended.InsertAfter('—   —')
+
+        const start = footer.Range.End - 6
+        const segment = footer.Range
+        segment.SetRange(start, start + 5)
+        applyFont(segment)
+
+        // PAGE 域必须落在非空 Range 上，折叠 Range 插入的域不会保存
+        const target = footer.Range
+        target.SetRange(start + 2, start + 3)
+        target.Fields.Add(target, EMPTY_FIELD, 'PAGE \\* Arabic')
+        applyFont(footer.Range)
     }
 
     function ensureSectionPageNumbers(doc, mode) {
@@ -82,7 +73,8 @@
                 try {
                     if (mode === 'center') insertIntoFooter(footer, 1)
                     else if (mode === 'right') insertIntoFooter(footer, 2)
-                    else if (types[j] === 3) insertIntoFooter(footer, 0, { left: 1 })
+                    // 外侧页码：偶数页靠左，奇数页和首页靠右
+                    else if (types[j] === 2) insertIntoFooter(footer, 0, { left: 1 })
                     else insertIntoFooter(footer, 2, { right: 1 })
                 } catch (e) {
                     console.warn('补充节页码失败', e)
@@ -120,7 +112,7 @@
         return false
     }
 
-    function cleanupDashParagraphs(doc, paragraphs, pageParagraphs) {
+    function cleanupDashParagraphs(paragraphs, pageParagraphs) {
         if (!paragraphs) return
 
         for (let i = paragraphs.Count; i >= 1; i--) {
@@ -131,7 +123,9 @@
                 if (paragraphs.Count > 1) {
                     paragraph.Range.Delete()
                 } else {
-                    doc.Range(paragraph.Range.Start, paragraph.Range.End - 1).Delete()
+                    const range = paragraph.Range
+                    range.SetRange(range.Start, range.End - 1)
+                    range.Delete()
                 }
             } catch (e) {
                 console.warn('清理页码残留失败', e)
@@ -139,7 +133,7 @@
         }
     }
 
-    function removePageFieldsInFooter(doc, footer) {
+    function removePageFieldsInFooter(footer) {
         let fields
         try { fields = footer.Range.Fields } catch (e) { return }
 
@@ -169,14 +163,16 @@
             }
             if (!deleted) {
                 try {
-                    doc.Range(field.Code.Start, field.Result.End).Delete()
+                    const whole = footer.Range
+                    whole.SetRange(field.Code.Start, field.Result.End)
+                    whole.Delete()
                 } catch (e) {
                     console.warn('删除页码域失败', e)
                 }
             }
         }
 
-        cleanupDashParagraphs(doc, paragraphs, pageParagraphs)
+        cleanupDashParagraphs(paragraphs, pageParagraphs)
     }
 
     function clearPageNumbers(doc) {
@@ -185,27 +181,8 @@
             for (let f = 1; f <= 3; f++) {
                 let footer
                 try { footer = sections.Item(i).Footers.Item(f) } catch (e) { continue }
-                removePageFieldsInFooter(doc, footer)
+                removePageFieldsInFooter(footer)
             }
-        }
-    }
-
-    function withFooter(mode, action) {
-        const app = api.getApp()
-        const view = app.ActiveWindow.ActivePane.View
-        const previous = view.SeekView
-        let screenUpdating = true
-        try { screenUpdating = app.ScreenUpdating } catch (e) { }
-        app.ScreenUpdating = false
-        try {
-            view.SeekView = mode
-            action()
-        } finally {
-            view.SeekView = SEEK_MAIN
-            if (previous !== SEEK_MAIN) {
-                try { view.SeekView = previous } catch (e) { }
-            }
-            try { app.ScreenUpdating = screenUpdating } catch (e) { }
         }
     }
 
@@ -226,9 +203,6 @@
                 }
             }
 
-            withFooter(SEEK_CURRENT_FOOTER, function () {
-                insertNumber()
-            })
             ensureSectionPageNumbers(doc, 'center')
         })
 
@@ -250,23 +224,6 @@
             clearPageNumbers(doc)
             try { doc.PageSetup.OddAndEvenPagesHeaderFooter = true } catch (e) { }
 
-            withFooter(SEEK_PRIMARY_FOOTER, function () {
-                const selection = api.getSelection()
-                try {
-                    selection.ParagraphFormat.CharacterUnitRightIndent = 1
-                    selection.ParagraphFormat.Alignment = 2
-                } catch (e) { }
-                insertNumber()
-            })
-
-            withFooter(SEEK_EVEN_FOOTER, function () {
-                const selection = api.getSelection()
-                try {
-                    selection.ParagraphFormat.CharacterUnitFirstLineIndent = 1
-                    selection.ParagraphFormat.Alignment = 0
-                } catch (e) { }
-                insertNumber()
-            })
             ensureSectionPageNumbers(doc, 'outside')
         })
 
@@ -292,9 +249,6 @@
                 }
             }
 
-            withFooter(SEEK_CURRENT_FOOTER, function () {
-                insertNumber()
-            })
             ensureSectionPageNumbers(doc, 'right')
         })
 
