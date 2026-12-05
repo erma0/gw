@@ -10,8 +10,6 @@
             right: 26,
             footer: 24.7,
             lineSpacing: 28,
-            lines: 22,
-            chars: 28,
             gongwenLayout: true,
             embedFonts: true,
             pageNumberMode: 'outside'

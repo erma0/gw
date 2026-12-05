@@ -12,7 +12,7 @@
         { key: 'pageNumber', label: '页码' }
     ]
 
-    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing']
+    const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lineSpacing']
 
     let settings = clone(GwSettings.get())
     const original = clone(settings)
@@ -90,8 +90,6 @@
         page.right = readNumber('right', page.right)
         page.footer = readNumber('footer', page.footer)
         page.lineSpacing = readNumber('lineSpacing', page.lineSpacing)
-        page.lines = readNumber('lines', page.lines)
-        page.chars = readNumber('chars', page.chars)
         page.pageNumberMode = $('pageNumberMode').value
         page.gongwenLayout = $('gongwenLayout').checked
         page.embedFonts = $('embedFonts').checked
@@ -102,8 +100,6 @@
             { value: page.left, min: 1, max: 100, label: '左边距' },
             { value: page.right, min: 1, max: 100, label: '右边距' },
             { value: page.footer, min: 1, max: 100, label: '页脚边距' },
-            { value: page.lines, min: 1, max: 100, integer: true, label: '每页行数' },
-            { value: page.chars, min: 1, max: 100, integer: true, label: '每行字数' },
             { value: page.lineSpacing, min: 1, max: 200, label: '固定行距' }
         ]
 
@@ -154,7 +150,7 @@
     }
 
     function pageLayoutChanged(next, previous) {
-        return ['top', 'bottom', 'left', 'right', 'footer', 'lines', 'chars', 'lineSpacing', 'gongwenLayout']
+        return ['top', 'bottom', 'left', 'right', 'footer', 'lineSpacing', 'gongwenLayout']
             .some(function (key) { return next[key] !== previous[key] })
     }
 
