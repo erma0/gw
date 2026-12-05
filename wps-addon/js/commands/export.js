@@ -206,7 +206,10 @@
         }
 
         const page = Number(api.getSelection().Information(3)) || 1
-        const output = api.joinPath(doc.Path, api.getDocumentBaseName() + '_第' + page + '页.png')
+        const base = api.getDocumentBaseName()
+        const subDir = api.joinPath(doc.Path, base + '_图片')
+        const dir = ensureDir(subDir) ? subDir : doc.Path
+        const output = api.joinPath(dir, base + '_第' + page + '页.png')
         if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) return
 
         app.StatusBar = '正在导出第 ' + page + ' 页...'
@@ -236,7 +239,7 @@
         if (exists(firstImage) && !confirm('同名图片已存在，是否覆盖？\n' + firstImage + ' …')) {
             return
         }
-        if (!confirm('将在文档所在目录生成 ' + pages + ' 张 ' + ext.toUpperCase() + ' 图片：\n' +
+        if (!confirm('将在图片目录生成 ' + pages + ' 张 ' + ext.toUpperCase() + ' 图片：\n' +
             firstImage + ' …\n\n继续？')) {
             return
         }
@@ -268,6 +271,23 @@
         }
     }
 
+    function ensureDir(dir) {
+        const fs = api.getApp().FileSystem
+        try {
+            if (typeof fs.Exists === 'function' && fs.Exists(dir)) return true
+        } catch (e) { }
+        const names = ['CreateFolder', 'CreateDirectory', 'Mkdir']
+        for (let i = 0; i < names.length; i++) {
+            const fn = fs[names[i]]
+            if (typeof fn !== 'function') continue
+            try {
+                fn.call(fs, dir)
+                return true
+            } catch (e) { }
+        }
+        return false
+    }
+
     function saveImageCopy(format) {
         const app = api.getApp()
         const doc = api.getDocument()
@@ -276,8 +296,9 @@
             return
         }
 
-        const dir = doc.Path
         const base = api.getDocumentBaseName()
+        const subDir = api.joinPath(doc.Path, base + '_图片')
+        const dir = ensureDir(subDir) ? subDir : doc.Path
         const ext = format === 'jpg' ? 'jpg' : 'png'
         const scale = Number(global.GwSettings.get().general.imageScale)
         if (scale === 0) {
