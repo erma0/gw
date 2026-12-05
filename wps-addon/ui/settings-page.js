@@ -56,7 +56,7 @@
         $('redHeaderNumber').checked = general.redHeaderNumber !== false
         $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
         $('speakRate').value = general.speakRate || 1
-        $('imageScale').value = String(general.imageScale || 2)
+        $('imageScale').value = String(general.imageScale == null ? 2 : general.imageScale)
         $('replaceRules').value = (settings.replaceRules || []).join('\n')
     }
 
@@ -119,7 +119,8 @@
         general.latinFont = $('latinFont').value.trim()
         general.redHeaderNumber = $('redHeaderNumber').checked
         general.speakRate = readNumber('speakRate', 1)
-        general.imageScale = Number($('imageScale').value) || 2
+        const imageScale = Number($('imageScale').value)
+        general.imageScale = isNaN(imageScale) ? 2 : imageScale
         settings.rulesIncludeTables = $('rulesIncludeTables').checked
 
         const replaceRules = $('replaceRules').value

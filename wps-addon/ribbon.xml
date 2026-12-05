@@ -152,6 +152,7 @@
                             <button id="imagecopy.png" label="PNG 图片副本" onAction="OnAction" screentip="生成 PNG 图片副本" supertip="逐页输出同名_n.png 到文档目录。" />
                             <button id="imagecopy.jpg" label="JPG 图片副本" onAction="OnAction" screentip="生成 JPG 图片副本" supertip="逐页输出同名_n.jpg 到文档目录。" />
                         </menu>
+                        <button id="btnCurrentPageImage" label="当前页图片" onAction="OnAction" screentip="导出光标所在页为 PNG" supertip="使用 WPS 原生页面导出，约 96 DPI，速度快。" />
                     </menu>
                     <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码" supertip="设置限制编辑、打开密码和修改密码。" >
                         <button id="security.protectDocument" label="限制编辑" getImage="GetImage" onAction="OnAction" screentip="限制文档编辑" supertip="可设置密码，仅允许只读。" />

@@ -161,6 +161,7 @@
         btnDoc: function () { global.GwExport.saveDocCopy() },
         'imagecopy.png': function () { global.GwExport.saveImageCopy('png') },
         'imagecopy.jpg': function () { global.GwExport.saveImageCopy('jpg') },
+        btnCurrentPageImage: function () { global.GwExport.saveCurrentPageImage() },
 
         btnSimilar: function () { global.GwQuick.selectSimilarFormatting() },
         btnSpeak: function () { global.GwQuick.speakSelection() },

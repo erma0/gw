@@ -145,6 +145,82 @@
         app.StatusBar = '已生成 DOC 格式副本：' + output
     }
 
+    function getPages() {
+        const app = api.getApp()
+        let win = null
+        try { win = app.ActiveWindow } catch (e) { }
+        if (!win) {
+            try { win = api.getDocument().ActiveWindow } catch (e) { }
+        }
+        if (!win || !win.ActivePane || !win.ActivePane.Pages) {
+            throw new Error('当前 WPS 版本不支持按页导出图片，请改用高清图片副本。')
+        }
+        return win.ActivePane.Pages
+    }
+
+    function saveNativePageCopies(base, dir) {
+        const app = api.getApp()
+        let pages
+        try {
+            pages = getPages()
+        } catch (e) {
+            api.showError(e, '图片副本生成失败')
+            return
+        }
+        const total = pages.Count
+        if (!total) {
+            api.showError(new Error('当前文档没有可导出的页面。'), '图片副本生成失败')
+            return
+        }
+
+        const first = api.joinPath(dir, base + '_1.png')
+        if (exists(first) && !confirm('同名图片已存在，是否覆盖？\n' + first + ' …')) return
+        if (!confirm('将按标准清晰度（96 DPI）生成 ' + total + ' 张 PNG 图片：\n' +
+            first + ' …\n\n继续？')) return
+
+        let failed = 0
+        app.StatusBar = '正在导出图片...'
+        for (let i = 1; i <= total; i++) {
+            try {
+                pages.Item(i).SaveAsPNG(api.joinPath(dir, base + '_' + i + '.png'))
+            } catch (e) {
+                failed++
+                console.warn('导出第 ' + i + ' 页失败', e)
+            }
+        }
+        if (failed) {
+            api.showError(new Error('有 ' + failed + ' 页导出失败，请检查文档目录写入权限。'), '图片副本生成失败')
+        } else {
+            app.StatusBar = '已生成 ' + total + ' 张 PNG 图片：' + first + ' …'
+        }
+    }
+
+    function saveCurrentPageImage() {
+        const app = api.getApp()
+        const doc = api.getDocument()
+        if (!doc.Path) {
+            alert('请先保存当前文档，再导出当前页图片')
+            return
+        }
+
+        const page = Number(api.getSelection().Information(3)) || 1
+        const output = api.joinPath(doc.Path, api.getDocumentBaseName() + '_第' + page + '页.png')
+        if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) return
+
+        app.StatusBar = '正在导出第 ' + page + ' 页...'
+        try {
+            getPages().Item(page).SaveAsPNG(output)
+        } catch (e) {
+            api.showError(e, '当前页图片导出失败')
+            return
+        }
+
+        app.StatusBar = '已导出第 ' + page + ' 页：' + output
+        if (confirm('已导出第 ' + page + ' 页图片：\n' + output + '\n\n是否打开？')) {
+            api.openUrl(output)
+        }
+    }
+
     function saveImageCopy(format) {
         const app = api.getApp()
         const doc = api.getDocument()
@@ -153,11 +229,21 @@
             return
         }
 
-        const ext = format === 'jpg' ? 'jpg' : 'png'
-        let pages = 1
-        try { pages = doc.ComputeStatistics(2) } catch (e) { }
         const dir = doc.Path
         const base = api.getDocumentBaseName()
+        const ext = format === 'jpg' ? 'jpg' : 'png'
+        const scale = Number(global.GwSettings.get().general.imageScale)
+        if (scale === 0) {
+            if (ext !== 'png') {
+                alert('标准清晰度只支持 PNG，请选择 PNG 图片副本，或在设置中改用高清。')
+                return
+            }
+            saveNativePageCopies(base, dir)
+            return
+        }
+
+        let pages = 1
+        try { pages = doc.ComputeStatistics(2) } catch (e) { }
         const firstImage = api.joinPath(dir, base + '_1.' + ext)
 
         if (exists(firstImage) && !confirm('同名图片已存在，是否覆盖？\n' + firstImage + ' …')) {
@@ -199,6 +285,7 @@
     global.GwExport = {
         savePdfCopy: savePdfCopy,
         saveDocCopy: saveDocCopy,
-        saveImageCopy: saveImageCopy
+        saveImageCopy: saveImageCopy,
+        saveCurrentPageImage: saveCurrentPageImage
     }
 })(window)
