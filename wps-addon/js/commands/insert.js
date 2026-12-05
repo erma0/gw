@@ -3,7 +3,7 @@
     const CIRCLED_NUMBERS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 
     function insertDate() {
-        api.withUndo('插入日期', function () {
+        api.withBulk('插入日期', function () {
             api.setFont(api.FONTS.body)
             api.getSelection().InsertDateTime('yyyy年M月d日', false)
         })
@@ -19,13 +19,18 @@
     }
 
     function insertFootTable(rows) {
-        api.withUndo(rows > 1 ? '插入双行版记' : '插入单行版记', function () {
+        api.withBulk(rows > 1 ? '插入双行版记' : '插入单行版记', function () {
             const doc = api.getDocument()
             const table = doc.Tables.Add(api.getSelection().Range, rows, 1)
 
             table.Rows.RelativeVerticalPosition = 0
             table.Rows.VerticalPosition = -999997
-            table.PreferredWidth = 443
+            let width = 443
+            try {
+                const page = api.getSelection().Sections.Item(1).PageSetup
+                width = page.PageWidth - page.LeftMargin - page.RightMargin
+            } catch (e) { }
+            table.PreferredWidth = width
             table.Rows.Height = 28.5
             table.Rows.Alignment = 0
 
@@ -59,14 +64,14 @@
 
     function insertText(text) {
         if (!text) return
-        api.withUndo('插入符号', function () {
+        api.withBulk('插入符号', function () {
             api.getSelection().TypeText(text)
         })
     }
 
     function convertBracketsToCircled() {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('您未选定范围，将转换全文中的括号编号。\n继续执行？')) return
 
         const doc = api.getDocument()
@@ -77,7 +82,7 @@
         const paragraphs = target.Paragraphs
         let count = 0
 
-        api.withUndo('括号转带圈编号', function () {
+        api.withBulk('括号转带圈编号', function () {
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 const start = paragraph.Range.Start
@@ -106,7 +111,7 @@
 
     function convertCircledToBrackets() {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('您未选定范围，将转换全文中的圆圈编号。\n继续执行？')) return
 
         const doc = api.getDocument()
@@ -117,7 +122,7 @@
         const paragraphs = target.Paragraphs
         let count = 0
 
-        api.withUndo('圆圈转括号编号', function () {
+        api.withBulk('圆圈转括号编号', function () {
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 const start = paragraph.Range.Start
@@ -149,7 +154,7 @@
 
     function insertRedHeader(multiLine) {
         const selection = api.getSelection()
-        const selected = selection.Type === 2
+        const selected = api.hasSelection(selection)
             ? selection.Text.replace(/[\r\a]/g, '').trim()
             : ''
         const placeholder = multiLine ? ['××××××文件', '××××××文件'] : ['××××××文件']
@@ -157,9 +162,9 @@
             ? selected.split(/[\r\n|]/).map(function (line) { return line.trim() }).filter(Boolean)
             : placeholder
         const text = lines.join('\r')
-        const docNumber = '××××〔20××〕×号'
+        const docNumber = api.getSettings().general.redHeaderNumber === false ? '' : '××××〔20××〕×号'
 
-        api.withUndo('插入红头', function () {
+        api.withBulk('插入红头', function () {
             const doc = api.getDocument()
             const selection = api.getSelection()
             const start = selection.Range.Start
@@ -214,7 +219,7 @@
     }
 
     function insertLetterLine(isTop) {
-        api.withUndo(isTop ? '插入上函线' : '插入下函线', function () {
+        api.withBulk(isTop ? '插入上函线' : '插入下函线', function () {
             const selection = api.getSelection()
             selection.TypeText('\r')
             const paragraph = selection.Paragraphs.Item(1)
@@ -242,13 +247,13 @@
         }
         if (!confirm('当前页数为奇数，将补一页并添加“（此页无正文）”，是否继续？')) return
 
-        api.withUndo('处理公文尾部', function () {
+        api.withBulk('处理公文尾部', function () {
             const range = doc.Content
             range.Collapse(0)
             range.Select()
 
             const selection = api.getSelection()
-            selection.InsertBreak(7)
+            selection.InsertBreak(api.ENUM.pageBreak)
             api.setFont(api.FONTS.body)
             selection.TypeText('（此页无正文）\r')
             selection.ParagraphFormat.Alignment = api.ENUM.alignCenter

@@ -109,6 +109,10 @@ test('公文页面：应用边距、A4、固定行距和嵌入字体', () => {
     assert.equal(sections[1].PageSetup.PageHeight, 210)
     assert.equal(doc.EmbedTrueTypeFonts, true)
     assert.equal(doc.SaveSubsetFonts, true)
+
+    sandbox.GwApi.applyPageSetup({ embedFonts: false })
+    assert.equal(doc.EmbedTrueTypeFonts, false)
+    assert.equal(doc.SaveSubsetFonts, false)
 })
 
 test('清理命令：删除空格按选区或全文选择查找范围', () => {
@@ -128,7 +132,13 @@ test('清理命令：删除空格按选区或全文选择查找范围', () => {
             getSelection() { return selection },
             getDocument() { return { Content: content } },
             getApp() { return app },
-            withUndo(name, action) { action() }
+            hasSelection(target) {
+                const current = target || selection
+                if (typeof current.Type === 'number') return current.Type === 2
+                return current.Characters.Count > 0
+            },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
         },
         confirm() { return true }
     })
@@ -163,7 +173,8 @@ test('清理命令：幽灵字符按连续区间批量删除', () => {
         GwApi: {
             getDocument() { return doc },
             getApp() { return app },
-            withUndo(name, action) { action() }
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
         }
     })
     loadScript(sandbox, 'js/commands/quick.js')
@@ -176,7 +187,14 @@ test('清理命令：幽灵字符按连续区间批量删除', () => {
 
 test('页码清理：只删除 PAGE 域和残留破折号', () => {
     const deletes = []
-    const paragraph = { Range: { Text: '— —', Start: 30, End: 35 } }
+    const paragraph = {
+        Range: {
+            Text: '— —',
+            Start: 30,
+            End: 35,
+            Fields: { Count: 1, Item() { return { Type: 33, Code: { Text: 'PAGE' } } } }
+        }
+    }
     const fields = {
         Count: 2,
         Item(index) {
@@ -208,6 +226,7 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
     const app = { StatusBar: '' }
     const sandbox = createSandbox({
         GwApi: {
+            ENUM: { fieldPage: 33 },
             getDocument() { return doc },
             getApp() { return app },
             withUndo(name, action) { action() }
@@ -272,7 +291,8 @@ test('公章：每节页眉盖章跳过链接页眉', () => {
         GwApi: {
             getDocument() { return doc },
             getApp() { return app },
-            withUndo(name, action) { action() }
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
         },
         GwSettings: { get() { return { seal: {} } } }
     })
@@ -294,6 +314,97 @@ test('公章：每节页眉盖章跳过链接页眉', () => {
     assert.match(app.StatusBar, /各节页眉/)
 })
 
+test('字体替换：单字符选区只处理选区', () => {
+    let selectionFind = 0
+    let documentFind = 0
+    function createFind(counter) {
+        return {
+            Font: {},
+            Replacement: { Font: {}, ClearFormatting() { } },
+            ClearFormatting() { },
+            Execute() { counter() }
+        }
+    }
+    const selection = { Type: 2, Characters: { Count: 1 }, Find: createFind(function () { selectionFind++ }) }
+    const content = { Find: createFind(function () { documentFind++ }) }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { selectionNormal: 2 },
+            getSelection() { return selection },
+            getDocument() { return { Content: content } },
+            getApp() { return app },
+            hasSelection(target) { return target.Type === 2 },
+            withBulk(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/format.js')
+
+    sandbox.GwFormat.fontSwitch('仿宋', '黑体')
+
+    assert.equal(selectionFind, 1)
+    assert.equal(documentFind, 0)
+})
+
+test('选区判定：单字符选区仍算选中', () => {
+    const sandbox = createSandbox({})
+    loadScript(sandbox, 'js/api.js')
+
+    assert.equal(sandbox.GwApi.hasSelection({ Type: 2, Characters: { Count: 1 } }), true)
+    assert.equal(sandbox.GwApi.hasSelection({ Type: 1, Characters: { Count: 1 } }), false)
+})
+
+test('标题编号：跨级套用会清除旧手工编号', () => {
+    const deletions = []
+    const listLevel = { Font: {} }
+    const template = { Name: 'XKL_GW_HEADING_L1', ListLevels: { Item() { return listLevel } } }
+    const range = {
+        Paragraphs: null,
+        ListFormat: { RemoveNumbers() { }, ApplyListTemplate() { } }
+    }
+    const paragraph = {
+        Range: {
+            Text: '（一）工作目标\r',
+            Start: 100,
+            Font: {},
+            ListFormat: { ListString: '', ListType: 0, RemoveNumbers() { } }
+        },
+        Format: {},
+        OutlineLevel: 10,
+        Alignment: 0
+    }
+    range.Paragraphs = { Count: 1, Item() { return paragraph } }
+    const doc = {
+        ListTemplates: { Count: 0, Add() { return template } },
+        Range(start, end) {
+            return { Delete() { deletions.push([start, end]) } }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title1: { name: '黑体', size: 16, bold: false, italic: false } },
+            getDocument() { return doc },
+            getApp() { return app },
+            getSelection() { return { Range: range } },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.setLevel(1)
+
+    assert.deepEqual(deletions, [[100, 103]])
+    assert.equal(listLevel.NumberFormat, '%1、')
+    assert.equal(paragraph.Alignment, 3)
+})
+
 test('标题编号修正：统一手工编号并跳过自动编号', () => {
     const cases = [
         { text: '(一)测试', list: '', type: 0 },
@@ -306,6 +417,7 @@ test('标题编号修正：统一手工编号并跳过自动编号', () => {
         { text: '（一）已正确', list: '', type: 0 },
         { text: '1.已正确', list: '', type: 0 },
         { text: '（1）已正确', list: '', type: 0 },
+        { text: '3.5亿元资金', list: '', type: 0 },
         { text: '一、已正确', list: '', type: 0 },
         { text: '（一）自动编号', list: '1.', type: 1 },
         { text: '(二)空白列表号', list: ' ', type: 0 }
@@ -331,7 +443,8 @@ test('标题编号修正：统一手工编号并跳过自动编号', () => {
         GwApi: {
             getDocument() { return doc },
             getApp() { return app },
-            withUndo(name, action) { action() }
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
         }
     })
     loadScript(sandbox, 'js/commands/heading.js')
@@ -373,7 +486,15 @@ test('标题编号：自动编号字体字号跟随标题设置', () => {
             getDocument() { return doc },
             getApp() { return app },
             getSelection() { return { Range: range } },
-            withUndo(name, action) { action() }
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
         }
     })
     loadScript(sandbox, 'js/commands/heading.js')
@@ -415,7 +536,9 @@ test('编号互转：圆圈编号转回括号编号', () => {
             getSelection() { return { Characters: { Count: 0 } } },
             getDocument() { return doc },
             getApp() { return app },
-            withUndo(name, action) { action() }
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
         },
         confirm() { return true }
     })

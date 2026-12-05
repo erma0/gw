@@ -41,12 +41,15 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.title.paragraph.firstLineIndent, 0)
 
     ;['title1', 'title2', 'title3', 'title4'].forEach(function (id, index) {
-        assert.equal(byId[id].paragraph.alignment, 0, id + ' 应左对齐')
+        assert.equal(byId[id].paragraph.alignment, 3, id + ' 应两端对齐')
         assert.equal(byId[id].paragraph.firstLineIndent, 2, id + ' 应缩进 2 字符')
         assert.equal(byId[id].paragraph.outlineLevel, index + 1)
     })
 
+    assert.equal(byId.body.paragraph.alignment, 3)
     assert.equal(byId.body.paragraph.firstLineIndent, 2)
+    assert.equal(byId.body.paragraph.spaceBefore, 0)
+    assert.equal(byId.body.paragraph.spaceAfter, 0)
 })
 
 test('段落信息：清理控制符并读取自动编号', () => {
@@ -98,6 +101,20 @@ test('规则识别：长正文、句号结尾不误判为标题', () => {
     assert.equal(detect('关于印发安全生产责任清单的通知', true, true), 'body')
 })
 
+test('规则识别：小数和冒号引导语不误判为标题', () => {
+    const { rules } = loadRules()
+    const list = rules.DEFAULT_RULES
+    const detect = function (text, first) {
+        return rules.detectRule(list, paragraphInfo(text), !!first, false).id
+    }
+
+    assert.equal(detect('3.5亿元资金安排', false), 'body')
+    assert.equal(detect('3．5亿元资金安排', false), 'body')
+    assert.equal(detect('3、加强组织领导', false), 'title3')
+    assert.equal(detect('3.加强组织领导', false), 'title3')
+    assert.equal(detect('现将有关事项通知如下：', true), 'body')
+})
+
 test('规则识别：带自动编号的文档标题仍按标题处理', () => {
     const { rules } = loadRules()
     const list = rules.DEFAULT_RULES
@@ -132,6 +149,47 @@ test('应用规则：仅设首行缩进时也清除左缩进', () => {
     assert.equal(paragraph.FirstLineIndent, 0)
 })
 
+test('应用规则：自定义规则使用自身字体', () => {
+    const { rules } = loadRules()
+    const font = {}
+    const paragraph = {
+        Range: { Font: font },
+        Format: {},
+        Alignment: 0,
+        CharacterUnitLeftIndent: 0,
+        LeftIndent: 0,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 0
+    }
+
+    rules.applyRule({
+        fontRole: 'custom',
+        font: { name: '隶书', size: 18, bold: true, italic: false },
+        paragraph: {}
+    }, paragraph)
+
+    assert.equal(font.Name, '隶书')
+    assert.equal(font.NameFarEast, '隶书')
+    assert.equal(font.Size, 18)
+    assert.equal(font.Bold, 1)
+})
+
+test('应用规则：段前段后按规则设置', () => {
+    const { rules } = loadRules()
+    const paragraph = {
+        Alignment: 0,
+        CharacterUnitLeftIndent: 0,
+        LeftIndent: 0,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 0,
+        Format: {}
+    }
+
+    rules.applyRule({ paragraph: { spaceBefore: 6, spaceAfter: 3 } }, paragraph, true)
+    assert.equal(paragraph.Format.SpaceBefore, 6)
+    assert.equal(paragraph.Format.SpaceAfter, 3)
+})
+
 test('全选判定：仅覆盖整篇文档才算全文', () => {
     const { rules } = loadRules()
     const doc = { Content: { Start: 0, End: 100 } }
@@ -164,7 +222,7 @@ test('旧设置迁移：标题缩进 0 改为 2，自定义缩进保持不变', 
     assert.equal(byId.title2.paragraph.firstLineIndent, 2)
     assert.equal(byId.title3.paragraph.firstLineIndent, 3)
     assert.equal(byId.custom.paragraph.firstLineIndent, 0)
-    assert.equal(state.data.rulesVersion, 2)
+    assert.equal(state.data.rulesVersion, 3)
     assert.ok(state.saves >= 1)
 })
 
@@ -179,7 +237,7 @@ test('缺少 rulesVersion 的旧设置同样迁移', () => {
     const title4 = rules.getRules().find(function (rule) { return rule.id === 'title4' })
 
     assert.equal(title4.paragraph.firstLineIndent, 2)
-    assert.equal(state.data.rulesVersion, 2)
+    assert.equal(state.data.rulesVersion, 3)
 })
 
 test('空规则自动补全内置规则', () => {
@@ -201,7 +259,8 @@ test('一键排版：取消缺失字体提示后再次执行仍会提示', () =>
         GwSettings: {
             get() {
                 return { fonts: { body: { name: '缺失字体' } }, rules: [], rulesVersion: 2 }
-            }
+            },
+            save() { }
         },
         GwApi: {
             getSelection() {
@@ -211,6 +270,9 @@ test('一键排版：取消缺失字体提示后再次执行仍会提示', () =>
                 return { Content: { Start: 0, End: 100 }, Paragraphs: { Count: 0 } }
             },
             getApp() { return app },
+            hasSelection(selection) {
+                return !!selection && selection.Characters.Count > 0
+            },
             withUndo(name, action) { action() },
             applyPageSetup() { }
         },

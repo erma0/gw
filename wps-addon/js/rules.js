@@ -5,32 +5,32 @@
         {
             id: 'title', name: '文件标题', builtin: true, enabled: true,
             matchType: 'firstParagraph', pattern: '', fontRole: 'title',
-            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10 }
+            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title1', name: '一级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[一二三四五六七八九十百零〇两]+、', fontRole: 'title1',
-            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 1 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title2', name: '二级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(][一二三四五六七八九十百零〇两]+[）)]', fontRole: 'title2',
-            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 2 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title3', name: '三级标题', builtin: true, enabled: true,
-            matchType: 'regex', pattern: '^\\d+[.．、]', fontRole: 'title3',
-            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 3 }
+            matchType: 'regex', pattern: '^\\d+(?:[．](?!\\d)|、|\\.(?!\\d))', fontRole: 'title3',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title4', name: '四级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(]\\d+[）)]', fontRole: 'title4',
-            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 4 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'body', name: '正文', builtin: true, enabled: true,
             matchType: 'fallback', pattern: '', fontRole: 'body',
-            paragraph: { alignment: 0, firstLineIndent: 2, outlineLevel: 10 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
         }
     ]
 
@@ -47,6 +47,15 @@
         return JSON.parse(JSON.stringify(value))
     }
 
+    let regexCache = Object.create(null)
+
+    function compileRegex(pattern) {
+        if (Object.prototype.hasOwnProperty.call(regexCache, pattern)) return regexCache[pattern]
+        const regex = new RegExp(pattern)
+        regexCache[pattern] = regex
+        return regex
+    }
+
     function defaultsById(id) {
         return DEFAULT_RULES.find(function (rule) { return rule.id === id })
     }
@@ -55,12 +64,14 @@
         const defaults = rule.id ? defaultsById(rule.id) : null
         const merged = Object.assign({}, defaults || {}, rule)
         merged.paragraph = Object.assign({}, defaults ? defaults.paragraph : {}, rule.paragraph || {})
+        if (merged.paragraph.spaceBefore === undefined) merged.paragraph.spaceBefore = 0
+        if (merged.paragraph.spaceAfter === undefined) merged.paragraph.spaceAfter = 0
         merged.enabled = merged.enabled !== false
         merged.builtin = !!(defaults ? defaults.builtin : merged.builtin)
         return merged
     }
 
-    const RULES_VERSION = 2
+    const RULES_VERSION = 3
 
     function getRules() {
         const settings = GwSettings.get()
@@ -78,12 +89,23 @@
             }
         })
 
-        if ((settings.rulesVersion || 1) < RULES_VERSION) {
+        const rulesVersion = settings.rulesVersion || 1
+        if (rulesVersion < 2) {
             settings.rules.forEach(function (rule) {
                 if (/^title[1-4]$/.test(rule.id) && rule.paragraph && rule.paragraph.firstLineIndent === 0) {
                     rule.paragraph.firstLineIndent = 2
                 }
             })
+        }
+        if (rulesVersion < 3) {
+            settings.rules.forEach(function (rule) {
+                if (!/^(title[1-4]|body)$/.test(rule.id) || !rule.paragraph) return
+                if (rule.paragraph.alignment === 0) rule.paragraph.alignment = 3
+                if (rule.paragraph.spaceBefore === undefined) rule.paragraph.spaceBefore = 0
+                if (rule.paragraph.spaceAfter === undefined) rule.paragraph.spaceAfter = 0
+            })
+        }
+        if (rulesVersion < RULES_VERSION) {
             settings.rulesVersion = RULES_VERSION
             changed = true
         }
@@ -96,17 +118,19 @@
         const settings = GwSettings.get()
         settings.rules = clone(rules)
         GwSettings.save(settings)
+        regexCache = Object.create(null)
     }
 
     function resetRules() {
         const settings = GwSettings.get()
         settings.rules = clone(DEFAULT_RULES)
         GwSettings.save(settings)
+        regexCache = Object.create(null)
         return settings.rules
     }
 
     function resolveFont(rule) {
-        if (rule.fontRole) return GwSettings.get().fonts[rule.fontRole]
+        if (rule.fontRole && rule.fontRole !== 'custom') return GwSettings.get().fonts[rule.fontRole]
         return rule.font
     }
 
@@ -114,12 +138,16 @@
         if (!paragraphOnly) {
             const font = resolveFont(rule)
             if (font) {
-                const rangeFont = paragraph.Range.Font
-                rangeFont.Name = font.name
-                rangeFont.NameFarEast = font.name
-                rangeFont.Size = font.size
-                rangeFont.Bold = font.bold ? 1 : 0
-                rangeFont.Italic = font.italic ? 1 : 0
+                if (api.setRangeFont) {
+                    api.setRangeFont(paragraph.Range.Font, font)
+                } else {
+                    const rangeFont = paragraph.Range.Font
+                    rangeFont.Name = font.name
+                    rangeFont.NameFarEast = font.name
+                    rangeFont.Size = font.size
+                    rangeFont.Bold = font.bold ? 1 : 0
+                    rangeFont.Italic = font.italic ? 1 : 0
+                }
             }
         }
 
@@ -138,6 +166,10 @@
             }
         }
         if (typeof format.outlineLevel === 'number') paragraph.OutlineLevel = format.outlineLevel
+        try {
+            if (typeof format.spaceBefore === 'number') paragraph.Format.SpaceBefore = format.spaceBefore
+            if (typeof format.spaceAfter === 'number') paragraph.Format.SpaceAfter = format.spaceAfter
+        } catch (e) { }
         if (format.lineSpacingRule !== undefined) paragraph.Format.LineSpacingRule = format.lineSpacingRule
         if (format.lineSpacing !== undefined) paragraph.Format.LineSpacing = format.lineSpacing
     }
@@ -146,7 +178,7 @@
         if (rule.matchType === 'fallback') return true
         if (rule.matchType !== 'regex' || !rule.pattern) return false
         try {
-            return new RegExp(rule.pattern).test(text)
+            return compileRegex(rule.pattern).test(text)
         } catch (e) {
             console.warn('排版规则正则无效：' + rule.name, e)
             return false
@@ -176,7 +208,7 @@
         if (!/^title[1-4]$/.test(rule.fontRole || '')) return true
         let plain = text
         if (rule.pattern) {
-            try { plain = text.replace(new RegExp(rule.pattern), '') } catch (e) { }
+            try { plain = text.replace(compileRegex(rule.pattern), '') } catch (e) { }
         }
         if (plain.length > HEADING_MAX_LENGTH) return false
         if (plain.indexOf('。') >= 0) return false
@@ -188,7 +220,7 @@
     function isTitleCandidate(info) {
         if (CN_ORDINAL.test(info.listString) || CN_ORDINAL.test(info.text)) return false
         if (!info.text || info.text.length > 60) return false
-        return !/[。；;，,]$/.test(info.text)
+        return !/[。；;，,：:！!？?]$/.test(info.text)
     }
 
     function detectRule(rules, info, isFirstContent, selectionOnly) {
@@ -220,25 +252,31 @@
 
     let fontWarningShown = false
 
-    function checkMissingFonts() {
+    function checkMissingFonts(rules) {
         if (fontWarningShown) return true
 
-        const fonts = GwSettings.get().fonts || {}
+        const list = rules || getRules().filter(function (rule) { return rule.enabled !== false })
         const names = []
-        Object.keys(fonts).forEach(function (key) {
-            const name = fonts[key] && fonts[key].name
-            if (name && names.indexOf(name) < 0) names.push(name)
+        list.forEach(function (rule) {
+            const font = resolveFont(rule)
+            if (font && font.name && names.indexOf(font.name) < 0) names.push(font.name)
         })
 
         const installed = {}
         try {
-            const fontNames = api.getApp().FontNames
-            for (let i = 1; i <= fontNames.Count; i++) {
-                installed[String(fontNames.Item(i)).toLowerCase()] = true
+            const names = typeof api.getInstalledFonts === 'function' ? api.getInstalledFonts(true) : null
+            if (names) {
+                names.forEach(function (name) { installed[name.toLowerCase()] = true })
+            } else {
+                const fontNames = api.getApp().FontNames
+                for (let i = 1; i <= fontNames.Count; i++) {
+                    installed[String(fontNames.Item(i)).toLowerCase()] = true
+                }
             }
         } catch (e) {
             return true
         }
+        if (!Object.keys(installed).length) return true
 
         const missing = names.filter(function (name) {
             return !installed[name.toLowerCase()]
@@ -257,8 +295,9 @@
     function applyBuiltin(id) {
         const rule = getRules().find(function (item) { return item.id === id })
         if (!rule) return
+        if (!checkMissingFonts([rule])) return
 
-        api.withUndo('套用规则：' + rule.name, function () {
+        api.withBulk('套用规则：' + rule.name, function () {
             const paragraphs = api.getSelection().Paragraphs
             for (let i = 1; i <= paragraphs.Count; i++) {
                 const paragraph = paragraphs.Item(i)
@@ -281,6 +320,11 @@
     function setStyleFont(style, font) {
         if (!font) return
         style.Font.NameFarEast = font.name
+        const general = GwSettings.get().general || {}
+        if (general.latinFont) {
+            try { style.Font.NameAscii = general.latinFont } catch (e) { }
+            try { style.Font.NameOther = general.latinFont } catch (e) { }
+        }
         style.Font.Size = font.size
         style.Font.Bold = font.bold ? 1 : 0
         style.Font.Italic = font.italic ? 1 : 0
@@ -304,7 +348,7 @@
         const headings = [
             { id: 'title1', outline: 1, numberStyle: 39, format: '%1、' },
             { id: 'title2', outline: 2, numberStyle: 39, format: '（%1）' },
-            { id: 'title3', outline: 3, numberStyle: 0, format: '%1．' },
+            { id: 'title3', outline: 3, numberStyle: 0, format: '%1.' },
             { id: 'title4', outline: 4, numberStyle: 0, format: '（%1）' }
         ]
 
@@ -312,7 +356,7 @@
             const item = getOrCreateStyle(doc, STYLE_NAMES[def.id])
             setStyleFont(item.style, fonts[def.id])
             item.style.ParagraphFormat.OutlineLevel = def.outline
-            item.style.ParagraphFormat.Alignment = 0
+            item.style.ParagraphFormat.Alignment = api.ENUM.alignJustify
             item.style.ParagraphFormat.CharacterUnitFirstLineIndent = 2
             try { item.style.ParagraphFormat.CharacterUnitLeftIndent = 0 } catch (e) { }
             try {
@@ -349,10 +393,12 @@
         const body = getOrCreateStyle(doc, '公文:正文')
         setStyleFont(body.style, fonts.body)
         try { body.style.ParagraphFormat.CharacterUnitFirstLineIndent = 0 } catch (e) { }
+        try { body.style.ParagraphFormat.Alignment = api.ENUM.alignJustify } catch (e) { }
 
         const bodyIndent = getOrCreateStyle(doc, '公文:正文(缩进)')
         setStyleFont(bodyIndent.style, fonts.body)
         bodyIndent.style.ParagraphFormat.CharacterUnitFirstLineIndent = 2
+        try { bodyIndent.style.ParagraphFormat.Alignment = api.ENUM.alignJustify } catch (e) { }
         result.body = bodyIndent.style
 
         return result
@@ -361,43 +407,45 @@
     function createDocumentStyles() {
         if (!confirm('将创建或更新“公文:标题、公文:正文、公文:正文(缩进)、公文:各级标题”样式。是否继续？')) return
 
-        const app = api.getApp()
-        app.ScreenUpdating = false
-        try {
-            api.withUndo('创建公文样式', function () {
-                ensureDocumentStyles()
-            })
-            app.StatusBar = '公文样式已创建或更新，可在样式库中选用'
-        } finally {
-            app.ScreenUpdating = true
-        }
+        api.withBulk('创建公文样式', function () {
+            ensureDocumentStyles()
+        })
+        api.getApp().StatusBar = '公文样式已创建或更新，可在样式库中选用'
     }
 
     function fullFormat() {
         const selection = api.getSelection()
         const doc = api.getDocument()
-        const selectionOnly = selection.Characters.Count > 1 && !isWholeDocument(selection, doc)
+        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
         const scope = selectionOnly ? '所选范围' : '全文（含页面设置）'
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
 
-        if (!checkMissingFonts()) return
-        if (!confirm('将按当前排版规则处理' + scope + '，是否继续？')) return
+        if (!checkMissingFonts(rules)) return
 
         const app = api.getApp()
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
-        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+        const total = paragraphs.Count
+        if (!confirm('将按当前排版规则处理' + scope + '，共 ' + total + ' 段，是否继续？')) return
+
         const settings = GwSettings.get()
+        const includeTables = settings.rulesIncludeTables === true
+        const counts = {}
         let firstContentHandled = false
 
+        let screenUpdating = true
+        try { screenUpdating = app.ScreenUpdating } catch (e) { }
         app.ScreenUpdating = false
+        app.StatusBar = '正在准备排版…'
         try {
             if (!selectionOnly) api.applyPageSetup()
 
             api.withUndo('规则化排版', function () {
-                for (let i = 1; i <= paragraphs.Count; i++) {
+                for (let i = 1; i <= total; i++) {
                     const paragraph = paragraphs.Item(i)
 
+                    if (i % 10 === 0) app.StatusBar = '正在排版 ' + i + '/' + total
                     try {
-                        if (paragraph.Range.Information(12)) continue
+                        if (!includeTables && paragraph.Range.Information(api.ENUM.informationInTable)) continue
                     } catch (e) { }
 
                     const info = getParagraphInfo(paragraph)
@@ -406,12 +454,16 @@
                     const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
                     firstContentHandled = true
                     if (!matched) continue
+                    counts[matched.name] = (counts[matched.name] || 0) + 1
 
                     if (matched.id === 'title') {
                         try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
                     }
 
-                    if (settings.rulesAutoNumber && /^title[1-4]$/.test(matched.id)) {
+                    const autoNumber = matched.autoNumber === undefined
+                        ? settings.rulesAutoNumber
+                        : matched.autoNumber !== false
+                    if (autoNumber && /^title[1-4]$/.test(matched.id)) {
                         const alreadyNumbered = !!info.listString || matches(matched, info.text)
                         if (alreadyNumbered) {
                             applyRule(matched, paragraph)
@@ -430,21 +482,18 @@
                 }
             })
 
-            app.StatusBar = '已按规则完成全文排版'
+            const summary = Object.keys(counts).map(function (name) {
+                return name + ' ' + counts[name]
+            }).join('、')
+            app.StatusBar = '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+                '排版' + (summary ? '：' + summary : '')
         } finally {
-            app.ScreenUpdating = true
+            try { app.ScreenUpdating = screenUpdating } catch (e) { }
         }
     }
 
     function openEditor() {
-        const dpr = global.devicePixelRatio || 1
-        api.getApp().ShowDialog(
-            api.getUrlPath() + '/ui/rules.html',
-            '排版规则',
-            Math.round(760 * dpr),
-            Math.round(660 * dpr),
-            true
-        )
+        api.showDialog('/ui/rules.html', '排版规则', 760, 660)
     }
 
     global.GwRules = {

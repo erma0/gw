@@ -3,6 +3,7 @@
         alignLeft: 0,
         alignCenter: 1,
         alignRight: 2,
+        alignJustify: 3,
         orientPortrait: 0,
         orientLandscape: 1,
         paperA4: 7,
@@ -20,7 +21,14 @@
         outlineBodyText: 10,
         sectionBreakNextPage: 2,
         collapseEnd: 0,
-        exportFormatPdf: 17
+        exportFormatPdf: 17,
+        selectionNormal: 2,
+        fieldPage: 33,
+        fieldHyperlink: 88,
+        informationInTable: 12,
+        pageBreak: 7,
+        formatDocument: 0,
+        formatDocumentDefault: 16
     }
 
     function getApp() {
@@ -53,14 +61,35 @@
         }
     }
 
+    function withBulk(name, action) {
+        const app = getApp()
+        let previous = true
+        try { previous = app.ScreenUpdating } catch (e) { }
+        try { app.ScreenUpdating = false } catch (e) { }
+        try {
+            return withUndo(name, action)
+        } finally {
+            try { app.ScreenUpdating = previous } catch (e) { }
+        }
+    }
+
+    function setRangeFont(rangeFont, font) {
+        if (!rangeFont || !font) return
+        const general = getSettings().general || {}
+        rangeFont.Name = font.name
+        rangeFont.NameFarEast = font.name
+        if (general.latinFont) {
+            try { rangeFont.NameAscii = general.latinFont } catch (e) { }
+            try { rangeFont.NameOther = general.latinFont } catch (e) { }
+        }
+        rangeFont.Size = font.size
+        rangeFont.Bold = font.bold ? 1 : 0
+        rangeFont.Italic = font.italic ? 1 : 0
+    }
+
     function setFont(font) {
         if (!font) return
-        const selection = getSelection()
-        selection.Font.Name = font.name
-        selection.Font.NameFarEast = font.name
-        selection.Font.Size = font.size
-        selection.Font.Bold = font.bold ? 1 : 0
-        selection.Font.Italic = font.italic ? 1 : 0
+        setRangeFont(getSelection().Font, font)
     }
 
     function mmToPoints(mm) {
@@ -102,9 +131,38 @@
         }
     }
 
-    function hasSelection() {
-        const selection = getSelection()
-        return selection.Type === 2 && selection.Text.length > 1
+    function hasSelection(target) {
+        let selection = target
+        if (!selection) selection = getSelection()
+        if (!selection) return false
+        if (typeof selection.Type === 'number') return selection.Type === ENUM.selectionNormal
+        return !!(selection.Characters && selection.Characters.Count > 1)
+    }
+
+    function applyBaseFonts(gongwenLayout) {
+        const doc = getDocument()
+        const settings = getSettings()
+        const bodyFont = settings.fonts.body
+        if (!bodyFont) return
+
+        const layout = typeof gongwenLayout === 'boolean' ? gongwenLayout : settings.page.gongwenLayout
+        const normal = doc.Styles.Item(-1)
+        normal.Font.NameFarEast = bodyFont.name
+        if (settings.general.latinFont) {
+            normal.Font.NameAscii = settings.general.latinFont
+            try { normal.Font.NameOther = settings.general.latinFont } catch (e) { }
+        }
+        if (layout) normal.Font.Size = bodyFont.size
+    }
+
+    function applyEmbedFonts(enabled) {
+        const doc = getDocument()
+        try {
+            doc.EmbedTrueTypeFonts = !!enabled
+            doc.SaveSubsetFonts = !!enabled
+        } catch (e) {
+            console.warn('嵌入字体设置失败', e)
+        }
     }
 
     function applyPageSetup(options) {
@@ -112,54 +170,116 @@
         const doc = getDocument()
         const settings = getSettings()
         const cfg = Object.assign({}, settings.page, options)
-        const bodyFont = settings.fonts.body
+        const previous = app.ScreenUpdating
+        try { app.ScreenUpdating = false } catch (e) { }
 
-        withUndo('公文页面设置', function () {
-            try {
-                const normal = doc.Styles.Item(-1)
-                normal.Font.NameFarEast = bodyFont.name
-                if (settings.general.latinFont) {
-                    normal.Font.NameAscii = settings.general.latinFont
-                    try { normal.Font.NameOther = settings.general.latinFont } catch (e) { }
+        try {
+            withUndo('公文页面设置', function () {
+                try {
+                    applyBaseFonts(cfg.gongwenLayout)
+                } catch (e) {
+                    console.warn('默认字体设置失败', e)
                 }
-                if (cfg.gongwenLayout) normal.Font.Size = bodyFont.size
-            } catch (e) {
-                console.warn('默认字体设置失败', e)
-            }
 
-            const sections = doc.Sections
-            for (let i = 1; i <= sections.Count; i++) {
-                const section = sections.Item(i)
-                const pageSetup = section.PageSetup
+                const sections = doc.Sections
+                for (let i = 1; i <= sections.Count; i++) {
+                    const section = sections.Item(i)
+                    const pageSetup = section.PageSetup
 
-                pageSetup.TopMargin = app.MillimetersToPoints(cfg.top)
-                pageSetup.BottomMargin = app.MillimetersToPoints(cfg.bottom)
-                pageSetup.LeftMargin = app.MillimetersToPoints(cfg.left)
-                pageSetup.RightMargin = app.MillimetersToPoints(cfg.right)
-                pageSetup.FooterDistance = app.MillimetersToPoints(cfg.footer)
+                    pageSetup.TopMargin = app.MillimetersToPoints(cfg.top)
+                    pageSetup.BottomMargin = app.MillimetersToPoints(cfg.bottom)
+                    pageSetup.LeftMargin = app.MillimetersToPoints(cfg.left)
+                    pageSetup.RightMargin = app.MillimetersToPoints(cfg.right)
+                    pageSetup.FooterDistance = app.MillimetersToPoints(cfg.footer)
 
-                if (pageSetup.Orientation === ENUM.orientPortrait) {
-                    pageSetup.PageWidth = app.CentimetersToPoints(21)
-                    pageSetup.PageHeight = app.CentimetersToPoints(29.7)
+                    if (pageSetup.Orientation === ENUM.orientPortrait) {
+                        pageSetup.PageWidth = app.CentimetersToPoints(21)
+                        pageSetup.PageHeight = app.CentimetersToPoints(29.7)
 
-                    if (cfg.gongwenLayout) {
-                        pageSetup.LayoutMode = ENUM.layoutDefault
-                        const format = section.Range.ParagraphFormat
-                        try { format.SnapToGrid = false } catch (e) { }
-                        format.LineSpacingRule = ENUM.lineSpaceExactly
-                        format.LineSpacing = cfg.lineSpacing
+                        if (cfg.gongwenLayout) {
+                            pageSetup.LayoutMode = ENUM.layoutDefault
+                            const format = section.Range.ParagraphFormat
+                            try { format.SnapToGrid = false } catch (e) { }
+                            format.LineSpacingRule = ENUM.lineSpaceExactly
+                            format.LineSpacing = cfg.lineSpacing
+                        }
+                    } else {
+                        pageSetup.PageWidth = app.CentimetersToPoints(29.7)
+                        pageSetup.PageHeight = app.CentimetersToPoints(21)
                     }
-                } else {
-                    pageSetup.PageWidth = app.CentimetersToPoints(29.7)
-                    pageSetup.PageHeight = app.CentimetersToPoints(21)
                 }
-            }
 
-            if (cfg.embedFonts) {
-                doc.EmbedTrueTypeFonts = true
-                doc.SaveSubsetFonts = true
-            }
+                applyEmbedFonts(cfg.embedFonts)
+            })
+        } finally {
+            try { app.ScreenUpdating = previous } catch (e) { }
+        }
+    }
+
+    function showDialog(path, title, width, height) {
+        const dpr = global.devicePixelRatio || 1
+        let w = Math.max(1, Math.round(width * dpr))
+        let h = Math.max(1, Math.round(height * dpr))
+        try {
+            const screen = global.screen
+            if (screen && screen.availWidth) w = Math.min(w, Math.round(screen.availWidth * 0.95))
+            if (screen && screen.availHeight) h = Math.min(h, Math.round(screen.availHeight * 0.95))
+        } catch (e) { }
+        getApp().ShowDialog(getUrlPath() + path, title, w, h, true)
+    }
+
+    function cleanupTempFiles(maxAgeMs) {
+        const fs = getApp().FileSystem
+        if (!fs || typeof fs.readdirSync !== 'function' || typeof fs.tmpdir !== 'function') return 0
+        let dir = ''
+        try { dir = fs.tmpdir() } catch (e) { return 0 }
+        if (!dir) return 0
+
+        let names = []
+        try { names = fs.readdirSync(dir) || [] } catch (e) { return 0 }
+        const now = Date.now()
+        let removed = 0
+
+        names.forEach(function (name) {
+            if (!/^(gw-pdf-|gw-image-|gw-export-).+\.(pdf|png|jpg)$/i.test(name)) return
+            const path = joinPath(dir, name)
+            try {
+                if (maxAgeMs && typeof fs.stat === 'function') {
+                    const stat = fs.stat(path)
+                    if (stat && stat.mtimeMs && now - stat.mtimeMs < maxAgeMs) return
+                }
+                fs.Remove(path)
+                removed++
+            } catch (e) { }
         })
+        return removed
+    }
+
+    let installedFonts = null
+
+    function getInstalledFonts(force) {
+        if (!force && installedFonts) return installedFonts
+        const fallback = []
+        try {
+            const fontNames = getApp().FontNames
+            for (let i = 1; i <= fontNames.Count; i++) fallback.push(String(fontNames.Item(i)))
+        } catch (e) {
+            console.warn('读取字体列表失败', e)
+            return []
+        }
+        fallback.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
+        installedFonts = fallback
+        return installedFonts
+    }
+
+    function invalidateRibbon() {
+        if (api.ribbon && typeof api.ribbon.Invalidate === 'function') {
+            try {
+                api.ribbon.Invalidate()
+                return true
+            } catch (e) { }
+        }
+        return false
     }
 
     const api = {
@@ -169,7 +289,9 @@
         getDocument: getDocument,
         getSelection: getSelection,
         withUndo: withUndo,
+        withBulk: withBulk,
         setFont: setFont,
+        setRangeFont: setRangeFont,
         mmToPoints: mmToPoints,
         cmToPoints: cmToPoints,
         joinPath: joinPath,
@@ -178,7 +300,13 @@
         showError: showError,
         openUrl: openUrl,
         hasSelection: hasSelection,
-        applyPageSetup: applyPageSetup
+        applyBaseFonts: applyBaseFonts,
+        applyEmbedFonts: applyEmbedFonts,
+        applyPageSetup: applyPageSetup,
+        showDialog: showDialog,
+        cleanupTempFiles: cleanupTempFiles,
+        getInstalledFonts: getInstalledFonts,
+        invalidateRibbon: invalidateRibbon
     }
 
     Object.defineProperty(api, 'FONTS', {

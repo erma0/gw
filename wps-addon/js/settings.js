@@ -1,5 +1,6 @@
 (function (global) {
     const KEY = 'xkl-gw-settings-v1'
+    const REV_KEY = KEY + ':rev'
 
     const DEFAULTS = {
         page: {
@@ -28,6 +29,8 @@
         general: {
             latinFont: 'Times New Roman',
             numberFont: 'Times New Roman',
+            redHeaderNumber: true,
+            imageScale: 2,
             speakRate: 1
         },
         seal: {
@@ -43,10 +46,12 @@
         rules: [],
         rulesVersion: 1,
         rulesAutoNumber: false,
+        rulesIncludeTables: false,
         replaceRules: []
     }
 
     let cache = null
+    let cacheRev = null
 
     function clone(value) {
         return JSON.parse(JSON.stringify(value))
@@ -90,26 +95,43 @@
     }
 
     function get() {
-        if (!cache) cache = load()
+        let rev = ''
+        try { rev = localStorage.getItem(REV_KEY) || '' } catch (e) { }
+        if (!cache || rev !== cacheRev) {
+            cache = load()
+            cacheRev = rev
+        }
         return cache
     }
 
     function save(settings) {
         cache = normalizeByType(DEFAULTS, settings || {})
         localStorage.setItem(KEY, JSON.stringify(cache))
+        cacheRev = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8)
+        try { localStorage.setItem(REV_KEY, cacheRev) } catch (e) { }
         return cache
     }
 
     function reset() {
         cache = clone(DEFAULTS)
         localStorage.removeItem(KEY)
+        localStorage.removeItem(REV_KEY)
+        cacheRev = ''
         return cache
     }
 
-    global.GwSettings = {
+    if (typeof global.addEventListener === 'function') {
+        global.addEventListener('storage', function (event) {
+            if (!event || event.key === null || event.key === KEY) cache = null
+        })
+    }
+
+    const api = {
         DEFAULTS: DEFAULTS,
         get: get,
         save: save,
         reset: reset
     }
+
+    global.GwSettings = api
 })(window)

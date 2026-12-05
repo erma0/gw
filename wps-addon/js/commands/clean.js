@@ -1,5 +1,44 @@
 (function (global) {
     const api = global.GwApi
+    let batchDepth = 0
+    let suppressConfirm = false
+
+    function confirmIf(question) {
+        return suppressConfirm || confirm(question)
+    }
+
+    function bulk(name, action) {
+        if (batchDepth > 0) {
+            action()
+            return
+        }
+        api.withBulk(name, action)
+    }
+
+    function runBatch(actions) {
+        if (!actions || !actions.length) return { done: 0, failed: 0 }
+        batchDepth++
+        suppressConfirm = true
+        let done = 0
+        try {
+            api.withBulk('批量清理', function () {
+                actions.forEach(function (name) {
+                    const fn = global.GwClean && global.GwClean[name]
+                    if (typeof fn !== 'function') return
+                    try {
+                        fn()
+                        done++
+                    } catch (e) {
+                        console.warn('清理失败', name, e)
+                    }
+                })
+            })
+        } finally {
+            suppressConfirm = false
+            batchDepth--
+        }
+        return { done: done, failed: actions.length - done }
+    }
 
     const DEFAULT_RULES = [
         { wildcard: true, find: '\\[([0-9]{1,4})\\]', replace: '〔\\1〕' },
@@ -10,8 +49,8 @@
 
     function hasSelectionOrConfirm(title) {
         const selection = api.getSelection()
-        if (selection.Characters.Count > 1) return true
-        return confirm('您未选定范围，将执行全局操作。\n继续执行“' + title + '”？')
+        if (api.hasSelection(selection)) return true
+        return confirmIf('您未选定范围，将执行全局操作。\n继续执行“' + title + '”？')
     }
 
     function wordReplace(wildcard, findText, replaceText, selectionOnly) {
@@ -24,8 +63,8 @@
 
     function removeAllSpaces() {
         if (!hasSelectionOrConfirm('删除所有空白')) return
-        const selectionOnly = api.getSelection().Characters.Count > 1
-        api.withUndo('删除所有空白', function () {
+        const selectionOnly = api.hasSelection(api.getSelection())
+        bulk('删除所有空白', function () {
             wordReplace(false, '^w', '', selectionOnly)
             wordReplace(false, '　', '', selectionOnly)
         })
@@ -34,16 +73,19 @@
 
     function removeEmptyLines() {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('您未选定范围，将删除全文空行。\n继续执行？')) return
 
         let count = 0
-        api.withUndo('删除空行', function () {
+        bulk('删除空行', function () {
             const paragraphs = selectionOnly ? selection.Paragraphs : api.getDocument().Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 if (i === paragraphs.Count) continue
                 const paragraph = paragraphs.Item(i)
                 if (paragraph.Range.Text.replace(/[\s\u3000]/g, '')) continue
+                try {
+                    if (paragraph.Range.Information(api.ENUM.informationInTable)) continue
+                } catch (e) { }
                 if (paragraph.Range.InlineShapes.Count > 0) continue
                 paragraph.Range.Delete()
                 count++
@@ -54,16 +96,16 @@
 
     function removeHyperlinks() {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('未选定范围，将删除全文超链接（保留页码、目录等其他域）。继续？')) return
 
         let count = 0
-        api.withUndo('删除超链接', function () {
+        bulk('删除超链接', function () {
             const doc = api.getDocument()
             const fields = selectionOnly ? selection.Fields : doc.Fields
             for (let i = fields.Count; i >= 1; i--) {
                 const field = fields.Item(i)
-                if (field.Type !== 88) continue
+                if (field.Type !== api.ENUM.fieldHyperlink) continue
                 try {
                     field.Unlink()
                     count++
@@ -92,8 +134,8 @@
 
     function removeGraphics() {
         if (!hasSelectionOrConfirm('删除图片图表')) return
-        const selectionOnly = api.getSelection().Characters.Count > 1
-        api.withUndo('删除图片图表', function () {
+        const selectionOnly = api.hasSelection(api.getSelection())
+        bulk('删除图片图表', function () {
             wordReplace(false, '^g', '', selectionOnly)
         })
         api.getApp().StatusBar = '已删除图片图表'
@@ -101,9 +143,17 @@
 
     function punctuationToChinese() {
         if (!hasSelectionOrConfirm('标点符号英转中')) return
-        const selectionOnly = api.getSelection().Characters.Count > 1
+        const selection = api.getSelection()
+        const selectionOnly = api.hasSelection(selection)
+        const target = selectionOnly ? selection.Range : api.getDocument().Content
+        let text = ''
+        try { text = target.Text } catch (e) { }
+        if (text && !/[.,;:?~!()\[\]]/.test(text)) {
+            api.getApp().StatusBar = '未发现需要转换为中文的标点'
+            return
+        }
 
-        api.withUndo('标点符号英转中', function () {
+        bulk('标点符号英转中', function () {
             wordReplace(true, '([!0-9])\\.([!0-9])', '\\1。\\2', selectionOnly)
             wordReplace(true, '([!0-9])\\.([!0-9])', '\\1。\\2', selectionOnly)
             const pairs = [
@@ -134,26 +184,26 @@
     }
 
     function removePageBreaks() {
-        if (!confirm('删除文档中的手动分页符？')) return
-        api.withUndo('删除分页符', function () {
+        if (!confirmIf('删除文档中的手动分页符？')) return
+        bulk('删除分页符', function () {
             wordReplace(false, '^m', '', false)
         })
         api.getApp().StatusBar = '已删除分页符'
     }
 
     function removeSectionBreaks() {
-        if (!confirm('删除分节符会合并前后节，可能影响页眉页脚和页面设置。\n继续执行？')) return
-        api.withUndo('删除分节符', function () {
+        if (!confirmIf('删除分节符会合并前后节，可能影响页眉页脚和页面设置。\n继续执行？')) return
+        bulk('删除分节符', function () {
             wordReplace(false, '^b', '', false)
         })
         api.getApp().StatusBar = '已删除分节符'
     }
 
     function removeBlankPages() {
-        if (!confirm('将删除手动分页符和文末空白段落，是否继续？')) return
+        if (!confirmIf('将删除手动分页符和文末空白段落，是否继续？')) return
         const doc = api.getDocument()
 
-        api.withUndo('删除空白页', function () {
+        bulk('删除空白页', function () {
             wordReplace(false, '^m', '', false)
 
             const paragraphs = doc.Paragraphs
@@ -171,7 +221,7 @@
         const doc = api.getDocument()
         let count = 0
 
-        api.withUndo('删除段前空格', function () {
+        bulk('删除段前空格', function () {
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
@@ -187,10 +237,12 @@
     }
 
     function removeTableEmptyRows() {
+        if (!confirmIf('将删除全文表格中的空行，是否继续？')) return
         const doc = api.getDocument()
         let count = 0
+        let failed = 0
 
-        api.withUndo('删除表中空行', function () {
+        bulk('删除表中空行', function () {
             const tables = doc.Tables
             for (let t = tables.Count; t >= 1; t--) {
                 try {
@@ -210,18 +262,22 @@
                         }
                     }
                 } catch (e) {
+                    failed++
                     console.warn('跳过无法处理的表格', e)
                 }
             }
         })
-        api.getApp().StatusBar = '已删除 ' + count + ' 个表中空行'
+        api.getApp().StatusBar = failed
+            ? '已删除 ' + count + ' 个空行，' + failed + ' 个表格跳过'
+            : '已删除 ' + count + ' 个表中空行'
     }
 
     function removeHeaderWatermark() {
+        if (!confirmIf('将删除所有节页眉中的图形（含水印、Logo 等），是否继续？')) return
         const doc = api.getDocument()
         let count = 0
 
-        api.withUndo('删除页眉水印', function () {
+        bulk('删除页眉水印', function () {
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
                 for (let j = 1; j <= 3; j++) {
@@ -241,12 +297,12 @@
     }
 
     function removeMessyFormatting() {
-        if (!confirm('将清除所选范围（未选中则全文）的直接格式，恢复为样式格式。\n继续执行？')) return
+        if (!confirmIf('将清除所选范围（未选中则全文）的直接格式，恢复为样式格式。\n继续执行？')) return
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         const range = selectionOnly ? selection.Range : api.getDocument().Content
 
-        api.withUndo('删除混乱格式', function () {
+        bulk('删除混乱格式', function () {
             try { range.Font.Reset() } catch (e) { console.warn('重置字体格式失败', e) }
             try { range.ParagraphFormat.Reset() } catch (e) { console.warn('重置段落格式失败', e) }
         })
@@ -255,8 +311,8 @@
 
     function reflowParagraphs() {
         if (!hasSelectionOrConfirm('断行重排')) return
-        const selectionOnly = api.getSelection().Characters.Count > 1
-        api.withUndo('断行重排', function () {
+        const selectionOnly = api.hasSelection(api.getSelection())
+        bulk('断行重排', function () {
             wordReplace(true, '([!。：！？])^13@', '\\1', selectionOnly)
         })
         api.getApp().StatusBar = '断行重排完成'
@@ -264,11 +320,11 @@
 
     function removeSelectionSpaces() {
         const selection = api.getSelection()
-        if (selection.Characters.Count <= 1) {
+        if (!api.hasSelection(selection)) {
             alert('请先选定要删除空格的范围')
             return
         }
-        api.withUndo('删除选定空格', function () {
+        bulk('删除选定空格', function () {
             wordReplace(false, ' ', '', true)
         })
         api.getApp().StatusBar = '已删除选定范围内的半角空格'
@@ -276,8 +332,8 @@
 
     function convertLineBreaksToParagraphs() {
         if (!hasSelectionOrConfirm('换行符转回车')) return
-        const selectionOnly = api.getSelection().Characters.Count > 1
-        api.withUndo('换行符转回车', function () {
+        const selectionOnly = api.hasSelection(api.getSelection())
+        bulk('换行符转回车', function () {
             wordReplace(false, '^l', '^p', selectionOnly)
         })
         api.getApp().StatusBar = '换行符已转为段落标记'
@@ -286,7 +342,7 @@
     function addSpaceBetweenChineseAndLatin() {
         if (!hasSelectionOrConfirm('中英文之间加空格')) return
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         const doc = api.getDocument()
         const range = selectionOnly ? selection.Range : doc.Content
         const start = range.Start
@@ -311,7 +367,7 @@
             return
         }
 
-        api.withUndo('中英文之间加空格', function () {
+        bulk('中英文之间加空格', function () {
             for (let i = positions.length - 1; i >= 0; i--) {
                 doc.Range(start + positions[i], start + positions[i]).Text = ' '
             }
@@ -321,9 +377,17 @@
 
     function punctuationToEnglish() {
         if (!hasSelectionOrConfirm('标点符号中转英')) return
-        const selectionOnly = api.getSelection().Characters.Count > 1
+        const selection = api.getSelection()
+        const selectionOnly = api.hasSelection(selection)
+        const target = selectionOnly ? selection.Range : api.getDocument().Content
+        let text = ''
+        try { text = target.Text } catch (e) { }
+        if (text && !/[，。；：？！（）【】［］“”‘’—～、…]/.test(text)) {
+            api.getApp().StatusBar = '未发现需要转换为英文的标点'
+            return
+        }
 
-        api.withUndo('标点符号中转英', function () {
+        bulk('标点符号中转英', function () {
             wordReplace(true, '([0-9])。([0-9])', '\\1.\\2', selectionOnly)
             const pairs = [
                 ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
@@ -340,13 +404,17 @@
 
     function autoReplace() {
         const selection = api.getSelection()
-        const selectionOnly = selection.Characters.Count > 1
+        const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('您未选定范围，将对全文执行自动替换。\n继续执行？')) return
 
         const customRules = parseCustomRules((api.getSettings().replaceRules || []).join('\n'))
         const rules = DEFAULT_RULES.concat(customRules)
-        api.withUndo('自动替换', function () {
+        const target = selectionOnly ? selection.Range : api.getDocument().Content
+        let text = ''
+        try { text = target.Text } catch (e) { }
+        bulk('自动替换', function () {
             rules.forEach(function (rule) {
+                if (!rule.wildcard && text && rule.find && text.indexOf(rule.find) < 0) return
                 wordReplace(rule.wildcard, rule.find, rule.replace, selectionOnly)
             })
         })
@@ -356,10 +424,10 @@
     function clearHeaderFooter(kind) {
         const doc = api.getDocument()
         const label = kind === 'header' ? '页眉' : '页脚'
-        if (!confirm('将清空所有节的' + label + '内容（含页码），是否继续？')) return
+        if (!confirmIf('将清空所有节的' + label + '内容（含页码），是否继续？')) return
 
         let count = 0
-        api.withUndo('清空' + label, function () {
+        bulk('清空' + label, function () {
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
                 for (let j = 1; j <= 3; j++) {
@@ -385,6 +453,10 @@
         clearHeaderFooter('footer')
     }
 
+    function openCleanGuide() {
+        api.showDialog('/ui/clean-guide.html', '批量清理', 520, 560)
+    }
+
     global.GwClean = {
         removeAllSpaces: removeAllSpaces,
         removeEmptyLines: removeEmptyLines,
@@ -405,6 +477,8 @@
         addSpaceBetweenChineseAndLatin: addSpaceBetweenChineseAndLatin,
         punctuationToChinese: punctuationToChinese,
         punctuationToEnglish: punctuationToEnglish,
-        autoReplace: autoReplace
+        autoReplace: autoReplace,
+        runBatch: runBatch,
+        openCleanGuide: openCleanGuide
     }
 })(window)

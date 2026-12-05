@@ -10,36 +10,53 @@
     }
 
     const NUMBER_PATTERNS = {
-        1: /^\s*[一二三四五六七八九十百零〇两]+、\s*/,
-        2: /^\s*[（(][一二三四五六七八九十百零〇两]+[）)]\s*/,
-        3: /^\s*\d+[.．、]\s*/,
-        4: /^\s*[（(]\d+[）)]\s*/
+        1: /^[ \t\u3000]*[一二三四五六七八九十百零〇两]+、[ \t\u3000]*/,
+        2: /^[ \t\u3000]*[（(][一二三四五六七八九十百零〇两]+[）)][ \t\u3000]*/,
+        3: /^[ \t\u3000]*\d+(?:[．](?!\d)|、|\.(?!\d))[ \t\u3000]*/,
+        4: /^[ \t\u3000]*[（(]\d+[）)][ \t\u3000]*/
     }
 
     const MANUAL_PATTERNS = [
         {
             level: 1,
-            regex: /^(\s*)([一二三四五六七八九十百零〇两]+)、\s*/,
+            regex: /^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)、[ \t\u3000]*/,
             format: function (space, number) { return space + number + '、' }
         },
         {
             level: 2,
-            regex: /^(\s*)[（(]([一二三四五六七八九十百零〇两]+)[）)]\s*/,
+            regex: /^([ \t\u3000]*)[（(]([一二三四五六七八九十百零〇两]+)[）)][ \t\u3000]*/,
             format: function (space, number) { return space + '（' + number + '）' }
         },
         {
             level: 3,
-            regex: /^(\s*)(\d+)[.．、]\s*/,
+            regex: /^([ \t\u3000]*)(\d+)(?:[．](?!\d)|、|\.(?!\d))[ \t\u3000]*/,
             format: function (space, number) { return space + number + '.' }
         },
         {
             level: 4,
-            regex: /^(\s*)[（(](\d+)[）)]\s*/,
+            regex: /^([ \t\u3000]*)[（(](\d+)[）)][ \t\u3000]*/,
             format: function (space, number) { return space + '（' + number + '）' }
         }
     ]
 
-    function applyTemplateProps(template, level) {
+    let cachedDoc = null
+    let cachedTemplates = {}
+    let cachedSignatures = {}
+
+    function templateSignature(level) {
+        const spec = LEVEL_SPECS[level]
+        const font = api.FONTS && api.FONTS['title' + level]
+        return [
+            spec.style,
+            spec.format,
+            font ? font.name : '',
+            font ? font.size : '',
+            font && font.bold ? 1 : 0,
+            font && font.italic ? 1 : 0
+        ].join('|')
+    }
+
+    function applyTemplateProps(template, level, includeStartAt) {
         const spec = LEVEL_SPECS[level]
         try {
             const listLevel = template.ListLevels.Item(1)
@@ -49,7 +66,7 @@
             listLevel.NumberPosition = 0
             listLevel.TextPosition = 0
             listLevel.Alignment = 0
-            listLevel.StartAt = 1
+            if (includeStartAt) listLevel.StartAt = 1
 
             const font = api.FONTS && api.FONTS['title' + level]
             if (font) {
@@ -65,6 +82,17 @@
     }
 
     function getHeadingTemplate(doc, level) {
+        if (cachedDoc !== doc) {
+            cachedDoc = doc
+            cachedTemplates = {}
+            cachedSignatures = {}
+        }
+
+        const signature = templateSignature(level)
+        if (cachedTemplates[level] && cachedSignatures[level] === signature) {
+            return cachedTemplates[level]
+        }
+
         const name = TEMPLATE_PREFIX + level
         const templates = doc.ListTemplates
 
@@ -72,7 +100,9 @@
             const template = templates.Item(i)
             try {
                 if (template.Name === name) {
-                    applyTemplateProps(template, level)
+                    applyTemplateProps(template, level, false)
+                    cachedTemplates[level] = template
+                    cachedSignatures[level] = signature
                     return template
                 }
             } catch (e) {
@@ -81,21 +111,30 @@
         }
 
         let template
+        let created = false
         try {
             template = templates.Add(true, name)
+            created = true
         } catch (e) {
             template = templates.Add(true)
         }
-        applyTemplateProps(template, level)
+        applyTemplateProps(template, level, created)
+        cachedTemplates[level] = template
+        cachedSignatures[level] = signature
         return template
     }
 
     function syncAutoNumberFont(paragraph, level) {
         try {
             const template = paragraph.Range.ListFormat.ListTemplate
-            if (template && template.Name === TEMPLATE_PREFIX + level) {
-                applyTemplateProps(template, level)
+            if (!template || template.Name !== TEMPLATE_PREFIX + level) return
+            const font = api.FONTS && api.FONTS['title' + level]
+            const listLevel = template.ListLevels.Item(1)
+            if (font && (listLevel.Font.Name !== font.name || listLevel.Font.Size !== font.size)) {
+                applyTemplateProps(template, level, false)
             }
+            cachedTemplates[level] = template
+            cachedSignatures[level] = templateSignature(level)
         } catch (e) { }
     }
 
@@ -110,27 +149,20 @@
         }
     }
 
-    function stripManualNumber(paragraph, level) {
+    function stripManualNumber(paragraph) {
         if (hasAutoNumber(paragraph)) return
-        const pattern = NUMBER_PATTERNS[level]
-        if (!pattern) return
-
         const text = paragraph.Range.Text
-        const match = text.match(pattern)
-        if (!match) return
+        const info = parseManual(text)
+        if (!info) return
 
         const doc = api.getDocument()
         const start = paragraph.Range.Start
-        doc.Range(start, start + match[0].length).Delete()
+        doc.Range(start, start + info.length).Delete()
     }
 
     function setParagraphFont(paragraph, font) {
-        const rangeFont = paragraph.Range.Font
-        rangeFont.Name = font.name
-        rangeFont.NameFarEast = font.name
-        rangeFont.Size = font.size
-        rangeFont.Bold = font.bold ? 1 : 0
-        rangeFont.Italic = font.italic ? 1 : 0
+        if (!font) return
+        api.setRangeFont(paragraph.Range.Font, font)
     }
 
     function applyToRange(range, level) {
@@ -139,7 +171,7 @@
         const paragraphs = range.Paragraphs
 
         for (let i = 1; i <= paragraphs.Count; i++) {
-            stripManualNumber(paragraphs.Item(i), level)
+            stripManualNumber(paragraphs.Item(i))
         }
 
         const template = getHeadingTemplate(doc, level)
@@ -163,7 +195,7 @@
             const paragraph = paragraphs.Item(i)
             setParagraphFont(paragraph, font)
             paragraph.OutlineLevel = level
-            paragraph.Alignment = 0
+            paragraph.Alignment = 3
             try {
                 paragraph.CharacterUnitLeftIndent = 0
                 paragraph.LeftIndent = 0
@@ -180,7 +212,7 @@
 
     function setLevel(level) {
         if (!LEVEL_SPECS[level]) return
-        api.withUndo('设置' + level + '级标题', function () {
+        api.withBulk('设置' + level + '级标题', function () {
             applyToRange(api.getSelection().Range, level)
         })
         api.getApp().StatusBar = '已设置为' + level + '级标题（自动编号）'
@@ -283,7 +315,7 @@
         const paragraphs = api.getSelection().Paragraphs
         let changed = 0
 
-        api.withUndo('调整标题编号', function () {
+        api.withBulk('调整标题编号', function () {
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 if (hasAutoNumber(paragraph)) continue
@@ -305,27 +337,28 @@
     }
 
     function normalizeManualNumber(text) {
-        let match = text.match(/^(\s*)([一二三四五六七八九十百零〇两]+)[．.。，,]/)
+        let match = text.match(/^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)[．.。，,]/)
         if (match) return { length: match[0].length, text: match[1] + match[2] + '、' }
 
-        match = text.match(/^(\s*)[（(]([一二三四五六七八九十百零〇两]+)[）)][、，,．.]?/)
+        match = text.match(/^([ \t\u3000]*)[（(]([一二三四五六七八九十百零〇两]+)[）)][、，,．.]?/)
         if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
 
-        match = text.match(/^(\s*)(\d+)[、。．]/)
+        match = text.match(/^([ \t\u3000]*)(\d+)[、。．](?!\d)/)
         if (match) return { length: match[0].length, text: match[1] + match[2] + '.' }
 
-        match = text.match(/^(\s*)[（(](\d+)[）)][、，,．.]?/)
+        match = text.match(/^([ \t\u3000]*)[（(](\d+)[）)][、，,．.]?/)
         if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
 
         return null
     }
 
     function correctNumbers() {
+        if (!confirm('将检查并修正全文中的手工标题编号，是否继续？')) return
         const doc = api.getDocument()
         let changed = 0
         let autoSkipped = 0
 
-        api.withUndo('标题编号修正', function () {
+        api.withBulk('标题编号修正', function () {
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
