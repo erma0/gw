@@ -50,7 +50,7 @@
 | 项目 | WPS 专用版说明 |
 |---|---|
 | VBA 脚本 | WPS JSAPI 没有 `VBProject`，不提供 VBA 脚本运行；旧脚本和指南保存在 `legacy/`，仅作历史参考。 |
-| 图片副本 | PNG/JPG 整篇副本通过临时 PDF 和本地 PDF.js 渲染实现；当前页单张另存图片未提供。 |
+| 图片副本 | PNG/JPG 整篇副本默认通过临时 PDF 和本地 PDF.js 渲染；设置标准清晰度时使用 WPS 原生 `Page.SaveAsPNG`（约 96 DPI）；当前页图片使用原生 `SaveAsPNG`，失败时回退整篇高清副本。 |
 | 样式快捷键 | 原版 Alt+Shift+Z/S 依赖 Word `KeyBindings`，WPS JSAPI 不支持。 |
 | 公文部件 | 原版 `.dotx` 版头/版记构件改为文本、表格和边框近似实现。 |
 | 简繁转换、正则超级替换 | 暂不提供。 |

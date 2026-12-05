@@ -123,7 +123,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 - `VBProject` 不可用，原 VBA 注入无法迁移。
 - 没有可靠的 `SelectSimilarFormatting` 多区域选择，已退化为查找下一个同格式文本。
-- 图片副本、当前页另存图片需要 EMF/PDF 转 PNG：WPS JSAPI 提供 `Range.EnhMetaFileBits`（EMF 字节数组）和 `Document.ExportAsFixedFormat`（PDF），但 `Page.SaveAsPNG` 未在官方文档中、`Pages` 实机返回 0，且 JS 无法直接解码 EMF；PDF 转图片使用本地 PDF.js 渲染。
+- 图片副本默认用临时 PDF + 本地 PDF.js 渲染；标准清晰度改用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI，类型声明和 COM 实测可用，官方在线文档未单列）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页图片同样用原生 `SaveAsPNG`，不可用时回退高清图片副本。JS 无法解码 EMF。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。
