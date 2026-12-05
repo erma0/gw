@@ -289,3 +289,26 @@ test('一键排版：取消缺失字体提示后再次执行仍会提示', () =>
     assert.equal(messages.length, 2)
     assert.match(messages[1], /字体未安装/)
 })
+
+test('设置同步：rev 变化后重新读取设置', () => {
+    const store = {
+        'xkl-gw-settings-v1': JSON.stringify({ fonts: { body: { name: '仿宋' } }, general: {} }),
+        'xkl-gw-settings-v1:rev': '1'
+    }
+    const sandbox = createSandbox({
+        localStorage: {
+            getItem(key) {
+                return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null
+            },
+            setItem(key, value) {
+                store[key] = value
+            }
+        }
+    })
+    loadScript(sandbox, 'js/settings.js')
+
+    assert.equal(sandbox.GwSettings.get().fonts.body.name, '仿宋')
+    store['xkl-gw-settings-v1'] = JSON.stringify({ fonts: { body: { name: '黑体' } }, general: {} })
+    store['xkl-gw-settings-v1:rev'] = '2'
+    assert.equal(sandbox.GwSettings.get().fonts.body.name, '黑体')
+})
