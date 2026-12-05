@@ -1,0 +1,41 @@
+(function () {
+    const $ = function (id) { return document.getElementById(id) }
+    const settings = GwSettings.get()
+    let dirty = false
+
+    function fill() {
+        const general = settings.general
+        $('speakRate').value = general.speakRate || 1
+        $('imageScale').value = String(general.imageScale == null ? 0 : general.imageScale)
+        $('redHeaderNumber').checked = general.redHeaderNumber !== false
+        $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
+    }
+
+    function save() {
+        const rate = Number($('speakRate').value)
+        if (!Number.isFinite(rate) || rate < 0.5 || rate > 2) {
+            alert('朗读语速必须是 0.5-2 之间的数字')
+            return
+        }
+        const scale = Number($('imageScale').value)
+        settings.general.speakRate = rate
+        settings.general.imageScale = isNaN(scale) ? 0 : scale
+        settings.general.redHeaderNumber = $('redHeaderNumber').checked
+        settings.rulesIncludeTables = $('rulesIncludeTables').checked
+        GwSettings.save(settings)
+        dirty = false
+        window.close()
+    }
+
+    function cancel() {
+        if (dirty && !confirm('有未保存的修改，确定关闭？')) return
+        window.close()
+    }
+
+    fill()
+    document.addEventListener('input', function () { dirty = true })
+    document.addEventListener('change', function () { dirty = true })
+    $('save').addEventListener('click', save)
+    $('cancel').addEventListener('click', cancel)
+    if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: cancel })
+})(window)

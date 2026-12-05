@@ -50,15 +50,6 @@
         $('pageNumberMode').value = page.pageNumberMode || 'outside'
     }
 
-    function fillGeneral() {
-        const general = settings.general
-        $('redHeaderNumber').checked = general.redHeaderNumber !== false
-        $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
-        $('speakRate').value = general.speakRate || 1
-        $('imageScale').value = String(general.imageScale == null ? 0 : general.imageScale)
-        $('replaceRules').value = (settings.replaceRules || []).join('\n')
-    }
-
     function fillFontsExtra() {
         const general = settings.general
         $('latinFont').value = general.latinFont
@@ -72,7 +63,7 @@
             return '<div class="font-row" data-key="' + role.key + '">' +
                 '<span class="font-label">' + role.label + '</span>' +
                 '<input class="font-name" list="fontList" value="' + escapeHtml(font.name) + '">' +
-                '<input class="font-size" type="number" step="0.5" value="' + font.size + '">' +
+                '<select class="font-size">' + GwFontSize.options(font.size) + '</select>' +
                 '<label class="check"><input type="checkbox" class="font-bold"' + (font.bold ? ' checked' : '') + '>粗</label>' +
                 '<label class="check"><input type="checkbox" class="font-italic"' + (font.italic ? ' checked' : '') + '>斜</label>' +
                 '</div>'
@@ -127,25 +118,6 @@
         const general = settings.general
         general.latinFont = $('latinFont').value.trim()
         general.numberFont = $('numberFont').value.trim() || general.latinFont
-        general.redHeaderNumber = $('redHeaderNumber').checked
-        general.speakRate = readNumber('speakRate', 1)
-        const imageScale = Number($('imageScale').value)
-        general.imageScale = isNaN(imageScale) ? 0 : imageScale
-        settings.rulesIncludeTables = $('rulesIncludeTables').checked
-
-        const replaceRules = $('replaceRules').value
-            .split(/\r?\n/)
-            .map(function (line) { return line.trim() })
-            .filter(function (line) { return line.length > 0 })
-
-        const invalidRule = replaceRules.find(function (line) {
-            return line.indexOf('=>') <= 0 || !line.substring(0, line.indexOf('=>')).trim()
-        })
-        if (invalidRule) {
-            alert('替换规则格式有误：' + invalidRule + '\n请使用“查找 => 替换”的格式')
-            return null
-        }
-        settings.replaceRules = replaceRules
 
         if (!general.latinFont) {
             alert('西文字体不能为空')
@@ -155,17 +127,13 @@
             alert('数字字体不能为空')
             return null
         }
-        if (invalidNumber(general.speakRate, 0.5, 2, false)) {
-            alert('朗读语速必须是 0.5-2 之间的数字')
-            return null
-        }
 
         const rows = document.querySelectorAll('.font-row')
         for (let i = 0; i < rows.length; i++) {
             const row = rows[i]
             const key = row.getAttribute('data-key')
             const name = row.querySelector('.font-name').value.trim()
-            const size = Number(row.querySelector('.font-size').value)
+            const size = GwFontSize.ptOf(row.querySelector('.font-size').value)
             if (!name) {
                 alert(FONT_ROLES.find(function (role) { return role.key === key }).label + '的字体不能为空')
                 return null
@@ -276,12 +244,17 @@
             rulesAutoNumber: settings.rulesAutoNumber,
             replaceRules: clone(settings.replaceRules)
         }
+        const preservedGeneral = clone(settings.general)
+        const preservedTables = settings.rulesIncludeTables
         settings = clone(GwSettings.DEFAULTS)
+        settings.general.speakRate = preservedGeneral.speakRate
+        settings.general.imageScale = preservedGeneral.imageScale
+        settings.general.redHeaderNumber = preservedGeneral.redHeaderNumber
+        settings.rulesIncludeTables = preservedTables
         ;['rules', 'rulesVersion', 'seal', 'rulesAutoNumber', 'replaceRules'].forEach(function (key) {
             if (preserved[key] !== undefined) settings[key] = preserved[key]
         })
         fillPage()
-        fillGeneral()
         fillFontsExtra()
         renderFonts()
         dirty = true
@@ -300,7 +273,6 @@
     }
 
     fillPage()
-    fillGeneral()
     fillFontsExtra()
     renderFonts()
     loadFontList()

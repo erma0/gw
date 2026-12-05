@@ -6,6 +6,14 @@
         api.showDialog(url, '公文设置', 580, 620)
     }
 
+    function openGeneralSettings() {
+        api.showDialog('/ui/general.html', '常规设置', 460, 360)
+    }
+
+    function openReplaceSettings() {
+        api.showDialog('/ui/replace.html', '替换规则', 520, 420)
+    }
+
     function applyPageSetup(options) {
         api.applyPageSetup(options)
         api.getApp().StatusBar = '已应用公文页面设置'
@@ -58,6 +66,8 @@
 
     global.GwLayout = {
         openSettings: openSettings,
+        openGeneralSettings: openGeneralSettings,
+        openReplaceSettings: openReplaceSettings,
         applyPageSetup: applyPageSetup,
         applyGongwenPage: applyGongwenPage,
         indentFirstLine: indentFirstLine,

@@ -4,6 +4,7 @@
     const originalSettings = GwSettings.get()
     const fontDraft = JSON.parse(JSON.stringify(originalSettings.fonts))
     let selected = 0
+    document.getElementById('fontSize').innerHTML = GwFontSize.options(16)
     let dirty = false
 
     function current() {
@@ -74,7 +75,7 @@
         $('pattern').value = rule.pattern || ''
         $('fontRole').value = rule.fontRole || 'custom'
         $('fontName').value = font.name || ''
-        $('fontSize').value = font.size || 16
+        $('fontSize').value = String(font.size || 16)
         $('fontBold').checked = !!font.bold
         $('fontItalic').checked = !!font.italic
         $('alignment').value = String(paragraph.alignment === undefined ? 0 : paragraph.alignment)
@@ -122,7 +123,7 @@
 
         const name = $('ruleName').value.trim()
         const pattern = $('pattern').value
-        const fontSize = Number($('fontSize').value)
+        const fontSize = GwFontSize.ptOf($('fontSize').value)
         const firstLineIndent = Number($('firstLineIndent').value)
         const spaceBefore = Number($('spaceBefore').value)
         const spaceAfter = Number($('spaceAfter').value)
@@ -275,7 +276,7 @@
         const previousRole = rule.fontRole
         const editedFont = {
             name: $('fontName').value.trim() || '仿宋',
-            size: Number($('fontSize').value) || 16,
+            size: GwFontSize.ptOf($('fontSize').value) || 16,
             bold: $('fontBold').checked,
             italic: $('fontItalic').checked
         }
@@ -288,7 +289,7 @@
             ? (rule.font || editedFont)
             : (fontDraft[nextRole] || editedFont)
         $('fontName').value = nextFont.name || '仿宋'
-        $('fontSize').value = nextFont.size || 16
+        $('fontSize').value = String(nextFont.size || 16)
         $('fontBold').checked = !!nextFont.bold
         $('fontItalic').checked = !!nextFont.italic
 

@@ -10,7 +10,6 @@
         <header class="tabs" role="tablist" aria-label="设置分类">
             <button class="tab active" data-tab="page" role="tab" aria-selected="true">页面</button>
             <button class="tab" data-tab="fonts" role="tab" aria-selected="false">字体</button>
-            <button class="tab" data-tab="general" role="tab" aria-selected="false">常规</button>
         </header>
 
         <main class="content">
@@ -67,33 +66,6 @@
                 </div>
             </section>
 
-            <section id="general" class="panel">
-                <div class="section">
-                    <div class="section-title">常规</div>
-                    <div class="form-grid single">
-                        <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
-                        <label class="field"><span class="field-label">图片副本清晰度</span>
-                            <select id="imageScale">
-                                <option value="0" selected>标准（96 DPI，快速）</option>
-                                <option value="1.5">高清（1.5 倍）</option>
-                                <option value="2">高清（2 倍）</option>
-                                <option value="3">超清（3 倍）</option>
-                            </select>
-                        </label>
-                    </div>
-                    <div class="check-row">
-                        <label class="check"><input id="redHeaderNumber" type="checkbox">插入红头时附带文号</label>
-                        <label class="check"><input id="rulesIncludeTables" type="checkbox">一键排版包含表格内段落</label>
-                    </div>
-                </div>
-
-                <div class="section">
-                    <div class="section-title">自定义替换规则</div>
-                    <textarea id="replaceRules" rows="6" placeholder="例如：... =&gt; ……&#10;--- =&gt; ——"></textarea>
-                    <p class="tip">每行一条，格式：查找 =&gt; 替换。</p>
-                </div>
-            </section>
-
             <datalist id="fontList"></datalist>
         </main>
 
@@ -110,6 +82,7 @@
     <script src="../js/commands/layout.js"></script>
     <script src="../js/commands/pagenumber.js"></script>
     <script src="dialog.js"></script>
+    <script src="font-size.js"></script>
     <script src="settings-page.js"></script>
 </body>
 </html>

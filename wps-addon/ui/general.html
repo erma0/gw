@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>常规设置</title>
+    <link rel="stylesheet" href="base.css">
+</head>
+<body>
+    <div class="app">
+        <main class="content">
+            <section class="panel active">
+                <div class="section">
+                    <div class="section-title">常规</div>
+                    <div class="form-grid single">
+                        <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
+                        <label class="field"><span class="field-label">图片副本清晰度</span>
+                            <select id="imageScale">
+                                <option value="0">标准（96 DPI，快速）</option>
+                                <option value="1.5">高清（1.5 倍）</option>
+                                <option value="2">高清（2 倍）</option>
+                                <option value="3">超清（3 倍）</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="check-row">
+                        <label class="check"><input id="redHeaderNumber" type="checkbox">插入红头时附带文号</label>
+                        <label class="check"><input id="rulesIncludeTables" type="checkbox">一键排版包含表格内段落</label>
+                    </div>
+                </div>
+            </section>
+        </main>
+        <footer>
+            <div class="spacer"></div>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="save" class="primary">保存</button>
+        </footer>
+    </div>
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="dialog.js"></script>
+    <script src="general-page.js"></script>
+</body>
+</html>

@@ -57,7 +57,10 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `js/rules.js` | 规则化自动排版、默认规则、规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
 | `ui/rules.*` | 排版规则编辑页 |
-| `ui/settings.*` | 页面、字体、常规设置 |
+| `ui/settings.*` | 页面与字体设置 |
+| `ui/general.*` | 常规设置：朗读、图片清晰度、红头文号、表格排版 |
+| `ui/replace.*` | 自定义替换规则 |
+| `ui/font-size.js` | 中文字号与磅值映射 |
 | `ui/font-change.*` | 指定字体替换 |
 | `ui/clean-guide.*` | 批量清理向导 |
 | `ui/password.*` | 文档保护与密码 |

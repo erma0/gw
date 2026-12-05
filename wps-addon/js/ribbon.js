@@ -49,6 +49,8 @@
         btnRemoveTrailingBlank: 'file-minus',
         btnRemoveGhost: 'ghost',
         btnAutoReplace: 'replace',
+        btnReplaceRules: 'replace',
+        btnGeneralSettings: 'sparkles',
         mnuCopy: 'file-text',
         btnSimilar: 'paintbrush',
         btnSpeak: 'volume-2',
@@ -99,6 +101,7 @@
         btnDlgRules: function () { global.GwRules.openEditor() },
         btnDlgFonts: function () { global.GwLayout.openSettings('fonts') },
         btnDlgPage: function () { global.GwLayout.openSettings('page') },
+        btnGeneralSettings: function () { global.GwLayout.openGeneralSettings() },
 
         btnH1: function () { global.GwHeading.setLevel(1) },
         btnH2: function () { global.GwHeading.setLevel(2) },
@@ -150,10 +153,11 @@
 
         btnRemoveTrailingBlank: function () { global.GwQuick.removeTrailingBlankPage() },
         btnRemoveGhost: function () { global.GwQuick.removeGhostChars() },
+        btnReplaceRules: function () { global.GwLayout.openReplaceSettings() },
         btnAutoReplace: function () {
             const saved = global.GwSettings.get().replaceRules || []
             if (!saved.length) {
-                global.GwLayout.openSettings('general')
+                global.GwLayout.openReplaceSettings()
                 return
             }
             global.GwClean.autoReplace()
