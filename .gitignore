@@ -1,4 +1,5 @@
 .cache/
+.trae-html-share-packages/
 /测试文件.docx
 
 legacy/src/**/bin/

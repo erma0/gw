@@ -17,7 +17,7 @@ function walk(dir) {
     const full = path.join(ROOT, dir)
     if (fs.existsSync(full)) walk(full)
 })
-;['main.js'].forEach(function (file) {
+;['main.js', 'vite.config.mjs'].forEach(function (file) {
     const full = path.join(ROOT, file)
     if (fs.existsSync(full)) files.push(full)
 })

@@ -59,9 +59,11 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `ui/rules.*` | 排版规则编辑页 |
 | `ui/settings.*` | 页面、字体、常规设置 |
 | `ui/font-change.*` | 指定字体替换 |
+| `ui/clean-guide.*` | 批量清理向导 |
 | `ui/password.*` | 文档保护与密码 |
 | `ui/seal.*` | 公章插入设置 |
 | `ui/pdf-import.*` | PDF 转图片插入 |
+| `ui/dialog.js` | 弹窗统一 Enter 保存、Esc 关闭 |
 | `js/vendor/pdfjs/` | 离线 PDF 渲染库（PDF.js 3.11 legacy） |
 | `scripts/check-js.js` | 全量 JS 语法检查 |
 
