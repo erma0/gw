@@ -7,6 +7,7 @@
         const general = settings.general
         $('speakRate').value = general.speakRate || 1
         $('imageScale').value = String(general.imageScale == null ? 0 : general.imageScale)
+        $('imageFormat').value = general.imageFormat === 'jpg' ? 'jpg' : 'png'
         $('redHeaderNumber').checked = general.redHeaderNumber !== false
         $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
     }
@@ -20,6 +21,7 @@
         const scale = Number($('imageScale').value)
         settings.general.speakRate = rate
         settings.general.imageScale = isNaN(scale) ? 0 : scale
+        settings.general.imageFormat = $('imageFormat').value === 'jpg' ? 'jpg' : 'png'
         settings.general.redHeaderNumber = $('redHeaderNumber').checked
         settings.rulesIncludeTables = $('rulesIncludeTables').checked
         GwSettings.save(settings)

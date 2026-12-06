@@ -254,6 +254,7 @@
         settings = clone(GwSettings.DEFAULTS)
         settings.general.speakRate = preservedGeneral.speakRate
         settings.general.imageScale = preservedGeneral.imageScale
+        settings.general.imageFormat = preservedGeneral.imageFormat
         settings.general.redHeaderNumber = preservedGeneral.redHeaderNumber
         settings.rulesIncludeTables = preservedTables
         ;['rules', 'rulesVersion', 'seal', 'rulesAutoNumber', 'replaceRules'].forEach(function (key) {

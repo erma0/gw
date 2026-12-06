@@ -31,6 +31,7 @@
             numberFont: 'Times New Roman',
             redHeaderNumber: true,
             imageScale: 0,
+            imageFormat: 'png',
             speakRate: 1
         },
         seal: {

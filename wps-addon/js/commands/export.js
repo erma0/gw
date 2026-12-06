@@ -209,7 +209,6 @@
     }
 
     function saveCurrentPageImage() {
-        const app = api.getApp()
         const doc = api.getDocument()
         if (!doc.Path) {
             alert('请先保存当前文档，再导出当前页图片')
@@ -223,13 +222,21 @@
         const output = api.joinPath(dir, base + '_第' + page + '页.png')
         if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) return
 
+        try {
+            getPages().Item(page).SaveAsPNG(output)
+            api.notify('已导出第 ' + page + ' 页：' + output)
+            return
+        } catch (e) {
+            console.warn('原生当前页导出失败，改用当前页 PDF 导出', e)
+        }
+
         const temp = tempPath('gw-image-', '.pdf')
         let exported = false
         try {
             doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false, 0, 2)
             exported = exists(temp)
         } catch (e) {
-            console.warn('当前页 PDF 导出失败，改用原生页面导出', e)
+            console.warn('当前页 PDF 导出失败', e)
         }
 
         if (exported) {
@@ -239,21 +246,12 @@
                     '当前页图片', 420, 260)
                 return
             } catch (e) {
-                remove(temp)
-                console.warn('打开当前页图片窗口失败，改用原生页面导出', e)
+                console.warn('打开当前页图片窗口失败', e)
             }
         }
 
         remove(temp)
-        try {
-            getPages().Item(page).SaveAsPNG(output)
-        } catch (e) {
-            console.warn('原生当前页导出失败', e)
-            api.showError(new Error('当前页图片导出失败，请确认文档已保存且当前 WPS 版本支持。'), '当前页图片导出失败')
-            return
-        }
-
-        api.notify('已导出第 ' + page + ' 页：' + output)
+        api.showError(new Error('当前页图片导出失败，请确认文档已保存且当前 WPS 版本支持。'), '当前页图片导出失败')
     }
 
     function savePdfImageCopy(base, dir, ext) {
@@ -317,13 +315,15 @@
         const base = api.getDocumentBaseName()
         const subDir = api.joinPath(doc.Path, base + '_图片')
         const dir = ensureDir(subDir) ? subDir : doc.Path
-        const scale = Number(global.GwSettings.get().general.imageScale)
-        if (scale === 0) {
+        const general = global.GwSettings.get().general
+        const scale = Number(general.imageScale)
+        const format = general.imageFormat === 'jpg' ? 'jpg' : 'png'
+        if (scale === 0 && format === 'png') {
             saveNativePageCopies(base, dir)
             return
         }
 
-        savePdfImageCopy(base, dir, 'png')
+        savePdfImageCopy(base, dir, format)
     }
 
     global.GwExport = {

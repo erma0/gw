@@ -75,7 +75,7 @@
             const canvas = document.createElement('canvas')
             const context = canvas.getContext('2d')
             const raw = Number(GwSettings.get().general.imageScale)
-            const configured = raw === 0 ? 1 : (raw > 0 ? raw : 2)
+            const configured = raw === 0 ? 1.33 : (raw > 0 ? raw : 2)
             const scale = out ? Math.max(configured, 1.5) : configured
 
             const total = out ? 1 : pdf.numPages

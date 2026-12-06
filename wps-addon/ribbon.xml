@@ -8,7 +8,7 @@
                     <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" screentip="取消缩进并改为两端对齐" supertip="清除首行缩进和左右缩进，同时把右对齐恢复为两端对齐。" />
                     <button id="btnAlignRight" label="右对齐" getImage="GetImage" onAction="OnAction" screentip="段落右对齐" supertip="清除缩进并右对齐，适合落款。" />
                     <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、固定行距和页脚距离，参数可在页面设置中修改。" />
-                    <menu id="mnuChineseLatin" label="中英转换" getImage="GetImage" screentip="中英文空格与标点转换" supertip="处理中文与英文之间的空格，以及中英文标点互转，不做翻译。" >
+                    <menu id="mnuChineseLatin" label="中英排版" getImage="GetImage" screentip="中英文空格与标点处理" supertip="处理中文与英文之间的空格，以及中英文标点互转，不做翻译。" >
                         <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文与英文之间插入空格" supertip="只在汉字与英文字母相邻时加空格。" />
                         <button id="clean.removeChineseLatinSpace" label="中英文去空格" getImage="GetImage" onAction="OnAction" screentip="删除中文与英文之间的空格" supertip="只删除汉字与英文字母之间的空格。" />
                         <menuSeparator id="sepChineseLatin1" />
@@ -153,8 +153,8 @@
                     <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" getEnabled="GetEnabled" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >
                         <button id="btnPdf" label="PDF 副本" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
                         <button id="btnDoc" label="DOC 副本" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
-                        <menu id="mnuImageCopy" label="图片副本" screentip="按页生成 PNG 图片副本" supertip="在文档所在目录生成同名_n 图片，适合无法打开 Word 或 PDF 的环境。" >
-                            <button id="imagecopy.png" label="PNG 图片副本" onAction="OnAction" screentip="生成 PNG 图片副本" supertip="逐页输出同名_n.png 到文档目录，清晰度在常规设置中选择。" />
+                        <menu id="mnuImageCopy" label="图片副本" screentip="按页生成图片副本" supertip="格式和清晰度在常规设置中选择，默认使用 WPS 官方 PNG 接口。" >
+                            <button id="imagecopy.png" label="生成图片副本" onAction="OnAction" screentip="按页生成图片副本" supertip="逐页输出到文档目录，格式和清晰度在常规设置中选择。" />
                         </menu>
                         <button id="btnCurrentPageImage" label="当前页图片" onAction="OnAction" screentip="导出光标所在页为 PNG" supertip="使用 WPS 原生页面导出，约 96 DPI，速度快。" />
                     </menu>

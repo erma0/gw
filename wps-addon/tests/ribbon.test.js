@@ -97,7 +97,7 @@ test('功能区：排版组三行小按钮位于一键排版左侧', () => {
     assert.ok(order[0] < order[4] && order[1] < order[4] && order[2] < order[4] && order[3] < order[4],
         '一键排版应位于三行小按钮右侧')
     assert.ok(format.indexOf('id="mnuChineseLatin"') < format.indexOf('id="btnDocStyles"'),
-        '中英转换应位于创建样式之前')
+        '中英排版应位于创建样式之前')
 })
 
 test('功能区：标题按钮归组、编号修正与转换拆开、页码只保留三个常用入口', () => {
