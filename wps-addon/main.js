@@ -1,3 +1,5 @@
+window.GW_MAIN_PAGE = true;
+
 document.write("<script type='text/javascript' src='js/settings.js'></script>");
 document.write("<script type='text/javascript' src='js/api.js'></script>");
 document.write("<script type='text/javascript' src='js/rules.js'></script>");

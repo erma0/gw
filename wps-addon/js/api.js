@@ -137,8 +137,7 @@
     let notifyTimer = null
     let notifyBaseCaption = null
 
-    function notify(message, duration) {
-        if (!message) return
+    function notifyCaption(message, duration) {
         const app = getApp()
         try { app.StatusBar = message } catch (e) { }
         if (notifyBaseCaption === null) {
@@ -161,6 +160,41 @@
             try { app.Caption = base } catch (e) { }
         }, typeof duration === 'number' ? duration : 2200)
         if (notifyTimer && typeof notifyTimer.unref === 'function') notifyTimer.unref()
+    }
+
+    let toastOpenedAt = 0
+
+    function notify(message, duration) {
+        if (!message) return
+        const app = getApp()
+        try { app.StatusBar = message } catch (e) { }
+        const ms = typeof duration === 'number' ? duration : 2200
+        if (global.GW_MAIN_PAGE) {
+            try {
+                const storage = global.wps && global.wps.PluginStorage
+                if (storage) {
+                    const now = Date.now()
+                    let open = storage.getItem('gwToastOpen') === '1'
+                    if (open) {
+                        let prev = null
+                        try { prev = JSON.parse(storage.getItem('gwToast') || 'null') } catch (e) { }
+                        if (prev && prev.expire && now > prev.expire + 3000) open = false
+                    }
+                    storage.setItem('gwToast', JSON.stringify({
+                        id: now + '-' + Math.random().toString(36).slice(2),
+                        text: String(message),
+                        expire: now + ms
+                    }))
+                    if (!open && now - toastOpenedAt > 600) {
+                        toastOpenedAt = now
+                        showDialog('/ui/toast.html', '提示', 420, 72,
+                            { modal: false, hasCaption: false })
+                    }
+                    return
+                }
+            } catch (e) { }
+        }
+        notifyCaption(message, ms)
     }
 
     function openUrl(url) {

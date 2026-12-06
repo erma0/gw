@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>提示</title>
+    <link rel="stylesheet" href="base.css">
+    <style>
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            margin: 0;
+            background: var(--panel);
+            color: var(--text);
+            user-select: none;
+            cursor: default;
+            overflow: hidden;
+        }
+
+        .toast {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 100%;
+            padding: 0 16px;
+            box-sizing: border-box;
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            overflow: hidden;
+            animation: gw-toast-in .18s ease-out;
+        }
+
+        .toast svg {
+            width: 18px;
+            height: 18px;
+            flex: none;
+            color: var(--accent);
+        }
+
+        .text {
+            flex: 1;
+            font-size: 13px;
+            line-height: 1.45;
+            color: var(--text);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            word-break: break-all;
+        }
+
+        .life {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            width: 100%;
+            height: 2px;
+            background: var(--accent);
+            transform-origin: left;
+        }
+
+        @keyframes gw-toast-in {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes gw-life {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="toast">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 8h.01M11 12h1v4h1"></path>
+        </svg>
+        <div id="text" class="text"></div>
+        <span id="life" class="life"></span>
+    </div>
+    <script src="toast.js"></script>
+</body>
+</html>
