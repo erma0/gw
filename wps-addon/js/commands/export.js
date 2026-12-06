@@ -47,6 +47,24 @@
             Math.random().toString(36).slice(2, 8) + ext)
     }
 
+    function runExportTask(title, action) {
+        if (typeof api.runTask === 'function') {
+            return api.runTask({
+                title: title,
+                delay: 0,
+                cancelable: false,
+                doneText: title + '完成',
+                work: action
+            })
+        }
+        try {
+            return action()
+        } catch (e) {
+            api.showError(e, title + '失败')
+            return null
+        }
+    }
+
     function savePdfCopy() {
         const app = api.getApp()
         const doc = api.getDocument()
@@ -61,44 +79,41 @@
             return
         }
 
-        api.cleanupTempFiles(24 * 60 * 60 * 1000)
-        const temp = tempPath('gw-export-', '.pdf')
-        let exported = false
+        return runExportTask('PDF 副本', function () {
+            api.cleanupTempFiles(24 * 60 * 60 * 1000)
+            const temp = tempPath('gw-export-', '.pdf')
+            let exported = false
 
-        try {
-            doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
-            exported = exists(temp)
-        } catch (e) {
-            console.warn('导出 PDF 失败，尝试保存副本', e)
-        }
-
-        if (!exported) {
-            remove(temp)
             try {
-                doc.SaveCopyAs(temp, api.ENUM.exportFormatPdf)
+                doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
                 exported = exists(temp)
             } catch (e) {
-                console.warn('保存 PDF 副本失败', e)
+                console.warn('导出 PDF 失败，尝试保存副本', e)
             }
-        }
 
-        if (!exported) {
+            if (!exported) {
+                remove(temp)
+                try {
+                    doc.SaveCopyAs(temp, api.ENUM.exportFormatPdf)
+                    exported = exists(temp)
+                } catch (e) {
+                    console.warn('保存 PDF 副本失败', e)
+                }
+            }
+
+            if (!exported) {
+                remove(temp)
+                throw new Error('未能生成 PDF 副本，请确认文档已保存且当前 WPS 版本支持导出 PDF。')
+            }
+
+            const copied = copyFile(temp, output)
             remove(temp)
-            api.showError(new Error('未能生成 PDF 副本，请确认文档已保存且当前 WPS 版本支持导出 PDF。'), 'PDF 副本生成失败')
-            return
-        }
+            if (!copied) {
+                throw new Error('PDF 副本已生成，但写入目标目录失败：\n' + output)
+            }
 
-        const copied = copyFile(temp, output)
-        remove(temp)
-        if (!copied) {
-            api.showError(new Error('PDF 副本已生成，但写入目标目录失败：\n' + output), 'PDF 副本生成失败')
-            return
-        }
-
-        api.notify('已生成 PDF 格式副本：' + output)
-        if (confirm('已生成 PDF 格式副本：\n' + output + '\n\n是否立即打开？')) {
-            api.openUrl(output)
-        }
+            return { summary: '已生成：' + output }
+        })
     }
 
     function saveDocCopy() {
@@ -175,23 +190,22 @@
 
         const first = api.joinPath(dir, base + '_1.png')
         if (exists(first) && !confirm('同名图片已存在，是否覆盖？\n' + first + ' …')) return
-        if (!confirm('将按标准清晰度（96 DPI）生成 ' + total + ' 张 PNG 图片：\n' +
-            first + ' …\n\n继续？')) return
 
-        let failed = 0
-        for (let i = 1; i <= total; i++) {
-            try {
-                pages.Item(i).SaveAsPNG(api.joinPath(dir, base + '_' + i + '.png'))
-            } catch (e) {
-                failed++
-                console.warn('导出第 ' + i + ' 页失败', e)
+        return runExportTask('图片副本', function () {
+            let failed = 0
+            for (let i = 1; i <= total; i++) {
+                try {
+                    pages.Item(i).SaveAsPNG(api.joinPath(dir, base + '_' + i + '.png'))
+                } catch (e) {
+                    failed++
+                    console.warn('导出第 ' + i + ' 页失败', e)
+                }
             }
-        }
-        if (failed) {
-            api.showError(new Error('有 ' + failed + ' 页导出失败，请检查文档目录写入权限。'), '图片副本生成失败')
-        } else {
-            api.notify('已生成 ' + total + ' 张 PNG 图片：' + first + ' …')
-        }
+            if (failed) {
+                throw new Error('有 ' + failed + ' 页导出失败，请检查文档目录写入权限。')
+            }
+            return { summary: '已生成 ' + total + ' 张 PNG 图片：' + first + ' …' }
+        })
     }
 
     function saveCurrentPageImage() {
@@ -209,34 +223,44 @@
         const output = api.joinPath(dir, base + '_第' + page + '页.png')
         if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) return
 
+        const temp = tempPath('gw-image-', '.pdf')
+        let exported = false
+        try {
+            doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false, 0, 2)
+            exported = exists(temp)
+        } catch (e) {
+            console.warn('当前页 PDF 导出失败，改用原生页面导出', e)
+        }
+
+        if (exported) {
+            try {
+                api.showDialog('/ui/image-export.html?pdf=' + encodeURIComponent(temp) +
+                    '&out=' + encodeURIComponent(output) + '&page=' + page + '&format=png',
+                    '当前页图片', 420, 260)
+                return
+            } catch (e) {
+                remove(temp)
+                console.warn('打开当前页图片窗口失败，改用原生页面导出', e)
+            }
+        }
+
+        remove(temp)
         try {
             getPages().Item(page).SaveAsPNG(output)
         } catch (e) {
             console.warn('原生当前页导出失败', e)
-            if (confirm('当前页原生导出不可用，是否改用高清图片副本（整篇）？')) {
-                saveImageCopy('png')
-            }
+            api.showError(new Error('当前页图片导出失败，请确认文档已保存且当前 WPS 版本支持。'), '当前页图片导出失败')
             return
         }
 
         api.notify('已导出第 ' + page + ' 页：' + output)
-        if (confirm('已导出第 ' + page + ' 页图片：\n' + output + '\n\n是否打开？')) {
-            api.openUrl(output)
-        }
     }
 
     function savePdfImageCopy(base, dir, ext) {
-        const app = api.getApp()
         const doc = api.getDocument()
-        let pages = 1
-        try { pages = doc.ComputeStatistics(2) } catch (e) { }
         const firstImage = api.joinPath(dir, base + '_1.' + ext)
 
         if (exists(firstImage) && !confirm('同名图片已存在，是否覆盖？\n' + firstImage + ' …')) {
-            return
-        }
-        if (!confirm('将在图片目录生成 ' + pages + ' 张 ' + ext.toUpperCase() + ' 图片：\n' +
-            firstImage + ' …\n\n继续？')) {
             return
         }
 
@@ -283,8 +307,7 @@
         return false
     }
 
-    function saveImageCopy(format) {
-        const app = api.getApp()
+    function saveImageCopy() {
         const doc = api.getDocument()
         if (!doc.Path) {
             alert('请先保存当前文档，再生成图片副本')
@@ -294,18 +317,13 @@
         const base = api.getDocumentBaseName()
         const subDir = api.joinPath(doc.Path, base + '_图片')
         const dir = ensureDir(subDir) ? subDir : doc.Path
-        const ext = format === 'jpg' ? 'jpg' : 'png'
         const scale = Number(global.GwSettings.get().general.imageScale)
         if (scale === 0) {
-            if (ext !== 'png') {
-                alert('标准清晰度只支持 PNG，请选择 PNG 图片副本，或在设置中改用高清。')
-                return
-            }
             saveNativePageCopies(base, dir)
             return
         }
 
-        savePdfImageCopy(base, dir, ext)
+        savePdfImageCopy(base, dir, 'png')
     }
 
     global.GwExport = {

@@ -49,12 +49,14 @@
         const pdfPath = param('pdf')
         const dir = param('dir')
         const base = param('base')
+        const out = param('out')
+        const singlePage = Number(param('page')) || 1
         const format = param('format') === 'jpg' ? 'jpg' : 'png'
         const app = api.getApp()
         const fs = app.FileSystem
         let pdf = null
 
-        if (!pdfPath || !dir || !base) {
+        if (!pdfPath || (!out && (!dir || !base))) {
             alert('缺少导出参数，请重新执行图片副本')
             window.close()
             return
@@ -73,13 +75,18 @@
             const canvas = document.createElement('canvas')
             const context = canvas.getContext('2d')
             const raw = Number(GwSettings.get().general.imageScale)
-            const scale = raw === 0 ? 1 : (raw > 0 ? raw : 2)
+            const configured = raw === 0 ? 1 : (raw > 0 ? raw : 2)
+            const scale = out ? Math.max(configured, 1.5) : configured
 
-            for (let i = 1; i <= pdf.numPages; i++) {
+            const total = out ? 1 : pdf.numPages
+            for (let i = 0; i < total; i++) {
                 if (canceled) break
-                setProgress(i - 1, pdf.numPages, '正在导出第 ' + i + ' / ' + pdf.numPages + ' 页…')
+                const pageNumber = out
+                    ? (pdf.numPages === 1 ? 1 : Math.min(singlePage, pdf.numPages))
+                    : i + 1
+                setProgress(i, total, '正在导出第 ' + pageNumber + ' / ' + (out ? pageNumber : total) + ' 页…')
 
-                const page = await pdf.getPage(i)
+                const page = await pdf.getPage(pageNumber)
                 const viewport = page.getViewport({ scale: scale })
                 canvas.width = Math.ceil(viewport.width)
                 canvas.height = Math.ceil(viewport.height)
@@ -91,13 +98,16 @@
                 const dataUrl = format === 'jpg'
                     ? canvas.toDataURL('image/jpeg', 0.92)
                     : canvas.toDataURL('image/png')
-                writeImage(dataUrl, api.joinPath(dir, base + '_' + i + '.' + format))
-                setProgress(i, pdf.numPages, '已导出 ' + i + ' / ' + pdf.numPages + ' 页')
+                const target = out || api.joinPath(dir, base + '_' + pageNumber + '.' + format)
+                writeImage(dataUrl, target)
+                setProgress(i + 1, total, '已导出 ' + (i + 1) + ' / ' + total + ' 页')
             }
 
             if (!canceled) {
-                alert('已生成 ' + pdf.numPages + ' 张图片：\n' +
-                    api.joinPath(dir, base + '_1.' + format) + ' …')
+                api.notify(out
+                    ? '已导出当前页：' + out
+                    : '已生成 ' + pdf.numPages + ' 张图片：' +
+                        api.joinPath(dir, base + '_1.' + format) + ' …')
                 window.close()
             }
         } catch (e) {

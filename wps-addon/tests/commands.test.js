@@ -13,7 +13,7 @@ test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
     const undo = []
     const sandbox = createSandbox({
         GwApi: {
-            ENUM: { alignRight: 2 },
+            ENUM: { alignRight: 2, alignJustify: 3 },
             getSelection() { return { ParagraphFormat: format } },
             withUndo(name, action) { undo.push(name); action() }
         }
@@ -27,6 +27,7 @@ test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
     assert.equal(format.CharacterUnitFirstLineIndent, 2)
 
     sandbox.GwLayout.alignTop()
+    assert.equal(format.Alignment, 3)
     assert.equal(format.CharacterUnitFirstLineIndent, 0)
     assert.equal(format.FirstLineIndent, 0)
     assert.equal(format.LeftIndent, 0)
@@ -283,7 +284,7 @@ test('页码清理：只删除 PAGE 域和残留破折号', () => {
 
     assert.deepEqual(deletedFields, ['PAGE'])
     assert.deepEqual(deletedRanges, [[30, 34]])
-    assert.match(app.StatusBar, /已删除页码/)
+    assert.equal(app.StatusBar, '')
 })
 
 test('外侧页码：奇数页与首页靠右，偶数页靠左', () => {
@@ -359,7 +360,7 @@ test('外侧页码：奇数页与首页靠右，偶数页靠左', () => {
     assert.equal(alignments[1], 2)
     assert.equal(alignments[2], 2)
     assert.equal(alignments[3], 0)
-    assert.match(app.StatusBar, /已设置外侧页码/)
+    assert.equal(app.StatusBar, '')
 })
 
 test('公章：每节页眉盖章跳过链接页眉', () => {
@@ -575,7 +576,7 @@ test('标题编号修正：统一手工编号并跳过自动编号', () => {
     const values = replacements.map(function (item) { return item.value }).sort()
     assert.deepEqual(values, ['（一）', '（一）', '（二）', '（1）', '（1）', '一、', '1.', '1.'].sort())
     assert.equal(replacements.length, 8)
-    assert.match(app.StatusBar, /共 8 处/)
+    assert.equal(app.StatusBar, '')
 })
 
 test('标题编号：自动编号字体字号跟随标题设置', () => {

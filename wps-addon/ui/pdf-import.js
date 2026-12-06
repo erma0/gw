@@ -1,5 +1,8 @@
 (function (global) {
     const api = global.GwApi
+    const SCALE = 1.5
+    const STORAGE_KEY = 'files'
+
     let running = false
     let canceled = false
 
@@ -7,51 +10,23 @@
         return document.getElementById(id)
     }
 
-    function pickPdf() {
-        try {
-            const dialog = api.getApp().FileDialog(3)
-            dialog.Title = '选择 PDF 文件'
-            dialog.Filters.Clear()
-            dialog.Filters.Add('PDF 文件', '*.pdf')
-            if (dialog.Show() === 0) return ''
-            const items = dialog.SelectedItems
-            return items.Count > 0 ? items.Item(1) : ''
-        } catch (e) {
-            console.warn('打开文件对话框失败', e)
-            return prompt('请输入 PDF 文件的完整路径：', '') || ''
+    function readFiles() {
+        const params = new URLSearchParams(global.location.search)
+        const raw = params.get(STORAGE_KEY)
+        if (raw) {
+            try {
+                const list = JSON.parse(raw)
+                if (Array.isArray(list)) return list.filter(Boolean)
+            } catch (e) { }
         }
+        const single = params.get('path')
+        return single ? [single] : []
     }
 
-    function parsePageList(text, total) {
-        const value = String(text || '').trim()
-        if (!value) {
-            const all = []
-            for (let i = 1; i <= total; i++) all.push(i)
-            return all
-        }
-
-        const pages = new Set()
-        value.split(/[,，、]/).forEach(function (part) {
-            const item = part.trim()
-            if (!item) return
-            const range = /^(\d+)\s*[-~至]\s*(\d+)$/.exec(item)
-            if (range) {
-                let from = Number(range[1])
-                let to = Number(range[2])
-                if (from > to) {
-                    const swap = from
-                    from = to
-                    to = swap
-                }
-                for (let i = from; i <= to; i++) {
-                    if (i >= 1 && i <= total) pages.add(i)
-                }
-            } else if (/^\d+$/.test(item)) {
-                const page = Number(item)
-                if (page >= 1 && page <= total) pages.add(page)
-            }
-        })
-        return Array.from(pages).sort(function (a, b) { return a - b })
+    function setProgress(percent, text) {
+        $('bar').style.width = Math.max(0, Math.min(100, percent)) + '%'
+        $('percent').textContent = Math.round(percent) + '%'
+        if (text) $('status').textContent = text
     }
 
     function readPdfBytes(path) {
@@ -70,12 +45,10 @@
         return bytes
     }
 
-    function writeImage(dataUrl, pageNumber, format) {
+    function writeImage(dataUrl, pageNumber) {
         const fs = api.getApp().FileSystem
-        const base64 = dataUrl.substring(dataUrl.indexOf(',') + 1)
-        const binary = atob(base64)
-        const ext = format === 'jpg' ? 'jpg' : 'png'
-        const name = 'gw-pdf-' + Date.now() + '-' + pageNumber + '.' + ext
+        const binary = atob(dataUrl.substring(dataUrl.indexOf(',') + 1))
+        const name = 'gw-pdf-' + Date.now() + '-' + pageNumber + '.png'
         const path = api.joinPath(fs.tmpdir(), name)
         if (typeof fs.writeAsBinaryString === 'function') {
             fs.writeAsBinaryString(path, binary)
@@ -120,114 +93,95 @@
         } catch (e) {
             console.warn('设置图片段落格式失败', e)
         }
-        return inline
     }
 
     function nextPage() {
         const selection = api.getSelection()
         try { selection.Collapse(0) } catch (e) { }
         try {
-            selection.InsertBreak(7)
+            selection.InsertBreak(api.ENUM.pageBreak)
         } catch (e) {
             try { selection.TypeText('\f') } catch (e2) { }
         }
     }
 
-    function setProgress(done, total, text) {
-        const max = total || 1
-        $('bar').max = max
-        $('bar').value = done
-        $('status').textContent = text
-        $('percent').textContent = Math.round((done / max) * 100) + '%'
-    }
-
-    function setBusy(busy) {
-        ;['path', 'quality', 'pages', 'format', 'browse', 'apply'].forEach(function (id) {
-            $(id).disabled = busy
-        })
-    }
-
     async function run() {
         if (running) return
-
-        const path = $('path').value.trim()
-        if (!path) {
-            alert('请先选择 PDF 文件')
-            return
-        }
-        if (!api.getApp().FileSystem.Exists(path)) {
-            alert('找不到 PDF 文件：\n' + path)
+        const files = readFiles()
+        if (!files.length) {
+            $('status').textContent = '没有选择 PDF 文件'
+            $('cancel').textContent = '关闭'
             return
         }
         if (typeof global.pdfjsLib === 'undefined') {
-            alert('PDF 渲染库未加载，请重新构建加载项后再试')
+            api.showError(new Error('PDF 渲染库未加载，请重新构建加载项后再试'), '插入 PDF 失败')
             return
         }
 
         running = true
         canceled = false
-        setBusy(true)
-        $('progress').classList.add('show')
-        setProgress(0, 100, '正在读取 PDF…')
+        $('cancel').textContent = '取消'
 
-        let pdf = null
+        const workerSrc = new URL('../js/vendor/pdfjs/pdf.worker.min.js', location.href).href
+        global.pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc
+
+        const limit = contentSize()
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d')
         let undoStarted = false
         let inserted = 0
         const tempFiles = []
 
         try {
-            const workerSrc = new URL('../js/vendor/pdfjs/pdf.worker.min.js', location.href).href
-            global.pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc
+            api.getApp().UndoRecord.StartCustomRecord('PDF 转图片')
+            undoStarted = true
+        } catch (e) { }
 
-            pdf = await global.pdfjsLib.getDocument({
-                data: readPdfBytes(path),
-                isEvalSupported: false,
-                useSystemFonts: true
-            }).promise
-
-            const pages = parsePageList($('pages').value, pdf.numPages)
-            if (!pages.length) {
-                alert('没有可插入的页码')
-                return
-            }
-            if (pages.length > 50 && !confirm('将渲染 ' + pages.length + ' 页，可能耗时并占用较多内存，是否继续？')) {
-                return
-            }
-
-            const scale = Number($('quality').value) || 2
-            const format = $('format').value === 'jpg' ? 'jpg' : 'png'
-            const limit = contentSize()
-            const canvas = document.createElement('canvas')
-            const context = canvas.getContext('2d')
-
-            try {
-                api.getApp().UndoRecord.StartCustomRecord('PDF 转图片')
-                undoStarted = true
-            } catch (e) { }
-
-            for (let i = 0; i < pages.length; i++) {
+        try {
+            for (let f = 0; f < files.length; f++) {
                 if (canceled) break
-                setProgress(i, pages.length, '正在渲染第 ' + pages[i] + ' 页，共 ' + pages.length + ' 页…')
+                const file = files[f]
+                setProgress((f / files.length) * 100,
+                    '正在读取第 ' + (f + 1) + ' / ' + files.length + ' 个文件…')
 
-                const page = await pdf.getPage(pages[i])
-                const viewport = page.getViewport({ scale: scale })
-                canvas.width = Math.ceil(viewport.width)
-                canvas.height = Math.ceil(viewport.height)
-                context.fillStyle = '#ffffff'
-                context.fillRect(0, 0, canvas.width, canvas.height)
-                await page.render({ canvasContext: context, viewport: viewport }).promise
-                try { page.cleanup() } catch (e) { }
+                let pdf = null
+                try {
+                    pdf = await global.pdfjsLib.getDocument({
+                        data: readPdfBytes(file),
+                        isEvalSupported: false,
+                        useSystemFonts: true
+                    }).promise
 
-                const dataUrl = format === 'jpg'
-                    ? canvas.toDataURL('image/jpeg', 0.9)
-                    : canvas.toDataURL('image/png')
-                const temp = writeImage(dataUrl, pages[i], format)
-                tempFiles.push(temp)
-                insertImage(temp, limit)
-                inserted++
+                    for (let p = 1; p <= pdf.numPages; p++) {
+                        if (canceled) break
+                        const percent = ((f + (p - 1) / pdf.numPages) / files.length) * 100
+                        setProgress(percent,
+                            '文件 ' + (f + 1) + ' / ' + files.length +
+                            ' · 第 ' + p + ' / ' + pdf.numPages + ' 页')
 
-                if (i < pages.length - 1) nextPage()
-                setProgress(i + 1, pages.length, '已插入 ' + inserted + ' / ' + pages.length + ' 页')
+                        const page = await pdf.getPage(p)
+                        const viewport = page.getViewport({ scale: SCALE })
+                        canvas.width = Math.ceil(viewport.width)
+                        canvas.height = Math.ceil(viewport.height)
+                        context.fillStyle = '#ffffff'
+                        context.fillRect(0, 0, canvas.width, canvas.height)
+                        await page.render({ canvasContext: context, viewport: viewport }).promise
+                        try { page.cleanup() } catch (e) { }
+
+                        const temp = writeImage(canvas.toDataURL('image/png'), p)
+                        tempFiles.push(temp)
+                        insertImage(temp, limit)
+                        inserted++
+
+                        if (p < pdf.numPages) nextPage()
+                    }
+                } finally {
+                    if (pdf) {
+                        try { pdf.destroy() } catch (e) { }
+                    }
+                }
+
+                if (!canceled && f < files.length - 1) nextPage()
             }
         } catch (e) {
             api.showError(e, 'PDF 转图片失败')
@@ -235,36 +189,37 @@
             if (undoStarted) {
                 try { api.getApp().UndoRecord.EndCustomRecord() } catch (e) { }
             }
-            if (pdf) {
-                try { pdf.destroy() } catch (e) { }
-            }
             tempFiles.forEach(removeFile)
             running = false
-            setBusy(false)
         }
 
+        if (canceled) {
+            $('status').textContent = '已停止，共插入 ' + inserted + ' 页'
+            $('cancel').textContent = '关闭'
+            return
+        }
         if (inserted > 0) {
-            alert('已插入 ' + inserted + ' 页' + (canceled ? '（操作已停止）' : ''))
-            window.close()
-        } else if (!canceled) {
+            setProgress(100, '已插入 ' + inserted + ' 页')
+            $('cancel').textContent = '关闭'
+            setTimeout(function () { try { window.close() } catch (e) { } }, 900)
+        } else {
             $('status').textContent = '未插入任何页面'
+            $('cancel').textContent = '关闭'
         }
     }
 
-    $('browse').addEventListener('click', function () {
-        const path = pickPdf()
-        if (path) $('path').value = path
-    })
-    function cancel() {
+    $('cancel').addEventListener('click', function () {
         if (running) {
             canceled = true
             $('status').textContent = '正在停止，请稍候…'
             return
         }
         window.close()
-    }
+    })
 
-    $('apply').addEventListener('click', run)
-    $('cancel').addEventListener('click', cancel)
-    if (window.GwDialog) window.GwDialog.bind({ save: run, cancel: cancel })
+    window.addEventListener('beforeunload', function () {
+        if (running) canceled = true
+    })
+
+    run()
 })(window)

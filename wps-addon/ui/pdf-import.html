@@ -3,57 +3,112 @@
 <head>
     <meta charset="utf-8">
     <title>插入 PDF</title>
+    <style>
+        :root {
+            --panel: #ffffff;
+            --text: #1f2329;
+            --muted: #6b7280;
+            --border: #e3e5e8;
+            --accent: #2b6de8;
+            --danger: #d64545;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --panel: #2b2d31;
+                --text: #e6e7e9;
+                --muted: #9aa0a6;
+                --border: #3a3d42;
+                --accent: #6ea0ff;
+                --danger: #ff7b7b;
+            }
+        }
+
+        html,
+        body {
+            background: var(--panel);
+        }
+    </style>
     <link rel="stylesheet" href="base.css">
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 18px 22px;
+            background: var(--panel);
+            user-select: none;
+        }
+
+        .head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+        }
+
+        .title {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .percent {
+            font-size: 22px;
+            font-weight: 600;
+            line-height: 1;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .bar {
+            position: relative;
+            height: 6px;
+            margin: 10px 0;
+            border-radius: 999px;
+            background: var(--border);
+            overflow: hidden;
+        }
+
+        .bar > i {
+            display: block;
+            width: 0;
+            height: 100%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #6ea0ff, var(--accent));
+            transition: width .2s ease;
+        }
+
+        .status {
+            font-size: 12px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .status.error {
+            color: var(--danger);
+        }
+
+        .actions {
+            margin-top: 10px;
+            text-align: right;
+        }
+    </style>
 </head>
 <body>
-    <div class="app">
-        <main class="dialog-body">
-            <div class="section">
-                <div class="field">
-                    <span class="field-label">PDF 文件</span>
-                    <input id="path" type="text" placeholder="选择要转换的 PDF">
-                    <button id="browse" class="ghost">浏览…</button>
-                </div>
-                <div class="form-grid">
-                    <label class="field"><span class="field-label">清晰度</span>
-                        <select id="quality">
-                            <option value="1.5">标准</option>
-                            <option value="2" selected>高清</option>
-                            <option value="3">超清</option>
-                        </select>
-                    </label>
-                    <label class="field"><span class="field-label">页码</span>
-                        <input id="pages" type="text" placeholder="留空为全部，例如 1-3,5">
-                    </label>
-                    <label class="field"><span class="field-label">图片格式</span>
-                        <select id="format">
-                            <option value="png" selected>PNG（无损）</option>
-                            <option value="jpg">JPEG（体积小）</option>
-                        </select>
-                    </label>
-                </div>
-            </div>
-
-            <p class="tip">按页渲染为图片，以版心宽度插入到当前光标处，页与页之间自动分页。</p>
-
-            <div id="progress" class="progress">
-                <div class="progress-head">
-                    <span id="status"></span>
-                    <span class="percent" id="percent">0%</span>
-                </div>
-                <progress id="bar" value="0" max="100"></progress>
-            </div>
-        </main>
-        <footer>
-            <button id="cancel" class="ghost">取消</button>
-            <button id="apply" class="primary">插入</button>
-        </footer>
+    <div class="head">
+        <span class="title">插入 PDF</span>
+        <span id="percent" class="percent">0%</span>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div id="status" class="status">正在准备…</div>
+    <div class="actions">
+        <button id="cancel" class="ghost small">取消</button>
     </div>
 
     <script src="../js/settings.js"></script>
     <script src="../js/api.js"></script>
     <script src="../js/vendor/pdfjs/pdf.min.js"></script>
-    <script src="dialog.js"></script>
     <script src="pdf-import.js"></script>
 </body>
 </html>

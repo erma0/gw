@@ -15,6 +15,22 @@
         api.withBulk(name, action)
     }
 
+    function notify(message) {
+        if (batchDepth > 0) return
+        api.notify(message)
+    }
+
+    function runLongTask(title, action) {
+        if (batchDepth > 0 || typeof api.runTask !== 'function') return action()
+        return api.runTask({
+            title: title,
+            delay: 0,
+            cancelable: false,
+            doneText: title + '完成',
+            work: action
+        })
+    }
+
     function runBatch(actions) {
         if (!actions || !actions.length) {
             return { done: 0, failed: 0, errors: [], timings: [], totalMs: 0 }
@@ -156,7 +172,7 @@
         let text = ''
         try { text = target.Text } catch (e) { }
         if (text && !/[.,;:?~!()\[\]]/.test(text)) {
-            api.notify('未发现需要转换为中文的标点')
+            notify('未发现需要转换为中文的标点')
             return
         }
 
@@ -268,7 +284,7 @@
             }
         })
         if (failed) {
-            api.notify('已删除 ' + count + ' 个空行，' + failed + ' 个表格跳过')
+            notify('已删除 ' + count + ' 个空行，' + failed + ' 个表格跳过')
         }
     }
 
@@ -293,7 +309,7 @@
                 }
             }
         })
-        api.notify('已删除 ' + count + ' 个页眉图形')
+        notify('已删除 ' + count + ' 个页眉图形')
     }
 
     function removeMessyFormatting() {
@@ -360,15 +376,21 @@
             }
         }
         if (!positions.length) {
-            api.notify('未发现需要加空格的中英文边界')
+            notify('未发现需要加空格的中英文边界')
             return
         }
 
-        bulk('中英文之间加空格', function () {
-            for (let i = positions.length - 1; i >= 0; i--) {
-                doc.Range(start + positions[i], start + positions[i]).Text = ' '
-            }
-        })
+        function replace() {
+            bulk('中英文之间加空格', function () {
+                for (let i = positions.length - 1; i >= 0; i--) {
+                    doc.Range(start + positions[i], start + positions[i]).Text = ' '
+                }
+            })
+            return { summary: '已添加 ' + positions.length + ' 处空格' }
+        }
+
+        if (positions.length > 50) return runLongTask('中英文之间加空格', replace)
+        replace()
     }
 
     function removeSpaceBetweenChineseAndLatin() {
@@ -404,15 +426,21 @@
             i = end - 1
         }
         if (!ranges.length) {
-            api.notify('未发现中英文之间的空格')
+            notify('未发现中英文之间的空格')
             return
         }
 
-        bulk('中英文之间去空格', function () {
-            for (let i = ranges.length - 1; i >= 0; i--) {
-                doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
-            }
-        })
+        function replace() {
+            bulk('中英文之间去空格', function () {
+                for (let i = ranges.length - 1; i >= 0; i--) {
+                    doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
+                }
+            })
+            return { summary: '已删除 ' + ranges.length + ' 处空格' }
+        }
+
+        if (ranges.length > 50) return runLongTask('中英文之间去空格', replace)
+        replace()
     }
 
     function punctuationToEnglish() {
@@ -423,7 +451,7 @@
         let text = ''
         try { text = target.Text } catch (e) { }
         if (text && !/[，。；：？！（）【】［］“”‘’—～、…]/.test(text)) {
-            api.notify('未发现需要转换为英文的标点')
+            notify('未发现需要转换为英文的标点')
             return
         }
 
@@ -457,7 +485,7 @@
                 wordReplace(rule.wildcard, rule.find, rule.replace, selectionOnly)
             })
         })
-        api.notify('自动替换完成，共 ' + rules.length + ' 条规则')
+        notify('自动替换完成，共 ' + rules.length + ' 条规则')
     }
 
     function clearHeaderFooter(kind) {
@@ -481,7 +509,7 @@
                 }
             }
         })
-        api.notify('已清空 ' + count + ' 处' + label)
+        notify('已清空 ' + count + ' 处' + label)
     }
 
     function clearHeaders() {

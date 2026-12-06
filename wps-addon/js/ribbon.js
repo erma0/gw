@@ -29,6 +29,7 @@
         btnBracket: 'brackets',
         btnCheckbox: 'square',
         btnPdfImport: 'file-pdf',
+        btnWordImport: 'file-plus',
         btnFootSingle: 'rows-2',
         btnFootDouble: 'rows-3',
         btnRedHeaderSingle: 'flag',
@@ -132,6 +133,7 @@
         btnBracket: function () { global.GwInsert.insertBracketPair() },
         btnCheckbox: function () { global.GwInsert.insertCheckbox() },
         btnPdfImport: function () { global.GwObjects.openPdfImport() },
+        btnWordImport: function () { global.GwInsert.insertWordFiles() },
         btnFootSingle: function () { global.GwInsert.insertSingleFootTable() },
         btnFootDouble: function () { global.GwInsert.insertDoubleFootTable() },
         btnRedHeaderSingle: function () { global.GwInsert.insertRedHeaderSingle() },
@@ -165,8 +167,7 @@
 
         btnPdf: function () { global.GwExport.savePdfCopy() },
         btnDoc: function () { global.GwExport.saveDocCopy() },
-        'imagecopy.png': function () { global.GwExport.saveImageCopy('png') },
-        'imagecopy.jpg': function () { global.GwExport.saveImageCopy('jpg') },
+        'imagecopy.png': function () { global.GwExport.saveImageCopy() },
         btnCurrentPageImage: function () { global.GwExport.saveCurrentPageImage() },
 
         btnSimilar: function () { global.GwQuick.selectSimilarFormatting() },

@@ -70,12 +70,20 @@
         }).join('')
     }
 
+    let fontListLoaded = false
+
     function loadFontList() {
         const names = GwApi.getInstalledFonts()
         if (!names.length) return
         $('fontList').innerHTML = names.map(function (name) {
             return '<option value="' + escapeHtml(name) + '"></option>'
         }).join('')
+    }
+
+    function ensureFontList() {
+        if (fontListLoaded) return
+        fontListLoaded = true
+        loadFontList()
     }
 
     function invalidNumber(value, min, max, integer) {
@@ -221,6 +229,7 @@
     }
 
     function showTab(name) {
+        if (name === 'fonts') ensureFontList()
         document.querySelectorAll('.tab').forEach(function (tab) {
             const active = tab.getAttribute('data-tab') === name
             tab.classList.toggle('active', active)
@@ -262,6 +271,12 @@
         })
         $('save').addEventListener('click', save)
         $('cancel').addEventListener('click', closeDialog)
+        document.addEventListener('focusin', function (event) {
+            if (event.target && event.target.classList &&
+                event.target.classList.contains('font-name')) {
+                ensureFontList()
+            }
+        }, true)
         $('reset').addEventListener('click', reset)
         document.addEventListener('input', function () { dirty = true })
         document.addEventListener('change', function () { dirty = true })
@@ -271,7 +286,6 @@
     fillPage()
     fillFontsExtra()
     renderFonts()
-    loadFontList()
     bind()
 
     const initialTab = new URLSearchParams(location.search).get('tab')

@@ -62,6 +62,71 @@
         insertFootTable(2)
     }
 
+    function pickFiles(title, description, extensions) {
+        try {
+            const dialog = api.getApp().FileDialog(3)
+            dialog.Title = title
+            dialog.AllowMultiSelect = true
+            dialog.Filters.Clear()
+            dialog.Filters.Add(description, extensions)
+            if (dialog.Show() === 0) return []
+            const items = dialog.SelectedItems
+            const files = []
+            for (let i = 1; i <= items.Count; i++) files.push(items.Item(i))
+            files.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
+            return files
+        } catch (e) {
+            console.warn('打开文件对话框失败', e)
+            const path = prompt('请输入文件完整路径：', '') || ''
+            return path ? [path] : []
+        }
+    }
+
+    function insertWordFiles() {
+        const files = pickFiles('选择 Word 文件', 'Word 文件', '*.docx;*.doc')
+        if (!files.length) return
+
+        let failed = 0
+        function work() {
+            api.withBulk('插入 Word 文件', function () {
+                const selection = api.getSelection()
+                for (let i = 0; i < files.length; i++) {
+                    try {
+                        if (i > 0) {
+                            try { selection.Collapse(0) } catch (e) { }
+                            selection.InsertBreak(api.ENUM.pageBreak)
+                        }
+                        if (typeof selection.Range.InsertFile === 'function') {
+                            selection.Range.InsertFile(files[i], undefined, false, false, false)
+                        } else {
+                            selection.InsertFile(files[i], undefined, false, false, false)
+                        }
+                    } catch (e) {
+                        failed++
+                        console.warn('插入 Word 文件失败：' + files[i], e)
+                    }
+                }
+            })
+            return {
+                summary: '已插入 ' + (files.length - failed) + ' 个文件' +
+                    (failed ? '，失败 ' + failed + ' 个' : '')
+            }
+        }
+
+        if (typeof api.runTask === 'function' && files.length >= 2) {
+            return api.runTask({
+                title: '插入 Word 文件',
+                total: files.length,
+                delay: 0,
+                cancelable: false,
+                doneText: '插入完成',
+                work: work
+            })
+        }
+        work()
+        if (failed) api.notify('有 ' + failed + ' 个 Word 文件插入失败')
+    }
+
     function insertText(text) {
         if (!text) return
         api.withBulk('插入符号', function () {
@@ -276,6 +341,7 @@
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
         insertCheckbox: insertCheckbox,
+        insertWordFiles: insertWordFiles,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,

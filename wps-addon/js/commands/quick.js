@@ -32,32 +32,49 @@
         const doc = api.getDocument()
         const ranges = []
         let count = 0
+        const total = doc.Paragraphs.Count || 0
 
-        api.withBulk('删除幽灵字符', function () {
-            const paragraphs = doc.Paragraphs
-            for (let p = paragraphs.Count; p >= 1; p--) {
-                const range = paragraphs.Item(p).Range
-                const text = range.Text
-                const start = range.Start
-                for (let i = text.length - 1; i >= 0; i--) {
-                    if (GHOST_CHARS.indexOf(text.charAt(i)) < 0) continue
-                    const pos = start + i
-                    const last = ranges[ranges.length - 1]
-                    if (last && last.start === pos + 1) {
-                        last.start = pos
-                    } else {
-                        ranges.push({ start: pos, end: pos + 1 })
+        function work() {
+            api.withBulk('删除幽灵字符', function () {
+                const paragraphs = doc.Paragraphs
+                for (let p = paragraphs.Count; p >= 1; p--) {
+                    const range = paragraphs.Item(p).Range
+                    const text = range.Text
+                    const start = range.Start
+                    for (let i = text.length - 1; i >= 0; i--) {
+                        if (GHOST_CHARS.indexOf(text.charAt(i)) < 0) continue
+                        const pos = start + i
+                        const last = ranges[ranges.length - 1]
+                        if (last && last.start === pos + 1) {
+                            last.start = pos
+                        } else {
+                            ranges.push({ start: pos, end: pos + 1 })
+                        }
+                        count++
                     }
-                    count++
                 }
-            }
 
-            ranges.sort(function (a, b) { return b.start - a.start })
-            ranges.forEach(function (item) {
-                doc.Range(item.start, item.end).Delete()
+                ranges.sort(function (a, b) { return b.start - a.start })
+                ranges.forEach(function (item) {
+                    doc.Range(item.start, item.end).Delete()
+                })
             })
-        })
-        api.notify('已删除 ' + count + ' 个幽灵字符')
+            return { summary: count ? '已删除 ' + count + ' 个幽灵字符' : '未发现幽灵字符' }
+        }
+
+        if (api.runTask && total > 200) {
+            return api.runTask({
+                title: '删除幽灵字符',
+                total: total,
+                delay: 0,
+                cancelable: false,
+                doneText: '删除幽灵字符完成',
+                work: work
+            })
+        }
+
+        work()
+        if (count) api.notify('已删除 ' + count + ' 个幽灵字符')
     }
 
     function selectSimilarFormatting() {
@@ -143,9 +160,6 @@
         const utterance = new global.SpeechSynthesisUtterance(text)
         utterance.lang = 'zh-CN'
         utterance.rate = Number(api.getSettings().general.speakRate) || 1
-        utterance.onend = function () {
-            try { api.notify('朗读结束') } catch (e) { }
-        }
         synth.cancel()
         synth.speak(utterance)
         api.notify('正在朗读，再次点击可停止')

@@ -117,9 +117,23 @@
         const batch = pairs.length > 1
         if (batch && !api.hasSelection(api.getSelection()) &&
             !confirm('未选定范围，将替换全文中的相关字体。\n继续执行？')) return
-        pairs.forEach(function (pair) {
-            fontSwitch(pair[0], pair[1], batch)
-        })
+        function work() {
+            pairs.forEach(function (pair) {
+                fontSwitch(pair[0], pair[1], batch)
+            })
+            return { summary: '已处理 ' + pairs.length + ' 组字体' }
+        }
+
+        if (typeof api.runTask === 'function') {
+            return api.runTask({
+                title: '字体预设替换',
+                delay: 0,
+                cancelable: false,
+                doneText: '字体替换完成',
+                work: work
+            })
+        }
+        work()
     }
 
     function applyWesternFont(fontName) {

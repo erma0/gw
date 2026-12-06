@@ -35,6 +35,7 @@
     function alignTop() {
         api.withUndo('段落顶格', function () {
             const format = api.getSelection().ParagraphFormat
+            format.Alignment = api.ENUM.alignJustify
             format.CharacterUnitFirstLineIndent = 0
             format.FirstLineIndent = 0
             format.LeftIndent = 0

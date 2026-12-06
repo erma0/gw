@@ -330,9 +330,7 @@
             }
         })
 
-        api.notify(changed
-            ? '已调整 ' + changed + ' 个标题编号'
-            : '未找到可调整的手工标题编号')
+        if (!changed) api.notify('未找到可调整的手工标题编号')
     }
 
     function normalizeManualNumber(text) {
@@ -357,28 +355,48 @@
         let changed = 0
         let autoSkipped = 0
 
-        api.withBulk('标题编号修正', function () {
-            const paragraphs = doc.Paragraphs
-            for (let i = paragraphs.Count; i >= 1; i--) {
-                const paragraph = paragraphs.Item(i)
-                if (hasAutoNumber(paragraph)) {
-                    autoSkipped++
-                    continue
+        function work() {
+            api.withBulk('标题编号修正', function () {
+                const paragraphs = doc.Paragraphs
+                for (let i = paragraphs.Count; i >= 1; i--) {
+                    const paragraph = paragraphs.Item(i)
+                    if (hasAutoNumber(paragraph)) {
+                        autoSkipped++
+                        continue
+                    }
+
+                    const text = paragraph.Range.Text
+                    const fixed = normalizeManualNumber(text)
+                    if (!fixed || fixed.text === text.slice(0, fixed.length)) continue
+                    replaceParagraphPrefix(paragraph, fixed.length, fixed.text)
+                    changed++
                 }
-
-                const text = paragraph.Range.Text
-                const fixed = normalizeManualNumber(text)
-                if (!fixed || fixed.text === text.slice(0, fixed.length)) continue
-                replaceParagraphPrefix(paragraph, fixed.length, fixed.text)
-                changed++
+            })
+            return {
+                summary: changed
+                    ? '修正 ' + changed + ' 处'
+                    : (autoSkipped ? '未发现需要修正的手工编号' : '未发现需要修正的编号')
             }
-        })
+        }
 
-        api.notify(changed
-            ? '标题编号修正完成，共 ' + changed + ' 处'
-            : autoSkipped
+        const total = doc.Paragraphs.Count || 0
+        if (api.runTask && total > 200) {
+            return api.runTask({
+                title: '标题编号修正',
+                total: total,
+                delay: 0,
+                cancelable: false,
+                doneText: '标题编号修正完成',
+                work: work
+            })
+        }
+
+        work()
+        if (!changed) {
+            api.notify(autoSkipped
                 ? '未发现需要修正的手工编号，自动编号由列表模板控制'
                 : '未发现需要修正的编号')
+        }
     }
 
     function promote() {

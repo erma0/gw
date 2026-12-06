@@ -208,7 +208,6 @@
 
         if (!verifyPageNumbers('居中页码设置失败')) return
         saveMode('center')
-        api.notify('已设置居中页码')
     }
 
     function applyOutside() {
@@ -229,7 +228,6 @@
 
         if (!verifyPageNumbers('外侧页码设置失败')) return
         saveMode('outside')
-        api.notify('已设置外侧页码')
     }
 
     function applyRight() {
@@ -254,7 +252,6 @@
 
         if (!verifyPageNumbers('居右页码设置失败')) return
         saveMode('right')
-        api.notify('已设置居右页码')
     }
 
     function saveMode(mode) {
@@ -299,7 +296,6 @@
         api.withUndo('删除页码', function () {
             clearPageNumbers(doc)
         })
-        api.notify('已删除页码，页脚其他内容已保留')
     }
 
     global.GwPageNumber = {
