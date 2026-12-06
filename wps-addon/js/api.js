@@ -188,7 +188,7 @@
                 try {
                     storage.setItem('gwPendingNotice:' + docKey, JSON.stringify({
                         text: String(message),
-                        expire: Date.now() + 5000
+                        expire: Date.now() + 30000
                     }))
                     return
                 } catch (e) { }
