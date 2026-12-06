@@ -207,7 +207,6 @@
 
             selection.TypeText('\r')
         })
-        api.notify('已插入红头占位，可直接修改文字')
     }
 
     function insertRedHeaderSingle() {

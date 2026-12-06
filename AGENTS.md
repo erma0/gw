@@ -68,7 +68,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 | `ui/pdf-import.*` | PDF 转图片插入 |
 | `ui/dialog.js` | 弹窗统一 Enter 保存、Esc 关闭 |
 | `ui/toast.*` | 无边框操作反馈浮层，自动关闭 |
-| `ui/format-progress.*` | 一键排版进度卡片 |
+| `ui/format-progress.*` | 一键排版进度卡片，可取消 |
 | `js/vendor/pdfjs/` | 离线 PDF 渲染库（PDF.js 3.11 legacy） |
 | `scripts/check-js.js` | 全量 JS 语法检查 |
 
@@ -132,7 +132,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 没有可靠的 `SelectSimilarFormatting` 多区域选择，已退化为查找下一个同格式文本。
 - 图片副本默认用临时 PDF + 本地 PDF.js 渲染；标准清晰度改用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI，类型声明和 COM 实测可用，官方在线文档未单列）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页图片同样用原生 `SaveAsPNG`，不可用时回退高清图片副本。JS 无法解码 EMF。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
-- WPS 文字不支持 `Application.StatusBar`（官方文档标注"不再支持此属性"），状态栏提示不会显示；主页面操作反馈统一走 `GwApi.notify()`（无边框 toast 窗口 `ui/toast.html`），对话框页面回退到窗口标题，一键排版进度使用 `ui/format-progress.html`。
+- WPS 文字不支持 `Application.StatusBar`（官方文档标注"不再支持此属性"），状态栏提示不会显示；主页面操作反馈统一走 `GwApi.notify()`（无边框 toast 窗口 `ui/toast.html`，按文档隔离并带心跳），对话框页面写入待处理提示，关闭后由宿主补发 toast，无 `PluginStorage` 时才回退窗口标题。一键排版进度由宿主页面驱动 `ui/format-progress.html`（可取消，关窗即取消）。
 - Ribbon `keytip` 已按需求主动移除，并非兼容性问题；除明确要求外不要补回。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。

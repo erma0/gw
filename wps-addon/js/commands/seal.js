@@ -97,7 +97,6 @@
             positionShape(shape, doc.PageSetup, options)
         })
 
-        api.notify(options.everyPage ? '已在各节页眉插入公章' : '公章已插入')
         return true
     }
 

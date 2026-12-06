@@ -65,7 +65,6 @@
         const temp = tempPath('gw-export-', '.pdf')
         let exported = false
 
-        api.notify('正在生成 PDF 格式副本...')
         try {
             doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
             exported = exists(temp)
@@ -120,7 +119,6 @@
 
         api.cleanupTempFiles(24 * 60 * 60 * 1000)
         const temp = tempPath('gw-export-', ext)
-        api.notify('正在生成 DOC 格式副本...')
 
         try {
             doc.SaveCopyAs(temp, docx ? api.ENUM.formatDocumentDefault : api.ENUM.formatDocument)
@@ -181,7 +179,6 @@
             first + ' …\n\n继续？')) return
 
         let failed = 0
-        api.notify('正在导出图片...')
         for (let i = 1; i <= total; i++) {
             try {
                 pages.Item(i).SaveAsPNG(api.joinPath(dir, base + '_' + i + '.png'))
@@ -212,7 +209,6 @@
         const output = api.joinPath(dir, base + '_第' + page + '页.png')
         if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) return
 
-        api.notify('正在导出第 ' + page + ' 页...')
         try {
             getPages().Item(page).SaveAsPNG(output)
         } catch (e) {
@@ -247,7 +243,6 @@
         api.cleanupTempFiles(24 * 60 * 60 * 1000)
         const temp = tempPath('gw-image-', '.pdf')
         let exported = false
-        api.notify('正在生成临时 PDF...')
         try {
             doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
             exported = exists(temp)

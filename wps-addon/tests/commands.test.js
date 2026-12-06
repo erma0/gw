@@ -432,7 +432,7 @@ test('公章：每节页眉盖章跳过链接页眉', () => {
     assert.equal(ok, true)
     assert.equal(added.length, 1)
     assert.deepEqual(added[0], { path: 'seal.png', link: false })
-    assert.match(app.StatusBar, /各节页眉/)
+    assert.equal(app.StatusBar, '')
 })
 
 test('字体替换：单字符选区只处理选区', () => {
