@@ -423,7 +423,6 @@
             ensureDocumentStyles()
         })
         showStylePane()
-        api.notify('公文样式已创建或更新，可在样式库中选用')
     }
 
     let formatRunning = false
@@ -504,12 +503,12 @@
                 done: state === 'done' ? (result && result.total) || 1 : 0,
                 total: (result && result.total) || 1,
                 text: text,
+                summary: (result && result.summary) || '',
+                doneText: '排版完成',
+                cancelText: state === 'cancelled' ? text : '',
                 elapsed: elapsed,
                 finished: Date.now()
             })
-            if (state === 'aborted') {
-                api.notify(text)
-            }
             if (storage) {
                 try { storage.removeItem(cancelKey) } catch (e) { }
                 setTimeout(function () {
@@ -519,19 +518,20 @@
             }
         }).catch(function (err) {
             formatRunning = false
-            writeFormatJob(storage, jobKey, {
-                state: 'error',
-                text: (err && err.message) || String(err),
-                finished: Date.now()
-            })
+            const message = (err && err.message) || String(err)
             if (storage) {
+                writeFormatJob(storage, jobKey, {
+                    state: 'error',
+                    text: message,
+                    finished: Date.now()
+                })
                 try { storage.removeItem(cancelKey) } catch (e) { }
                 setTimeout(function () {
                     try { storage.removeItem(jobKey) } catch (e) { }
-                    try { storage.removeItem(cancelKey) } catch (e) { }
-                }, 10000)
+                }, 60000)
+            } else {
+                api.showError(err, '一键排版失败')
             }
-            api.showError(err, '一键排版失败')
         })
     }
 
@@ -580,16 +580,16 @@
                     const now = Date.now()
                     if (i === total || now - lastProgressAt >= 300) {
                         lastProgressAt = now
-                        notify(i, total, '正在排版 ' + i + '/' + total +
+                        notify(i, total, '正在排版第 ' + i + ' / ' + total + ' 段' +
                             '（' + Math.round((i / total) * 100) + '%）')
                     }
                     if (i % 10 === 0) {
                         await new Promise(function (resolve) { setTimeout(resolve, 0) })
-                    }
-                    // 异步让出期间用户可能编辑文档，段落数变化会导致索引错位，直接中止
-                    if (paragraphs.Count !== total) {
-                        aborted = true
-                        break
+                        // 异步让出期间用户可能编辑文档，段落数变化会导致索引错位，直接中止
+                        if (paragraphs.Count !== total) {
+                            aborted = true
+                            break
+                        }
                     }
 
                     const paragraph = paragraphs.Item(i)

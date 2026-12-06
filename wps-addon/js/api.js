@@ -176,6 +176,44 @@
     }
 
     const toastOpenedAt = {}
+    const PENDING_TTL = 30000
+
+    function pendingNoticeKey(docKey) {
+        return 'gwPendingNotice:' + docKey
+    }
+
+    function dialogActiveKey(docKey) {
+        return 'gwDialogActive:' + docKey
+    }
+
+    function callHostNotify(message, ms) {
+        const hosts = [global.opener, global.parent]
+        for (let i = 0; i < hosts.length; i++) {
+            const host = hosts[i]
+            if (!host || host === global) continue
+            try {
+                if (host.GW_MAIN_PAGE && host.GwApi && typeof host.GwApi.notify === 'function') {
+                    host.GwApi.notify(message, ms)
+                    return true
+                }
+            } catch (e) { }
+        }
+        return false
+    }
+
+    function writePendingNotice(storage, docKey, message, ms) {
+        if (!storage) return false
+        try {
+            storage.setItem(pendingNoticeKey(docKey), JSON.stringify({
+                text: String(message),
+                duration: ms,
+                expire: Date.now() + PENDING_TTL
+            }))
+            return true
+        } catch (e) {
+            return false
+        }
+    }
 
     function notify(message, duration) {
         if (!message) return
@@ -183,16 +221,9 @@
         const storage = global.wps && global.wps.PluginStorage
         const docKey = getDocKey()
         if (!global.GW_MAIN_PAGE) {
-            // 对话框页面关闭后由宿主补发 toast，避免提示随页面销毁而丢失
-            if (storage) {
-                try {
-                    storage.setItem('gwPendingNotice:' + docKey, JSON.stringify({
-                        text: String(message),
-                        expire: Date.now() + 30000
-                    }))
-                    return
-                } catch (e) { }
-            }
+            // 对话框页面优先直接调用宿主，失败时写入待处理提示由宿主补发
+            if (callHostNotify(message, ms)) return
+            if (writePendingNotice(storage, docKey, message, ms)) return
             notifyCaption(message, ms)
             return
         }
@@ -210,6 +241,7 @@
                 storage.setItem(toastKey, JSON.stringify({
                     id: now + '-' + Math.random().toString(36).slice(2),
                     text: String(message),
+                    duration: ms,
                     expire: now + ms
                 }))
                 if (!open && now - (toastOpenedAt[docKey] || 0) > 600) {
@@ -221,6 +253,164 @@
             } catch (e) { }
         }
         notifyCaption(message, ms)
+    }
+
+    let taskSeq = 0
+
+    async function runTask(options) {
+        const opts = options || {}
+        const work = opts.work
+        if (typeof work !== 'function') return null
+        const storage = global.wps && global.wps.PluginStorage
+        const title = opts.title || '处理中'
+        if (!storage) {
+            try {
+                return await work({ update: function () { }, isCancelled: function () { return false } })
+            } catch (e) {
+                showError(e, title + '失败')
+                return null
+            }
+        }
+
+        const docKey = getDocKey()
+        const id = Date.now() + '-' + (++taskSeq) + '-' + Math.random().toString(36).slice(2, 6)
+        const jobKey = 'gwFormatJob:' + docKey + ':' + id
+        const cancelKey = 'gwFormatCancel:' + docKey + ':' + id
+        const started = Date.now()
+        let opened = false
+        let lastDone = 0
+        let lastTotal = Number(opts.total) || 0
+        let lastText = opts.text || '正在处理…'
+
+        function cleanup() {
+            try { storage.removeItem(jobKey) } catch (e) { }
+            try { storage.removeItem(cancelKey) } catch (e) { }
+        }
+
+        function write(state, extra) {
+            const job = {
+                state: state,
+                done: lastDone,
+                total: lastTotal,
+                text: lastText,
+                title: title,
+                cancelable: opts.cancelable !== false,
+                elapsed: Date.now() - started
+            }
+            if (extra) Object.assign(job, extra)
+            try { storage.setItem(jobKey, JSON.stringify(job)) } catch (e) { }
+        }
+
+        function open() {
+            if (opened) return
+            opened = true
+            try {
+                showDialog('/ui/format-progress.html?job=' + encodeURIComponent(id) +
+                    '&doc=' + encodeURIComponent(docKey) +
+                    '&title=' + encodeURIComponent(title),
+                    title, 420, 180, { modal: opts.modal !== false, hasCaption: false })
+            } catch (e) {
+                opened = false
+            }
+        }
+
+        function update(done, total, text) {
+            if (typeof done === 'number') lastDone = done
+            if (typeof total === 'number') lastTotal = total
+            if (text) lastText = text
+            write('running')
+            if (!opened && Date.now() - started >= (typeof opts.delay === 'number' ? opts.delay : 350)) {
+                open()
+            }
+        }
+
+        function isCancelled() {
+            if (opts.cancelable === false) return false
+            try { return storage.getItem(cancelKey) === '1' } catch (e) { return false }
+        }
+
+        if (opts.delay === 0) update(0, lastTotal, lastText)
+
+        try {
+            const result = await work({ update: update, isCancelled: isCancelled })
+            if (isCancelled()) {
+                write('cancelled')
+                if (!opened) open()
+                setTimeout(cleanup, 3000)
+                return null
+            }
+            lastDone = lastTotal || lastDone
+            write('done', {
+                done: lastDone,
+                total: lastTotal,
+                summary: (result && result.summary) || opts.summary || '',
+                doneText: opts.doneText || '完成',
+                elapsed: Date.now() - started
+            })
+            if (opened) setTimeout(cleanup, 10000)
+            else cleanup()
+            return result
+        } catch (e) {
+            lastText = (e && e.message) || String(e)
+            write('error')
+            if (!opened) open()
+            else setTimeout(cleanup, 60000)
+            return null
+        }
+    }
+
+    function dialogWindowActive() {
+        const storage = global.wps && global.wps.PluginStorage
+        if (!storage) return false
+        try {
+            const last = Number(storage.getItem(dialogActiveKey(getDocKey())) || 0)
+            return !!last && Date.now() - last < 1200
+        } catch (e) {
+            return false
+        }
+    }
+
+    function flushPendingNotices() {
+        if (!global.GW_MAIN_PAGE) return false
+        const storage = global.wps && global.wps.PluginStorage
+        if (!storage || dialogWindowActive()) return false
+        const key = pendingNoticeKey(getDocKey())
+        try {
+            const raw = storage.getItem(key)
+            if (!raw) return false
+            storage.removeItem(key)
+            const pending = JSON.parse(raw)
+            if (!pending || !pending.text) return false
+            if (pending.expire && Date.now() >= pending.expire) return false
+            notify(pending.text, pending.duration)
+            return true
+        } catch (e) {
+            return false
+        }
+    }
+
+    function startPendingPump() {
+        if (!global.GW_MAIN_PAGE || typeof setInterval !== 'function') return
+        const timer = setInterval(flushPendingNotices, 400)
+        if (timer && typeof timer.unref === 'function') timer.unref()
+    }
+
+    function startDialogHeartbeat() {
+        if (global.GW_MAIN_PAGE || typeof setInterval !== 'function') return
+        const storage = global.wps && global.wps.PluginStorage
+        if (!storage) return
+        const key = dialogActiveKey(getDocKey())
+        function beat() {
+            try { storage.setItem(key, String(Date.now())) } catch (e) { }
+        }
+        beat()
+        const timer = setInterval(beat, 500)
+        if (timer && typeof timer.unref === 'function') timer.unref()
+        if (typeof global.addEventListener === 'function') {
+            global.addEventListener('beforeunload', function () {
+                try { storage.setItem(key, '0') } catch (e) { }
+            })
+        }
     }
 
     function openUrl(url) {
@@ -332,7 +522,6 @@
 
     function showDialog(path, title, width, height, options) {
         const opts = options || {}
-        const dialogDocKey = getDocKey()
         const ratio = Number(global.devicePixelRatio)
         const dpr = ratio > 1 ? ratio : 1
         let w = Math.max(1, Math.round(width * dpr))
@@ -364,22 +553,6 @@
                 notifyBaseCaption = null
                 try { getApp().Caption = base } catch (e) { }
             }
-            if (global.GW_MAIN_PAGE && opts.modal !== false) {
-                try {
-                    const storage = global.wps && global.wps.PluginStorage
-                    if (storage) {
-                        const pendingKey = 'gwPendingNotice:' + dialogDocKey
-                        const raw = storage.getItem(pendingKey)
-                        if (raw) {
-                            storage.removeItem(pendingKey)
-                            const pending = JSON.parse(raw)
-                            if (pending && pending.text && (!pending.expire || Date.now() < pending.expire)) {
-                                notify(pending.text)
-                            }
-                        }
-                    }
-                } catch (e) { }
-            }
         }
     }
 
@@ -394,7 +567,11 @@
             const fs = getApp().FileSystem
             const path = joinPath(fs.tmpdir(), 'gw-perf.log')
             let old = ''
-            try { old = fs.readAsBinaryString(path) } catch (e) { }
+            try {
+                old = (typeof fs.readFileString === 'function'
+                    ? fs.readFileString(path)
+                    : fs.readAsBinaryString(path)) || ''
+            } catch (e) { }
             let lines = (old + '\r\n' + line).split(/\r?\n/).filter(function (item) {
                 return !!item
             })
@@ -404,7 +581,8 @@
                 lines.shift()
                 content = lines.join('\r\n') + '\r\n'
             }
-            fs.writeAsBinaryString(path, content)
+            if (typeof fs.writeFileString === 'function') fs.writeFileString(path, content)
+            else fs.writeAsBinaryString(path, content)
         } catch (e) { }
     }
 
@@ -438,6 +616,8 @@
 
     let installedFonts = null
     let installedFontsRev = ''
+    const FONT_CACHE_KEY = 'gwInstalledFonts:v1'
+    const FONT_CACHE_TTL = 24 * 60 * 60 * 1000
 
     function settingsRevision() {
         try {
@@ -449,9 +629,45 @@
         }
     }
 
+    function readFontCache(rev) {
+        const storage = global.wps && global.wps.PluginStorage
+        if (!storage) return null
+        try {
+            const raw = storage.getItem(FONT_CACHE_KEY)
+            if (!raw) return null
+            const data = JSON.parse(raw)
+            if (!data || !Array.isArray(data.names) || !data.names.length) return null
+            if (data.rev !== rev) return null
+            if (!data.time || Date.now() - data.time > FONT_CACHE_TTL) return null
+            return data.names
+        } catch (e) {
+            return null
+        }
+    }
+
+    function writeFontCache(rev, names) {
+        const storage = global.wps && global.wps.PluginStorage
+        if (!storage) return
+        try {
+            storage.setItem(FONT_CACHE_KEY, JSON.stringify({
+                rev: rev,
+                time: Date.now(),
+                names: names
+            }))
+        } catch (e) { }
+    }
+
     function getInstalledFonts(force) {
         const rev = settingsRevision()
         if (!force && installedFonts && rev === installedFontsRev) return installedFonts
+        if (!force) {
+            const cached = readFontCache(rev)
+            if (cached) {
+                installedFonts = cached
+                installedFontsRev = rev
+                return cached
+            }
+        }
         const fallback = []
         try {
             const fontNames = getApp().FontNames
@@ -463,6 +679,7 @@
         fallback.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
         installedFonts = fallback
         installedFontsRev = rev
+        writeFontCache(rev, fallback)
         return installedFonts
     }
 
@@ -495,6 +712,8 @@
         getDocKey: getDocKey,
         showError: showError,
         notify: notify,
+        runTask: runTask,
+        flushPendingNotices: flushPendingNotices,
         openUrl: openUrl,
         hasSelection: hasSelection,
         applyBaseFonts: applyBaseFonts,
@@ -515,4 +734,6 @@
     })
 
     global.GwApi = api
+    startPendingPump()
+    startDialogHeartbeat()
 })(window)

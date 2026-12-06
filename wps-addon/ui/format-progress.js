@@ -5,6 +5,7 @@
     const JOB_KEY = 'gwFormatJob:' + docKey + ':' + jobId
     const CANCEL_KEY = 'gwFormatCancel:' + docKey + ':' + jobId
     const storage = global.wps && global.wps.PluginStorage
+    const titleText = params.get('title') || '一键排版'
 
     let closed = false
     let lastState = ''
@@ -12,6 +13,8 @@
     function $(id) {
         return document.getElementById(id)
     }
+
+    $('title').textContent = titleText
 
     function readJob() {
         if (!storage) return null
@@ -52,38 +55,43 @@
             setBar(100, false)
             $('percent').textContent = '100%'
             const seconds = job.elapsed ? (job.elapsed / 1000).toFixed(1) : ''
-            $('status').textContent = '排版完成' + (seconds ? '，耗时 ' + seconds + ' 秒' : '')
-            setTimeout(closeWindow, 900)
+            const summary = job.summary ? '：' + job.summary : ''
+            const doneText = job.doneText || '完成'
+            $('status').textContent = doneText + summary + (seconds ? '，耗时 ' + seconds + ' 秒' : '')
+            setTimeout(closeWindow, 1600)
         } else if (state === 'skipped') {
             closeWindow()
         } else if (state === 'cancelled') {
-            $('status').textContent = '排版已取消'
+            $('status').textContent = job.cancelText || '已取消'
             setTimeout(closeWindow, 700)
         } else if (state === 'aborted') {
             $('status').textContent = job.text || '排版已中止：文档内容发生变化'
             $('status').classList.add('error')
             setTimeout(closeWindow, 3000)
         } else if (state === 'error') {
-            $('status').textContent = job.text || '排版失败'
+            $('status').textContent = job.text || '处理失败'
             $('status').classList.add('error')
         }
     }
 
     function tick() {
-        if (closed) return
+        if (closed || lastState === 'error') return
         const job = readJob()
         if (!job) {
-            $('status').textContent = '排版任务已失效，请重新执行'
-            $('status').classList.add('error')
-            $('cancel').hidden = true
-            $('close').hidden = false
+            if (!lastState) {
+                $('status').textContent = '任务已失效，请重新执行'
+                $('status').classList.add('error')
+                $('cancel').hidden = true
+                $('close').hidden = false
+            }
             return
         }
         if (job.state === 'running') {
+            if (job.cancelable === false) $('cancel').hidden = true
             const total = job.total || 1
             const percent = Math.round(((job.done || 0) / total) * 100)
             $('percent').textContent = percent + '%'
-            setBar(percent, false)
+            setBar(percent, job.total === 0)
             if (job.text) $('status').textContent = job.text
         } else {
             terminal(job.state, job)
@@ -101,7 +109,7 @@
     })
 
     if (!jobId || !storage) {
-        $('status').textContent = '排版任务参数无效'
+        $('status').textContent = '任务参数无效'
         $('status').classList.add('error')
         $('cancel').hidden = true
         $('close').hidden = false

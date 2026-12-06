@@ -43,7 +43,12 @@
     function render(payload) {
         document.getElementById('text').textContent = payload.text || ''
         const now = Date.now()
-        displayUntil = Math.max(payload.expire || 0, now + 900)
+        const duration = Number(payload.duration)
+        if (duration > 0) {
+            displayUntil = now + duration
+        } else {
+            displayUntil = Math.max(payload.expire || 0, now + 900)
+        }
         const life = document.getElementById('life')
         const remain = Math.max(400, displayUntil - now)
         life.style.animation = 'none'
