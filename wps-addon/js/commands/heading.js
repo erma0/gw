@@ -215,7 +215,6 @@
         api.withBulk('设置' + level + '级标题', function () {
             applyToRange(api.getSelection().Range, level)
         })
-        api.notify('已设置为' + level + '级标题（自动编号）')
     }
 
     function currentLevel(paragraph) {

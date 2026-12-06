@@ -22,7 +22,6 @@
         }
 
         doc.Range(start, end).Select()
-        api.notify('已选中第 ' + page + ' 页')
     }
 
     function selectAllShapes() {
@@ -32,7 +31,6 @@
             return
         }
         shapes.SelectAll()
-        api.notify('已选中 ' + shapes.Count + ' 个浮动图形')
     }
 
     function imagesToFloating() {
@@ -58,9 +56,9 @@
                 }
             }
         })
-        api.notify(failed
-            ? '已转换 ' + count + ' 张，' + failed + ' 张失败'
-            : '已转换 ' + count + ' 张图片为浮动图片')
+        if (failed) {
+            api.notify('已转换 ' + count + ' 张，' + failed + ' 张失败')
+        }
     }
 
     function imagesToInline() {
@@ -84,9 +82,11 @@
                 }
             }
         })
-        api.notify(failed
-            ? '已转换 ' + count + ' 个，' + failed + ' 个失败'
-            : (count ? '已转换 ' + count + ' 个图形为嵌入对象' : '没有可转换的浮动图片'))
+        if (failed) {
+            api.notify('已转换 ' + count + ' 个，' + failed + ' 个失败')
+        } else if (!count) {
+            api.notify('没有可转换的浮动图片')
+        }
     }
 
     function deleteShapes() {
@@ -106,9 +106,9 @@
                 }
             }
         })
-        api.notify(failed
-            ? '浮动图形已删除，' + failed + ' 个删除失败'
-            : '浮动图形已删除')
+        if (failed) {
+            api.notify('浮动图形已删除，' + failed + ' 个删除失败')
+        }
     }
 
     function openPdfImport() {

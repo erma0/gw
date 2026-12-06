@@ -91,6 +91,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 设置统一走 `GwSettings.get()` / `GwSettings.save()`，不新增零散 localStorage key。
 - 错误统一用 `GwApi.showError(err, title)`，不静默失败。
 - 操作反馈统一用 `GwApi.notify(text)`，不直接写 `StatusBar`。
+- 结果直接可见的成功操作不提示；只提示无操作结果、隐藏区域（页眉页脚/页码/样式）、文件路径、长任务以及失败或部分失败。
 - 大量操作前设置 `Application.ScreenUpdating = false`，`finally` 恢复。
 - 自动排版走规则驱动：规则包含 pattern、matchType、font、paragraph 和 builtin 标记；第一条命中的规则生效，未命中按正文规则处理。
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。

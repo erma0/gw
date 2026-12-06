@@ -85,7 +85,6 @@
             wordReplace(false, '^w', '', selectionOnly)
             wordReplace(false, '　', '', selectionOnly)
         })
-        api.notify('已删除所有空白')
     }
 
     function removeEmptyLines() {
@@ -93,7 +92,6 @@
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirmIf('您未选定范围，将删除全文空行。\n继续执行？')) return
 
-        let count = 0
         bulk('删除空行', function () {
             const paragraphs = selectionOnly ? selection.Paragraphs : api.getDocument().Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
@@ -105,10 +103,8 @@
                 } catch (e) { }
                 if (paragraph.Range.InlineShapes.Count > 0) continue
                 paragraph.Range.Delete()
-                count++
             }
         })
-        api.notify('已删除 ' + count + ' 个空行')
     }
 
     function removeHyperlinks() {
@@ -116,7 +112,6 @@
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirmIf('未选定范围，将删除全文超链接（保留页码、目录等其他域）。继续？')) return
 
-        let count = 0
         bulk('删除超链接', function () {
             const doc = api.getDocument()
             const fields = selectionOnly ? selection.Fields : doc.Fields
@@ -125,11 +120,9 @@
                 if (field.Type !== api.ENUM.fieldHyperlink) continue
                 try {
                     field.Unlink()
-                    count++
                 } catch (e) {
                     try {
                         field.Delete()
-                        count++
                     } catch (err) {
                         console.warn('删除超链接域失败', err)
                     }
@@ -140,13 +133,11 @@
             for (let i = links.Count; i >= 1; i--) {
                 try {
                     links.Item(i).Delete()
-                    count++
                 } catch (e) {
                     console.warn('删除超链接失败', e)
                 }
             }
         })
-        api.notify('已删除 ' + count + ' 个超链接')
     }
 
     function removeGraphics() {
@@ -155,7 +146,6 @@
         bulk('删除图片图表', function () {
             wordReplace(false, '^g', '', selectionOnly)
         })
-        api.notify('已删除图片图表')
     }
 
     function punctuationToChinese() {
@@ -181,7 +171,6 @@
                 wordReplace(false, pair[0], pair[1], selectionOnly)
             })
         })
-        api.notify('标点符号已转换为中文')
     }
 
     function parseCustomRules(text) {
@@ -205,7 +194,6 @@
         bulk('删除分页符', function () {
             wordReplace(false, '^m', '', false)
         })
-        api.notify('已删除分页符')
     }
 
     function removeSectionBreaks() {
@@ -213,7 +201,6 @@
         bulk('删除分节符', function () {
             wordReplace(false, '^b', '', false)
         })
-        api.notify('已删除分节符')
     }
 
     function removeBlankPages() {
@@ -231,12 +218,10 @@
                 paragraph.Range.Delete()
             }
         })
-        api.notify('已清理空白页')
     }
 
     function removeParagraphLeadingSpaces() {
         const doc = api.getDocument()
-        let count = 0
 
         bulk('删除段前空格', function () {
             const paragraphs = doc.Paragraphs
@@ -247,10 +232,8 @@
                 const match = text.match(/^[ \t\u3000]+/)
                 if (!match) continue
                 doc.Range(paragraph.Range.Start, paragraph.Range.Start + match[0].length).Delete()
-                count++
             }
         })
-        api.notify('已处理 ' + count + ' 个段前空格')
     }
 
     function removeTableEmptyRows() {
@@ -284,9 +267,9 @@
                 }
             }
         })
-        api.notify(failed
-            ? '已删除 ' + count + ' 个空行，' + failed + ' 个表格跳过'
-            : '已删除 ' + count + ' 个表中空行')
+        if (failed) {
+            api.notify('已删除 ' + count + ' 个空行，' + failed + ' 个表格跳过')
+        }
     }
 
     function removeHeaderWatermark() {
@@ -323,7 +306,6 @@
             try { range.Font.Reset() } catch (e) { console.warn('重置字体格式失败', e) }
             try { range.ParagraphFormat.Reset() } catch (e) { console.warn('重置段落格式失败', e) }
         })
-        api.notify('已清除混乱格式')
     }
 
     function reflowParagraphs() {
@@ -332,7 +314,6 @@
         bulk('断行重排', function () {
             wordReplace(true, '([!。：！？])^13@', '\\1', selectionOnly)
         })
-        api.notify('断行重排完成')
     }
 
     function removeSelectionSpaces() {
@@ -344,7 +325,6 @@
         bulk('删除选定空格', function () {
             wordReplace(false, ' ', '', true)
         })
-        api.notify('已删除选定范围内的半角空格')
     }
 
     function convertLineBreaksToParagraphs() {
@@ -353,7 +333,6 @@
         bulk('换行符转回车', function () {
             wordReplace(false, '^l', '^p', selectionOnly)
         })
-        api.notify('换行符已转为段落标记')
     }
 
     function addSpaceBetweenChineseAndLatin() {
@@ -390,7 +369,6 @@
                 doc.Range(start + positions[i], start + positions[i]).Text = ' '
             }
         })
-        api.notify('已在中英文之间补充 ' + positions.length + ' 个空格')
     }
 
     function removeSpaceBetweenChineseAndLatin() {
@@ -412,7 +390,6 @@
         }
 
         const ranges = []
-        let removed = 0
         for (let i = 1; i < text.length - 1; i++) {
             if (!isSpace(text.charAt(i))) continue
             let end = i
@@ -423,7 +400,6 @@
             if ((isChinese(prev) && isLatin(next)) ||
                 (isLatin(prev) && isChinese(next))) {
                 ranges.push([i, end])
-                removed += end - i
             }
             i = end - 1
         }
@@ -437,7 +413,6 @@
                 doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
             }
         })
-        api.notify('已删除中英文之间的 ' + removed + ' 个空格')
     }
 
     function punctuationToEnglish() {
@@ -464,7 +439,6 @@
                 wordReplace(false, pair[0], pair[1], selectionOnly)
             })
         })
-        api.notify('标点符号已转换为英文')
     }
 
     function autoReplace() {

@@ -214,7 +214,7 @@ test('中英文去空格：连续空格按整段删除', () => {
     sandbox.GwClean.removeSpaceBetweenChineseAndLatin()
 
     assert.deepEqual(deleted, [[2, 5, '']])
-    assert.match(app.StatusBar, /已删除中英文之间的 3 个空格/)
+    assert.equal(app.StatusBar, '')
 })
 
 
@@ -669,7 +669,7 @@ test('编号互转：圆圈编号转回括号编号', () => {
 
     const values = replacements.map(function (item) { return item.value }).sort()
     assert.deepEqual(values, ['（1）', '（20）'])
-    assert.match(app.StatusBar, /2 处圆圈编号转为括号编号/)
+    assert.equal(app.StatusBar, '')
 })
 
 test('清理向导：批量执行只包裹一次并汇总失败', () => {

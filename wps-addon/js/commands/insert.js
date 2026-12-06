@@ -104,9 +104,9 @@
             }
         })
 
-        api.notify(count
-            ? '已将 ' + count + ' 处括号编号转为带圈编号'
-            : '未找到可转换的括号编号')
+        if (!count) {
+            api.notify('未找到可转换的括号编号')
+        }
     }
 
     function convertCircledToBrackets() {
@@ -147,9 +147,9 @@
             }
         })
 
-        api.notify(count
-            ? '已将 ' + count + ' 处圆圈编号转为括号编号'
-            : '未找到可转换的圆圈编号')
+        if (!count) {
+            api.notify('未找到可转换的圆圈编号')
+        }
     }
 
     function insertRedHeader(multiLine) {
@@ -271,7 +271,6 @@
             secondBorder.LineStyle = api.ENUM.lineStyleSingle
             secondBorder.LineWidth = api.ENUM.lineWidth225pt
         })
-        api.notify('已处理公文尾部')
     }
 
     global.GwInsert = {

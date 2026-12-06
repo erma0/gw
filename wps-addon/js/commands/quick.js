@@ -26,7 +26,6 @@
             tail.ParagraphFormat.PageBreakBefore = 0
             tail.Font.Size = 1
         })
-        api.notify('已将表后段落行距设为 1 磅')
     }
 
     function removeGhostChars() {
@@ -58,7 +57,6 @@
                 doc.Range(item.start, item.end).Delete()
             })
         })
-
         api.notify('已删除 ' + count + ' 个幽灵字符')
     }
 
@@ -68,7 +66,6 @@
 
         if (typeof selection.SelectSimilarFormatting === 'function') {
             selection.SelectSimilarFormatting()
-            api.notify('已选择格式相似的文本')
             return
         }
 
@@ -80,7 +77,6 @@
                 const before = selection.End - selection.Start
                 bars.ExecuteMso('SelectSimilarFormatting')
                 if (selection.End - selection.Start > before) {
-                    api.notify('已选择格式相似的文本')
                     return
                 }
             }
