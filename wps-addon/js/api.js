@@ -128,9 +128,23 @@
         return url.substring(0, url.lastIndexOf('/'))
     }
 
+    function getDocKey() {
+        try {
+            const doc = getDocument()
+            const full = doc.FullName || doc.Name || ''
+            if (!full) return 'default'
+            let hash = 0
+            for (let i = 0; i < full.length; i++) {
+                hash = ((hash << 5) - hash + full.charCodeAt(i)) | 0
+            }
+            return 'd' + (hash >>> 0).toString(36)
+        } catch (e) {
+            return 'default'
+        }
+    }
+
     function showError(err, title) {
         const text = err && err.message ? err.message : String(err)
-        try { getApp().StatusBar = text } catch (e) { }
         alert((title ? title + '\n\n' : '') + text)
     }
 
@@ -139,7 +153,6 @@
 
     function notifyCaption(message, duration) {
         const app = getApp()
-        try { app.StatusBar = message } catch (e) { }
         if (notifyBaseCaption === null) {
             try { notifyBaseCaption = app.Caption || '' } catch (e) { notifyBaseCaption = '' }
         }
@@ -162,36 +175,49 @@
         if (notifyTimer && typeof notifyTimer.unref === 'function') notifyTimer.unref()
     }
 
-    let toastOpenedAt = 0
+    const toastOpenedAt = {}
 
     function notify(message, duration) {
         if (!message) return
-        const app = getApp()
-        try { app.StatusBar = message } catch (e) { }
         const ms = typeof duration === 'number' ? duration : 2200
-        if (global.GW_MAIN_PAGE) {
-            try {
-                const storage = global.wps && global.wps.PluginStorage
-                if (storage) {
-                    const now = Date.now()
-                    let open = storage.getItem('gwToastOpen') === '1'
-                    if (open) {
-                        let prev = null
-                        try { prev = JSON.parse(storage.getItem('gwToast') || 'null') } catch (e) { }
-                        if (prev && prev.expire && now > prev.expire + 3000) open = false
-                    }
-                    storage.setItem('gwToast', JSON.stringify({
-                        id: now + '-' + Math.random().toString(36).slice(2),
+        const storage = global.wps && global.wps.PluginStorage
+        const docKey = getDocKey()
+        if (!global.GW_MAIN_PAGE) {
+            // 对话框页面关闭后由宿主补发 toast，避免提示随页面销毁而丢失
+            if (storage) {
+                try {
+                    storage.setItem('gwPendingNotice:' + docKey, JSON.stringify({
                         text: String(message),
-                        expire: now + ms
+                        expire: Date.now() + 5000
                     }))
-                    if (!open && now - toastOpenedAt > 600) {
-                        toastOpenedAt = now
-                        showDialog('/ui/toast.html', '提示', 420, 72,
-                            { modal: false, hasCaption: false })
-                    }
                     return
+                } catch (e) { }
+            }
+            notifyCaption(message, ms)
+            return
+        }
+        if (storage) {
+            try {
+                const now = Date.now()
+                const toastKey = 'gwToast:' + docKey
+                const openKey = 'gwToastOpen:' + docKey
+                const seenKey = 'gwToastSeen:' + docKey
+                let open = storage.getItem(openKey) === '1'
+                if (open) {
+                    const seen = Number(storage.getItem(seenKey) || 0)
+                    if (!seen || now - seen > 900) open = false
                 }
+                storage.setItem(toastKey, JSON.stringify({
+                    id: now + '-' + Math.random().toString(36).slice(2),
+                    text: String(message),
+                    expire: now + ms
+                }))
+                if (!open && now - (toastOpenedAt[docKey] || 0) > 600) {
+                    toastOpenedAt[docKey] = now
+                    showDialog('/ui/toast.html?key=' + encodeURIComponent(docKey),
+                        '提示', 420, 72, { modal: false, hasCaption: false })
+                }
+                return
             } catch (e) { }
         }
         notifyCaption(message, ms)
@@ -306,6 +332,7 @@
 
     function showDialog(path, title, width, height, options) {
         const opts = options || {}
+        const dialogDocKey = getDocKey()
         const ratio = Number(global.devicePixelRatio)
         const dpr = ratio > 1 ? ratio : 1
         let w = Math.max(1, Math.round(width * dpr))
@@ -336,6 +363,22 @@
                 const base = notifyBaseCaption !== null ? notifyBaseCaption : baseCaption
                 notifyBaseCaption = null
                 try { getApp().Caption = base } catch (e) { }
+            }
+            if (global.GW_MAIN_PAGE && opts.modal !== false) {
+                try {
+                    const storage = global.wps && global.wps.PluginStorage
+                    if (storage) {
+                        const pendingKey = 'gwPendingNotice:' + dialogDocKey
+                        const raw = storage.getItem(pendingKey)
+                        if (raw) {
+                            storage.removeItem(pendingKey)
+                            const pending = JSON.parse(raw)
+                            if (pending && pending.text && (!pending.expire || Date.now() < pending.expire)) {
+                                notify(pending.text)
+                            }
+                        }
+                    }
+                } catch (e) { }
             }
         }
     }
@@ -449,6 +492,7 @@
         joinPath: joinPath,
         getDocumentBaseName: getDocumentBaseName,
         getUrlPath: getUrlPath,
+        getDocKey: getDocKey,
         showError: showError,
         notify: notify,
         openUrl: openUrl,
