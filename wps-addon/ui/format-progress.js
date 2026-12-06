@@ -1,20 +1,31 @@
 (function (global) {
+    const params = new URLSearchParams(global.location.search)
+    const jobId = params.get('job') || ''
+    const docKey = params.get('doc') || 'default'
+    const JOB_KEY = 'gwFormatJob:' + docKey + ':' + jobId
+    const CANCEL_KEY = 'gwFormatCancel:' + docKey + ':' + jobId
+    const storage = global.wps && global.wps.PluginStorage
+
+    let closed = false
+    let lastState = ''
+
     function $(id) {
         return document.getElementById(id)
     }
 
-    let closed = false
-
-    function setProgress(done, total) {
-        const max = total || 1
-        const percent = Math.max(0, Math.min(100, Math.round((done / max) * 100)))
-        $('percent').textContent = percent + '%'
-        $('bar').classList.remove('loading')
-        $('bar').firstElementChild.style.width = percent + '%'
+    function readJob() {
+        if (!storage) return null
+        try {
+            return JSON.parse(storage.getItem(JOB_KEY) || 'null')
+        } catch (e) {
+            return null
+        }
     }
 
-    function showClose() {
-        $('actions').classList.add('show')
+    function setBar(percent, loading) {
+        const bar = $('bar')
+        bar.classList.toggle('loading', !!loading)
+        bar.firstElementChild.style.width = Math.max(0, Math.min(100, percent)) + '%'
     }
 
     function closeWindow() {
@@ -23,38 +34,78 @@
         try { window.close() } catch (e) { }
     }
 
-    async function run() {
-        try {
-            const result = await global.GwRules.fullFormatAsync({
-                onProgress: function (done, total, text) {
-                    setProgress(done, total)
-                    if (text) $('status').textContent = text
-                }
-            })
-            if (result && result.skipped) {
-                closeWindow()
-                return
-            }
-            if (result && result.aborted) {
-                $('status').textContent = '排版已中止：文档内容发生变化'
-                $('status').classList.add('error')
-                showClose()
-                return
-            }
+    function cancel() {
+        if (closed) return
+        try { if (storage) storage.setItem(CANCEL_KEY, '1') } catch (e) { }
+        $('cancel').disabled = true
+        $('status').textContent = '正在取消…'
+        setBar(0, true)
+    }
+
+    function terminal(state, job) {
+        if (lastState === state) return
+        lastState = state
+        $('cancel').hidden = true
+        $('close').hidden = false
+        $('bar').classList.remove('loading')
+        if (state === 'done') {
+            setBar(100, false)
             $('percent').textContent = '100%'
-            $('bar').classList.remove('loading')
-            $('bar').firstElementChild.style.width = '100%'
-            const seconds = result && result.elapsed ? (result.elapsed / 1000).toFixed(1) : ''
+            const seconds = job.elapsed ? (job.elapsed / 1000).toFixed(1) : ''
             $('status').textContent = '排版完成' + (seconds ? '，耗时 ' + seconds + ' 秒' : '')
             setTimeout(closeWindow, 900)
-        } catch (e) {
-            $('bar').classList.remove('loading')
-            $('status').textContent = (e && e.message) || String(e)
+        } else if (state === 'skipped') {
+            closeWindow()
+        } else if (state === 'cancelled') {
+            $('status').textContent = '排版已取消'
+            setTimeout(closeWindow, 700)
+        } else if (state === 'aborted') {
+            $('status').textContent = job.text || '排版已中止：文档内容发生变化'
             $('status').classList.add('error')
-            showClose()
+            setTimeout(closeWindow, 3000)
+        } else if (state === 'error') {
+            $('status').textContent = job.text || '排版失败'
+            $('status').classList.add('error')
         }
     }
 
+    function tick() {
+        if (closed) return
+        const job = readJob()
+        if (!job) {
+            $('status').textContent = '排版任务已失效，请重新执行'
+            $('status').classList.add('error')
+            $('cancel').hidden = true
+            $('close').hidden = false
+            return
+        }
+        if (job.state === 'running') {
+            const total = job.total || 1
+            const percent = Math.round(((job.done || 0) / total) * 100)
+            $('percent').textContent = percent + '%'
+            setBar(percent, false)
+            if (job.text) $('status').textContent = job.text
+        } else {
+            terminal(job.state, job)
+        }
+        setTimeout(tick, 120)
+    }
+
+    $('cancel').addEventListener('click', cancel)
     $('close').addEventListener('click', closeWindow)
-    run()
+    window.addEventListener('beforeunload', function () {
+        // 关窗即取消，避免后台排版继续执行
+        try {
+            if (!closed && lastState === '' && storage) storage.setItem(CANCEL_KEY, '1')
+        } catch (e) { }
+    })
+
+    if (!jobId || !storage) {
+        $('status').textContent = '排版任务参数无效'
+        $('status').classList.add('error')
+        $('cancel').hidden = true
+        $('close').hidden = false
+        return
+    }
+    tick()
 })(window)

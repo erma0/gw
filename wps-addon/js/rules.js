@@ -426,56 +426,127 @@
         api.notify('公文样式已创建或更新，可在样式库中选用')
     }
 
-    let formatCaptionTimer = null
+    let formatRunning = false
 
-    function clearFormatCaptionTimer() {
-        if (formatCaptionTimer !== null) {
-            clearTimeout(formatCaptionTimer)
-            formatCaptionTimer = null
-        }
+    function writeFormatJob(storage, key, patch) {
+        if (!storage) return
+        let job = null
+        try { job = JSON.parse(storage.getItem(key) || 'null') } catch (e) { }
+        job = Object.assign({}, job || {}, patch)
+        try { storage.setItem(key, JSON.stringify(job)) } catch (e) { }
     }
 
     function openFullFormat() {
-        api.showDialog('/ui/format-progress.html', '一键排版', 340, 150,
-            { modal: true, hasCaption: false })
+        if (formatRunning) {
+            api.notify('正在排版，请稍候')
+            return
+        }
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+        if (!checkMissingFonts(rules)) return
+
+        const storage = global.wps && global.wps.PluginStorage
+        const docKey = api.getDocKey()
+        const jobId = Date.now() + '-' + Math.random().toString(36).slice(2)
+        const jobKey = 'gwFormatJob:' + docKey + ':' + jobId
+        const cancelKey = 'gwFormatCancel:' + docKey + ':' + jobId
+        writeFormatJob(storage, jobKey, {
+            state: 'running',
+            done: 0,
+            total: 1,
+            text: '正在准备排版…',
+            started: Date.now()
+        })
+        if (storage) {
+            try { storage.removeItem(cancelKey) } catch (e) { }
+        }
+
+        formatRunning = true
+        try {
+            api.showDialog('/ui/format-progress.html?job=' + encodeURIComponent(jobId) +
+                '&doc=' + encodeURIComponent(docKey), '一键排版', 340, 164,
+                { modal: false, hasCaption: false })
+        } catch (e) {
+            formatRunning = false
+            api.showError(e, '一键排版失败')
+            return
+        }
+        fullFormatAsync({
+            skipFontCheck: true,
+            onProgress: function (done, total, text) {
+                writeFormatJob(storage, jobKey, {
+                    state: 'running',
+                    done: done,
+                    total: total || 1,
+                    text: text || ''
+                })
+            },
+            shouldCancel: function () {
+                if (!storage) return false
+                try { return storage.getItem(cancelKey) === '1' } catch (e) { return false }
+            }
+        }).then(function (result) {
+            formatRunning = false
+            const elapsed = result && result.elapsed ? result.elapsed : 0
+            let state = 'done'
+            let text = '排版完成'
+            if (result && result.skipped) {
+                state = 'skipped'
+                text = ''
+            } else if (result && result.cancelled) {
+                state = 'cancelled'
+                text = '排版已取消'
+            } else if (result && result.aborted) {
+                state = 'aborted'
+                text = '排版已中止：文档内容发生变化'
+            }
+            writeFormatJob(storage, jobKey, {
+                state: state,
+                done: state === 'done' ? (result && result.total) || 1 : 0,
+                total: (result && result.total) || 1,
+                text: text,
+                elapsed: elapsed,
+                finished: Date.now()
+            })
+            if (state === 'aborted') {
+                api.notify(text)
+            }
+            if (storage) {
+                try { storage.removeItem(cancelKey) } catch (e) { }
+                setTimeout(function () {
+                    try { storage.removeItem(jobKey) } catch (e) { }
+                    try { storage.removeItem(cancelKey) } catch (e) { }
+                }, 10000)
+            }
+        }).catch(function (err) {
+            formatRunning = false
+            writeFormatJob(storage, jobKey, {
+                state: 'error',
+                text: (err && err.message) || String(err),
+                finished: Date.now()
+            })
+            if (storage) {
+                try { storage.removeItem(cancelKey) } catch (e) { }
+                setTimeout(function () {
+                    try { storage.removeItem(jobKey) } catch (e) { }
+                    try { storage.removeItem(cancelKey) } catch (e) { }
+                }, 10000)
+            }
+            api.showError(err, '一键排版失败')
+        })
     }
 
     async function fullFormatAsync(options) {
         const opts = options || {}
         const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
+        const shouldCancel = typeof opts.shouldCancel === 'function' ? opts.shouldCancel : null
         const perfStart = Date.now()
         const selection = api.getSelection()
         const doc = api.getDocument()
         const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-        if (!checkMissingFonts(rules)) return { summary: '', skipped: true }
+        if (!opts.skipFontCheck && !checkMissingFonts(rules)) return { summary: '', skipped: true }
 
         const app = api.getApp()
-        // WPS 文字不支持 StatusBar，无进度回调时才退回窗口标题显示进度
-        let win = null
-        try { win = doc.ActiveWindow || app.ActiveWindow } catch (e) { }
-        const baseCaption = doc.Name
-        let baseAppCaption = ''
-        try { baseAppCaption = app.Caption } catch (e) { }
-        clearFormatCaptionTimer()
-        restoreCaption()
-        function restoreCaption() {
-            if (win) {
-                try { win.Caption = baseCaption } catch (e) { }
-            }
-            try { app.Caption = baseAppCaption } catch (e) { }
-        }
-        function scheduleCaptionRestore(delay) {
-            clearFormatCaptionTimer()
-            if (typeof setTimeout !== 'function') {
-                restoreCaption()
-                return
-            }
-            formatCaptionTimer = setTimeout(function () {
-                formatCaptionTimer = null
-                restoreCaption()
-            }, delay)
-        }
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
         const total = paragraphs.Count
         const settings = GwSettings.get()
@@ -486,38 +557,26 @@
         let progressDone = 0
         let screenUpdating = true
         try { screenUpdating = app.ScreenUpdating } catch (e) { }
-        function report(text) {
-            try { app.StatusBar = text } catch (e) { }
-            // 关闭 ScreenUpdating 时标题不会重绘，短暂打开以刷新进度
-            try {
-                if (screenUpdating) app.ScreenUpdating = true
-                try { app.Caption = text } catch (e) { }
-                if (win) {
-                    try { win.Caption = text + ' - ' + baseCaption } catch (e) { }
-                }
-                try { app.ScreenRefresh() } catch (e) { }
-            } catch (e) {
-            } finally {
-                if (screenUpdating) { try { app.ScreenUpdating = false } catch (e) { } }
-            }
-        }
         function notify(done, doneTotal, text) {
             progressDone = done
             if (onProgress) {
                 try { onProgress(done, doneTotal, text) } catch (e) { }
-                return
             }
-            report(text)
         }
 
         app.ScreenUpdating = false
         notify(0, total, '正在准备排版…')
         let aborted = false
+        let cancelled = false
         try {
             if (!selectionOnly) api.applyPageSetup()
 
             await api.withUndoAsync('规则化排版', async function () {
                 for (let i = 1; i <= total; i++) {
+                    if (shouldCancel && (i === 1 || i % 10 === 0) && shouldCancel()) {
+                        cancelled = true
+                        break
+                    }
                     const now = Date.now()
                     if (i === total || now - lastProgressAt >= 300) {
                         lastProgressAt = now
@@ -573,19 +632,19 @@
                 }
             })
         } catch (e) {
-            restoreCaption()
             throw e
         } finally {
             try { app.ScreenUpdating = screenUpdating } catch (e) { }
         }
 
+        if (cancelled) {
+            notify(progressDone, total, '排版已取消')
+            if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '取消')
+            return { summary: '', cancelled: true, total: total }
+        }
+
         if (aborted) {
             notify(progressDone, total, '排版已中止：文档内容发生变化')
-            if (!onProgress) {
-                scheduleCaptionRestore(3000)
-                api.showError(new Error('排版过程中文档内容已变化，已中止，请重新执行一键排版。'),
-                    '一键排版已中止')
-            }
             if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '中止')
             return { summary: '', aborted: true }
         }
@@ -598,7 +657,6 @@
         notify(total, total, '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
             '排版' + (summary ? '：' + summary : '') +
             '（' + (elapsed / 1000).toFixed(1) + 's）')
-        if (!onProgress) scheduleCaptionRestore(2500)
         return { summary: summary, elapsed: elapsed, total: total }
     }
 

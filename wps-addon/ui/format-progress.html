@@ -69,13 +69,12 @@
         }
 
         .actions {
-            display: none;
             margin-top: 10px;
             text-align: right;
         }
 
-        .actions.show {
-            display: block;
+        .actions button + button {
+            margin-left: 8px;
         }
 
         @keyframes gw-slide {
@@ -92,13 +91,10 @@
     <div id="bar" class="bar loading"><i></i></div>
     <div id="status" class="status">正在准备…</div>
     <div id="actions" class="actions">
-        <button id="close" class="ghost small">关闭</button>
+        <button id="cancel" class="ghost small">取消</button>
+        <button id="close" class="ghost small" hidden>关闭</button>
     </div>
 
-    <script src="../js/settings.js"></script>
-    <script src="../js/api.js"></script>
-    <script src="../js/rules.js"></script>
-    <script src="../js/commands/heading.js"></script>
     <script src="format-progress.js"></script>
 </body>
 </html>

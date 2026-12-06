@@ -426,3 +426,75 @@ test('一键排版：表格内段落按开关处理，规则编号可覆盖全�
     const noAuto = await run(true, false)
     assert.equal(noAuto.headingCalls.length, 0)
 })
+
+test('一键排版：取消标记在首段检查并停止后续排版', async () => {
+    function makeParagraph(text) {
+        return {
+            Range: {
+                Text: text + '\r',
+                Information() { return 0 },
+                ListFormat: { ListString: '', RemoveNumbers() { } },
+                Font: {},
+                ParagraphFormat: {}
+            },
+            Format: { SpaceBefore: 0, SpaceAfter: 0 },
+            Style: { NameLocal: '正文' }
+        }
+    }
+    const paragraphs = [
+        makeParagraph('一、测试'),
+        makeParagraph('正文内容')
+    ]
+    const progress = []
+    const settings = {
+        fonts: {},
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: true
+    }
+    const selection = {
+        Characters: { Count: 1 },
+        Start: 0,
+        End: 0,
+        Text: '',
+        Paragraphs: {
+            Count: paragraphs.length,
+            Item(index) { return paragraphs[index - 1] }
+        }
+    }
+    const sandbox = createSandbox({
+        GwSettings: {
+            get() { return settings },
+            save() { }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return { Content: { Start: 0, End: 100 } } },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return true },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { action() },
+            applyPageSetup() { },
+            perfLog() { }
+        },
+        GwHeading: {
+            applyToRange() { },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true },
+        console: { warn() { } }
+    })
+    loadScript(sandbox, 'js/rules.js')
+
+    const result = await sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true,
+        shouldCancel() { return true },
+        onProgress(done, total, text) { progress.push(text) }
+    })
+
+    assert.equal(result.cancelled, true)
+    assert.equal(paragraphs[0].Range.Font.Name, undefined)
+    assert.match(progress[progress.length - 1], /排版已取消/)
+})
