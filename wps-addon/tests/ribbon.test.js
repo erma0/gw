@@ -147,9 +147,9 @@ test('功能区：导出组用副本菜单统一 PDF、DOC 和图片副本', () 
     assert.match(exportGroup, /id="mnuCopy"[^>]*label="副本导出"/)
     assert.ok(copyMenu < exportGroup.indexOf('id="btnPdf"'), 'PDF 副本应在副本菜单内')
     assert.ok(copyMenu < exportGroup.indexOf('id="btnDoc"'), 'DOC 副本应在副本菜单内')
-    assert.match(exportGroup, /id="mnuImageCopy"/)
-    assert.match(exportGroup, /id="imagecopy\.png"/)
-    assert.ok(!xml.includes('imagecopy.jpg'), '图片副本只保留 PNG 入口')
+    assert.match(exportGroup, /id="imagecopy\.png"[^>]*label="图片副本"/)
+    assert.ok(!xml.includes('mnuImageCopy'), '图片副本应为一级菜单项，不再嵌套子菜单')
+    assert.ok(!xml.includes('imagecopy.jpg'), '图片副本只保留一个入口')
 })
 
 test('功能区：所有控件都有悬浮提示', () => {

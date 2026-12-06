@@ -153,9 +153,7 @@
                     <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" getEnabled="GetEnabled" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >
                         <button id="btnPdf" label="PDF 副本" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
                         <button id="btnDoc" label="DOC 副本" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
-                        <menu id="mnuImageCopy" label="图片副本" screentip="按页生成图片副本" supertip="格式和清晰度在常规设置中选择，默认使用 WPS 官方 PNG 接口。" >
-                            <button id="imagecopy.png" label="生成图片副本" onAction="OnAction" screentip="按页生成图片副本" supertip="逐页输出到文档目录，格式和清晰度在常规设置中选择。" />
-                        </menu>
+                        <button id="imagecopy.png" label="图片副本" onAction="OnAction" screentip="按页生成图片副本" supertip="格式和清晰度在常规设置中选择，默认使用 WPS 官方 PNG 接口。" />
                         <button id="btnCurrentPageImage" label="当前页图片" onAction="OnAction" screentip="导出光标所在页为 PNG" supertip="使用 WPS 原生页面导出，约 96 DPI，速度快。" />
                     </menu>
                     <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码" supertip="设置限制编辑、打开密码和修改密码。" >
