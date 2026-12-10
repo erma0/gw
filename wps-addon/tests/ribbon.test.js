@@ -84,6 +84,19 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('功能区：格式刷使用 WPS 原生 idMso 控件', () => {
+    const { xml } = readControls()
+    const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
+
+    assert.match(format, /<button idMso="FormatPainter"\s*\/>/)
+    assert.equal((format.match(/idMso="FormatPainter"/g) || []).length, 1)
+    assert.ok(format.indexOf('id="btnAlignRight"') < format.indexOf('idMso="FormatPainter"'),
+        '格式刷应位于右对齐之后')
+    assert.ok(format.indexOf('idMso="FormatPainter"') < format.indexOf('id="btnGongwenPage"'),
+        '格式刷应位于公文页面之前')
+    assert.ok(!xml.includes('btnFormatPainter'), '不要用自绘按钮重复实现格式刷')
+})
+
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
     const { xml } = readControls()
     const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]

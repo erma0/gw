@@ -1101,39 +1101,3 @@ test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () =>
     assert.equal(findCalls, 0)
     assert.ok(messages.some(function (message) { return /未发现/.test(message) }))
 })
-
-test('格式刷：触发 WPS 原生 FormatPainter 命令', () => {
-    const calls = []
-    const errors = []
-    const sandbox = createSandbox({
-        GwApi: {
-            getApp() {
-                return {
-                    CommandBars: {
-                        ExecuteMso(id) { calls.push(id) }
-                    }
-                }
-            },
-            showError(err) { errors.push(err) }
-        }
-    })
-    loadScript(sandbox, 'js/commands/format.js')
-
-    sandbox.GwFormat.formatPainter()
-    assert.deepEqual(calls, ['FormatPainter'])
-    assert.deepEqual(errors, [])
-})
-
-test('格式刷：没有 CommandBars 时提示不支持，不抛异常', () => {
-    const messages = []
-    const sandbox = createSandbox({
-        GwApi: {
-            getApp() { return {} },
-            notify(message) { messages.push(message) }
-        }
-    })
-    loadScript(sandbox, 'js/commands/format.js')
-
-    sandbox.GwFormat.formatPainter()
-    assert.deepEqual(messages, ['当前 WPS 版本不支持格式刷'])
-})

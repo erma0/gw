@@ -24,7 +24,6 @@
         btnIndent: 'indent-increase',
         btnAlignTop: 'indent-decrease',
         btnAlignRight: 'align-right',
-        btnFormatPainter: 'paintbrush',
         btnNumToText: 'arrow-right-left',
         btnDate: 'calendar-days',
         btnPdfImport: 'file-pdf',
@@ -137,7 +136,6 @@
         btnIndent: function () { global.GwLayout.indentFirstLine() },
         btnAlignTop: function () { global.GwLayout.alignTop() },
         btnAlignRight: function () { global.GwLayout.alignRight() },
-        btnFormatPainter: function () { global.GwFormat.formatPainter() },
         btnNumToText: function () { global.GwLayout.convertNumbersToText() },
 
         btnDate: function () { global.GwInsert.insertDate() },

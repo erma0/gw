@@ -381,6 +381,8 @@
 - 快速结束、进度窗没打开时，异常终态由 `openFullFormat` 补一条 toast，避免点了没反应。
 - 窗尺寸从 340×164 改为进度窗统一的 420×180，本机其余任务早已用这个尺寸。
 
-**格式刷**：功能区「排版」组新增「格式刷」按钮，直接调 `CommandBars.ExecuteMso('FormatPainter')`，不自建取格式/刷格式逻辑，行为与 WPS 原生按钮一致。实测 `ExecuteMso` 后 `GetPressedMso('FormatPainter')=True`，Esc 退出后恢复 False；旧版本没有 `CommandBars` 时提示“不支持”，不抛异常。
+**格式刷**：第一版用自绘按钮调 `CommandBars.ExecuteMso('FormatPainter')`，单击可用，但真机发现连续两次 `ExecuteMso` 会把格式刷关掉——用户双击时等于“开→关”，复刻不了原生双击连续刷；`ExecuteMsoEx` 的 prop 参数也被 WPS 忽略。
 
-自动测试 104 → 110（runTask 终态 3 项、格式刷 2 项、排版接线 1 项），`npm run verify` 通过。README 与 AGENTS 的进度描述同步改成 `api.runTask`。
+改为在「排版」组直接嵌入 WPS 原生控件 `<button idMso="FormatPainter" />`：图标、标签、悬浮提示、按下态和双击锁定全部由 WPS 接管。WPS 12.1 真机确认按钮按原生样式渲染在排版组第二列，双击后进入按下状态；不再保留自绘按钮和 `formatPainter()` 命令。自动测试 110 → 109（删掉 2 项自绘命令测试，新增 1 项原生控件位置测试），`npm run verify` 通过。README 与本节同步改写。
+
+本次收尾后自动测试 104 → 109（runTask 终态 3 项、排版接线 1 项、原生控件位置 1 项；自绘格式刷 2 项随实现删除），`npm run verify` 通过。README 与 AGENTS 的进度描述同步改成 `api.runTask`。

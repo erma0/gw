@@ -239,22 +239,6 @@
         }
     }
 
-    // 原生格式刷：不自己实现取格式/刷格式，直接触发 WPS 功能区的 FormatPainter 命令
-    function formatPainter() {
-        const app = api.getApp()
-        let bars = null
-        try { bars = app && app.CommandBars } catch (e) { }
-        if (!bars || typeof bars.ExecuteMso !== 'function') {
-            api.notify('当前 WPS 版本不支持格式刷')
-            return
-        }
-        try {
-            bars.ExecuteMso('FormatPainter')
-        } catch (e) {
-            api.showError(e, '格式刷')
-        }
-    }
-
     function openFontChangeDialog() {
         api.showDialog('/ui/font-change.html', '指定字体替换', 520, 520)
     }
@@ -272,7 +256,6 @@
         applyWesternFont: applyWesternFont,
         replaceNumberFont: replaceNumberFont,
         replaceLetterFont: replaceLetterFont,
-        formatPainter: formatPainter,
         openFontChangeDialog: openFontChangeDialog
     }
 })(window)
