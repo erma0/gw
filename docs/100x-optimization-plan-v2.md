@@ -208,3 +208,17 @@
 | 8 | P0.0 的文件清单少算未跟踪文件 | 除 31 个已跟踪改动与 `docxml.js`，还有 8 个新图标（`file-digit`、`file-spreadsheet`、`lock`、`lock-open`、`minus`、`omega`、`rotate-ccw`、`ruler`）和 3 个新测试；`docs/` 不混入基线提交 |
 
 本机离线复跑（`@xmldom/xmldom` + 300 页样本 `word/document.xml`，非 CEF）：2101 段首次 apply 182ms、二次 apply 20ms、二次序列化逐字节相同、`dirty=false`；首轮体积 180,854→872,023 字符（4.8x，规则集比 §0.1 的复跑少 lineSpacing/indent 项）。这证明零变化跳写在真实大样本上成立；CEF 下的绝对毫秒仍需 WPS 实机复测。
+
+## 8. 执行进度（2026-12-10）
+
+- **已完成（本地，`npm run verify` 87→88 用例全绿）**：
+  - P0.0 基线提交，tag `perf-baseline-2026-12-10`（工作区既有 XML 快路径与 UI 整理一并入库）；
+  - P0.1 段前/段后距按 1/20 磅写入 + 金样；
+  - P0.2 setter 级 dirty、`applyParagraph` 返回 changed、`write()` 显式 `skipIfUnchanged`；离线 300 页二次 apply 20ms、序列化逐字节相同；
+  - P0.2b 写回文本归一（`\r\a`/`\v`/`\f`/`\a`/U+2011），并新增 `sections` 结构计数；
+  - P0.3 删空行、段首空格单项走 XML；空段落承载 `sectPr`/图片/书签/批注锚点时跳过；
+  - P0.4 标点转英 count=0 按“跳过节点是否仍有标点”分流；
+  - P0.5 三个对象批量操作补 `update()`、分块让出，提示移入 work 并返回 Promise；
+  - P0.6 `XML写回` 合并为一行并补 `serialize/insert/snap/count/text/total` 子计时；`runTask` 记录 `work/wait`；热路径写回日志由 2 条收敛为 1 条；
+  - P2 首项：标点英转中单项由 12 趟 `Find.Execute` 改为 XML 单趟，含跳过节点标点时回退。
+- **待 WPS 实机/后续**：P1 的 parse-only、有效值最小化、document-only 写回（go/no-go）；P2 的掩码选区、字体预设/西文改 Times、括号互转、中英空格、进度统一；P3 遥测与入口降级；P4 包体（视分发与启动实测）。
