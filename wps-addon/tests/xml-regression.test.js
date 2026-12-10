@@ -540,6 +540,40 @@ test('写回：表格文档的段落数与文本按 WPS 行末段落口径对齐
     assert.equal(result.afterCount, 4)
 })
 
+test('写回：嵌套表格按行末段落逐层计数，与外层表格不重复', () => {
+    const raw = documentXml(
+        p('前') +
+        '<w:tbl><w:tr><w:tc>' + p('外层A') + '</w:tc><w:tc>' +
+            '<w:tbl><w:tr><w:tc>' + p('内层1') + '</w:tc></w:tr>' +
+            '<w:tr><w:tc>' + p('内层2') + '</w:tc></w:tr></w:tbl>' +
+            p('') +
+        '</w:tc></w:tr></w:tbl>' +
+        p('后')
+    )
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return { Content: { WordOpenXML: raw, Text: '' } } },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    const doc = session.documentNode
+
+    // DOM 6 段（前、外层A、内层1、内层2、单元格收尾空段、后）+ 3 个行末段落
+    assert.equal(sandbox.GwDocXml.modelParagraphCount(doc), 9)
+    const stream = sandbox.GwDocXml.paragraphStream(doc, true)
+    assert.equal(stream.length, 9)
+    // 段落流由沙箱内创建，用宿主 realm 重新收集，避免跨 realm 数组比较
+    const marks = Array.from(stream, function (node) {
+        return node === null ? '|' : sandbox.GwDocXml.paragraphText(node)
+    })
+    assert.deepEqual(marks, ['前', '外层A', '内层1', '|', '内层2', '|', '', '|', '后'],
+        '内层每行、外层行末各占一个占位，空段落不被当成行末')
+})
+
 test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
     const raw = documentXml(p('正文'))
     const font = { Name: '仿宋', NameFarEast: '仿宋', Size: 16, Bold: 0, Italic: 0 }
