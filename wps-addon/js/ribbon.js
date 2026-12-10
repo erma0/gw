@@ -142,6 +142,7 @@
         btnBracket: function () { global.GwInsert.insertBracketPair() },
         btnCheckbox: function () { global.GwInsert.insertCheckbox() },
         btnNoteMark: function () { global.GwInsert.insertNoteMark() },
+        btnMoreSymbols: function () { global.GwInsert.openSymbolsDialog() },
         btnPdfImport: function () { global.GwObjects.openPdfImport() },
         btnWordImport: function () { global.GwInsert.insertWordFiles() },
         btnExcelImport: function () { global.GwInsert.insertExcelFile() },

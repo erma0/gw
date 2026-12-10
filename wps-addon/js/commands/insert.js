@@ -78,6 +78,14 @@
         insertText('※')
     }
 
+    function openSymbolsDialog() {
+        const app = api.getApp()
+        if (!app || !app.CommandBars || typeof app.CommandBars.ExecuteMso !== 'function') {
+            throw new Error('当前 WPS 不支持打开符号对话框')
+        }
+        app.CommandBars.ExecuteMso('SymbolsDialog')
+    }
+
     function insertIntervalLine() {
         api.withBulk('插入间隔线', function () {
             const selection = api.getSelection()
@@ -567,6 +575,7 @@
         insertBracketPair: insertBracketPair,
         insertCheckbox: insertCheckbox,
         insertNoteMark: insertNoteMark,
+        openSymbolsDialog: openSymbolsDialog,
         insertIntervalLine: insertIntervalLine,
         insertBindLine: insertBindLine,
         insertWordFiles: insertWordFiles,

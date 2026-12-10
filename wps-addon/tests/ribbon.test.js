@@ -158,6 +158,10 @@ test('功能区：插入组用插入文件、公文部件、符号、页码四�
     assert.match(symbolMenu, /label="〔〕 六角括号"/)
     assert.match(symbolMenu, /label="□ 选择框"/)
     assert.match(symbolMenu, /label="※ 特殊符号"/)
+    assert.match(symbolMenu, /<menuSeparator id="sepSymbols1"\s*\/>/)
+    assert.match(symbolMenu, /<button id="btnMoreSymbols" label="其他符号…" onAction="OnAction"/)
+    assert.ok(symbolMenu.indexOf('id="btnMoreSymbols"') > symbolMenu.indexOf('id="btnNoteMark"'),
+        '原生其他符号应放在三个常用符号之后')
     const symbolButtons = symbolMenu.match(/<button\b[^>]*>/g) || []
     assert.ok(symbolButtons.every(function (attrs) { return !attrs.includes('getImage') }), '符号二级项不应配图标')
     assert.match(insert, /id="mnuPageNumber"[^>]*label="页码"/)

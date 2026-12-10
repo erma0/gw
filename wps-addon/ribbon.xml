@@ -107,6 +107,8 @@
                         <button id="btnBracket" label="〔〕 六角括号" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
                         <button id="btnCheckbox" label="□ 选择框" onAction="OnAction" screentip="插入选择框□" supertip="插入一个空白方框。" />
                         <button id="btnNoteMark" label="※ 特殊符号" onAction="OnAction" screentip="插入※" supertip="插入一个※符号。" />
+                        <menuSeparator id="sepSymbols1" />
+                        <button id="btnMoreSymbols" label="其他符号…" onAction="OnAction" screentip="其他符号" supertip="打开 WPS 符号对话框，插入更多符号。" />
                     </menu>
                     <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" screentip="插入公文日期" supertip="插入 yyyy年M月d日。" />
                     <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" screentip="插入公章图片" supertip="选择图片后按设置插入或链接公章。" />
