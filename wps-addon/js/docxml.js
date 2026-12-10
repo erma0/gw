@@ -125,13 +125,34 @@
         return order[name] || 100
     }
 
+    function rPrOrder(name) {
+        const order = {
+            rStyle: 1, rFonts: 2, b: 3, bCs: 4, i: 5, iCs: 6, caps: 7, smallCaps: 8,
+            strike: 9, dstrike: 10, outline: 11, shadow: 12, emboss: 13, imprint: 14,
+            noProof: 15, snapToGrid: 16, vanish: 17, webHidden: 18, color: 19,
+            spacing: 20, w: 21, kern: 22, position: 23, sz: 24, szCs: 25,
+            highlight: 26, u: 27, effect: 28, bdr: 29, shd: 30, fitText: 31,
+            vertAlign: 32, rtl: 33, cs: 34, em: 35, lang: 36,
+            eastAsianLayout: 37, specVanish: 38, oMath: 39, rPrChange: 40
+        }
+        return order[name] || 100
+    }
+
+    // rPr 的子元素顺序与 pPr 不同，按父节点选顺序表，避免 rFonts 落到 sz 之后。
+    function childOrder(parent, name, fallback) {
+        const order = localName(parent) === 'rPr' ? rPrOrder(name) : pPrOrder(name)
+        if (order !== 100) return order
+        return fallback || 100
+    }
+
     function upsertChild(parent, name, order) {
         let node = directChild(parent, name)
         if (node) return node
         node = create(parent, name)
+        const target = childOrder(parent, name, order)
         const children = elementChildren(parent)
         for (let i = 0; i < children.length; i++) {
-            if (pPrOrder(localName(children[i])) > order) {
+            if (childOrder(parent, localName(children[i])) > target) {
                 parent.insertBefore(node, children[i])
                 return node
             }

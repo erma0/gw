@@ -628,3 +628,17 @@ test('字体替换：没有匹配时不算改动，零变化可跳过写回', ()
     assert.equal(eastAsia.fonts, 0)
     assert.equal(session.dirty, false)
 })
+
+test('rPr 子元素按规范排序，rFonts 不会落到 sz 之后', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:rPr><w:i w:val="0"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>' +
+        '<w:t>中文abc</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    xml.remapFonts(session, { charPattern: '[A-Za-z0-9]', asciiTo: 'Times New Roman' })
+
+    const out = xml.serialize(session)
+    assert.match(out,
+        /<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"\/><w:i w:val="0"\/><w:sz w:val="32"\/><w:szCs w:val="32"\/><\/w:rPr>/,
+        'rFonts、i、sz、szCs 依次排列')
+})
