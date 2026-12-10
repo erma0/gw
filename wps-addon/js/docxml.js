@@ -200,6 +200,17 @@
         }
     }
 
+    // WPS 会把嵌入图形算成一个 "/" 字符写进 Range.Text，浮动图形不算。
+    // 2026-12-10 实机核对：图片回归测试.docx 的 Content.Text 比正文多一个 "/"，位置就在 inline 图形处。
+    function inlineShapeMark(node) {
+        if (localName(node) !== 'drawing') return ''
+        const all = node.getElementsByTagName ? node.getElementsByTagName('*') : []
+        for (let i = 0; i < all.length; i++) {
+            if (localName(all[i]) === 'inline') return '/'
+        }
+        return ''
+    }
+
     function paragraphText(paragraph) {
         let text = ''
         const items = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, '*') : []
@@ -210,16 +221,43 @@
             else if (name === 'tab') text += '\t'
             else if (name === 'br' || name === 'cr') text += '\n'
             else if (name === 'noBreakHyphen') text += '-'
+            else if (name === 'drawing') text += inlineShapeMark(items[i])
         }
         return text
     }
 
+    // 只在修订记录（ins/del/move*）里，改字体不能碰历史
+    function isInRevision(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (name === 'ins' || name === 'del' || name === 'moveFrom' || name === 'moveTo') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    // 格式变更历史（rPrChange/pPrChange 等）里存的是旧格式，改了会污染撤销与修订
+    function isInPrChange(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (/^(?:rPr|pPr|sectPr|tblPr|trPr|tcPr)Change$/.test(name)) return true
+            if (name === 'body') return false
+            parent = parent.parentNode
+        }
+        return false
+    }
+
     function fullText(documentNode) {
         const paragraphs = descendants(documentNode, 'p')
+        const rowEnds = rowEndParagraphs(documentNode)
         const lines = []
         for (let i = 0; i < paragraphs.length; i++) {
             if (isInTextBox(paragraphs[i])) continue
             lines.push(paragraphText(paragraphs[i]))
+            // WPS 在表格行末额外算一个空段落，文本口径也要跟着补一行
+            if (rowEnds.has(paragraphs[i])) lines.push('')
         }
         return lines.join('\n').replace(/\r/g, '\n')
     }
@@ -379,7 +417,7 @@
             parseMode: documentOnly ? 'document' : (packageMode ? 'package' : 'document'),
             raw: raw,
             textBefore: fullText(documentNode),
-            paragraphsBefore: countParagraphs(documentNode),
+            paragraphsBefore: modelParagraphCount(documentNode),
             dirty: false
         }
     }
@@ -410,6 +448,49 @@
         return list
     }
 
+    // 字体替换的 XML 实现，只动 document.xml 里显式声明的 rFonts；选区仍走旧路径。
+    // eastAsia 模式对应“替换字体”（仿宋_GB2312 → 仿宋），逐 rFonts 精确匹配；
+    // ascii 模式对应“西文/数字字体替换”，只处理含目标字符的 run，CJK 字体不受影响。
+    function remapFonts(session, spec) {
+        const opts = spec || {}
+        if (!session) return { runs: 0, fonts: 0 }
+        let changedFonts = 0
+        let changedRuns = 0
+
+        if (opts.eastAsiaFrom && opts.eastAsiaTo) {
+            const fonts = descendants(session.documentNode, 'rFonts')
+            for (let i = 0; i < fonts.length; i++) {
+                const node = fonts[i]
+                if (isInPrChange(node)) continue
+                if (attr(node, 'eastAsia') !== opts.eastAsiaFrom) continue
+                if (setAttr(node, 'eastAsia', opts.eastAsiaTo)) changedFonts++
+            }
+            if (changedFonts) session.dirty = true
+            return { runs: 0, fonts: changedFonts }
+        }
+
+        if (opts.asciiTo && opts.charPattern) {
+            const pattern = new RegExp(opts.charPattern)
+            const runs = descendants(session.documentNode, 'r')
+            for (let i = 0; i < runs.length; i++) {
+                const run = runs[i]
+                if (isInRevision(run)) continue
+                const text = paragraphText(run)
+                if (!text || !pattern.test(text)) continue
+                const rPr = ensureRPr(run)
+                const rFonts = upsertChild(rPr, 'rFonts', 1)
+                let changed = false
+                if (setAttr(rFonts, 'ascii', opts.asciiTo)) changed = true
+                if (setAttr(rFonts, 'hAnsi', opts.asciiTo)) changed = true
+                if (changed) changedRuns++
+            }
+            if (changedRuns) session.dirty = true
+            return { runs: changedRuns, fonts: changedRuns }
+        }
+
+        return { runs: 0, fonts: 0 }
+    }
+
     function countParagraphs(documentNode) {
         let count = 0
         const items = descendants(documentNode, 'p')
@@ -417,6 +498,60 @@
             if (!isInTextBox(items[i])) count++
         }
         return count
+    }
+
+    function directChildren(node, name) {
+        const list = []
+        const children = elementChildren(node)
+        for (let i = 0; i < children.length; i++) {
+            if (localName(children[i]) === name) list.push(children[i])
+        }
+        return list
+    }
+
+    // WPS 的 Paragraphs 集合在每个表格行末额外算一个段落（Range.Text 为 \r\a），
+    // WordOpenXML 里没有对应节点。2026-12-10 实机核对：DOM 段落数 + 表格行数 = Paragraphs.Count
+    // （三行两列表格 13+3=16；两个表格 18+6=24）。这里返回这些行末锚点段落。
+    function rowEndParagraphs(documentNode) {
+        const set = new Set()
+        const rows = descendants(documentNode, 'tr')
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i]
+            if (isInTextBox(row)) continue
+            const cells = directChildren(row, 'tc')
+            for (let c = cells.length - 1; c >= 0; c--) {
+                const inside = descendants(cells[c], 'p')
+                let picked = null
+                for (let j = inside.length - 1; j >= 0; j--) {
+                    if (!isInTextBox(inside[j])) { picked = inside[j]; break }
+                }
+                if (picked) {
+                    set.add(picked)
+                    break
+                }
+            }
+        }
+        return set
+    }
+
+    // 与 Paragraphs.Count 对齐的段落数：DOM 段落 + 表格行末段落
+    function modelParagraphCount(documentNode) {
+        return countParagraphs(documentNode) + rowEndParagraphs(documentNode).size
+    }
+
+    // 按 WPS 段落顺序展开：表格行末段落用 null 占位，便于逐段比对
+    function paragraphStream(documentNode, includeTables) {
+        const items = []
+        const rowEnds = rowEndParagraphs(documentNode)
+        const list = descendants(documentNode, 'p')
+        for (let i = 0; i < list.length; i++) {
+            const paragraph = list[i]
+            if (isInTextBox(paragraph)) continue
+            if (!includeTables && isInTable(paragraph)) continue
+            items.push(paragraph)
+            if (rowEnds.has(paragraph)) items.push(null)
+        }
+        return items
     }
 
     function textNodes(node) {
@@ -609,7 +744,7 @@
     // 只在整篇比对失败且文档含表格时调用，避免正常写回付出 2101 次 COM 读取。
     function paragraphTextsMatch(doc, session, expectedCount) {
         if (!session) return false
-        const items = paragraphs(session, true)
+        const items = paragraphStream(session.documentNode, true)
         if (!expectedCount || items.length !== expectedCount) return false
         let actualCount = 0
         try { actualCount = Number(doc.Paragraphs.Count) || 0 } catch (e) { return false }
@@ -617,7 +752,8 @@
         for (let i = 0; i < items.length; i++) {
             let actual = ''
             try { actual = doc.Paragraphs.Item(i + 1).Range.Text } catch (e) { return false }
-            if (normalizeParagraphText(actual) !== normalizeParagraphText(paragraphText(items[i]))) return false
+            const expected = items[i] ? normalizeParagraphText(paragraphText(items[i])) : ''
+            if (normalizeParagraphText(actual) !== expected) return false
         }
         return true
     }
@@ -709,7 +845,7 @@
             if (api.perfLog) api.perfLog('XML写回跳过', 0, '修订跟踪已开启')
             throw new Error('修订跟踪已开启，XML 写回跳过')
         }
-        const domNow = countParagraphs(session.documentNode)
+        const domNow = modelParagraphCount(session.documentNode)
         const domBefore = typeof session.paragraphsBefore === 'number' ? session.paragraphsBefore : domNow
         const expectedParagraphs = beforeCount + (domNow - domBefore)
         const snapshotStart = Date.now()
@@ -848,6 +984,7 @@
         paragraphText: paragraphText,
         textNodes: textNodes,
         transformText: transformText,
+        remapFonts: remapFonts,
         fullText: fullText,
         normalizeText: normalizeText,
         hasNumbering: hasNumbering,
@@ -856,6 +993,8 @@
         applyParagraph: applyParagraph,
         removeNumbering: removeNumbering,
         isInTable: isInTable,
+        modelParagraphCount: modelParagraphCount,
+        paragraphStream: paragraphStream,
         localName: localName,
         descendants: descendants,
         getAttr: attr,

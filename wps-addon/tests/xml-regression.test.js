@@ -502,19 +502,21 @@ test('写回：撤销无法恢复原文档时抛 fatal，禁止上层回退旧�
     assert.equal(sandbox.GwDocXml.isFatalError(error), true)
 })
 
-test('写回：表格单元格多一个换行时按段落兜底，不误判失败', () => {
+test('写回：表格文档的段落数与文本按 WPS 行末段落口径对齐', () => {
     const raw = documentXml(
         p('前') +
         '<w:tbl><w:tr><w:tc>' + p('单元格') + '</w:tc></w:tr></w:tbl>' +
         p('后')
     )
+    // 真机口径：DOM 3 段 + 1 行 = Paragraphs.Count 4，行末段落文本为 \r\a
     const doc = makeDoc(raw, {
-        count: 3,
-        text: '前\r\a单元格\r\a\r后\r',
+        count: 4,
+        text: '前\r单元格\r\a\r\a后\r',
         tables: 1,
         paragraphs: [
             { Range: { Text: '前\r' } },
             { Range: { Text: '单元格\r\a' } },
+            { Range: { Text: '\r\a' } },
             { Range: { Text: '后\r' } }
         ]
     })
@@ -528,10 +530,14 @@ test('写回：表格单元格多一个换行时按段落兜底，不误判失�
     })
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
-    const result = sandbox.GwDocXml.write(session, sandbox.GwDocXml.fullText(session))
 
-    assert.equal(result.textMatch, 'paragraph')
-    assert.equal(result.afterCount, 3)
+    assert.equal(session.paragraphsBefore, 4, 'DOM 3 段 + 1 个行末段落')
+    assert.equal(sandbox.GwDocXml.modelParagraphCount(session.documentNode), 4)
+    const result = sandbox.GwDocXml.write(session, sandbox.GwDocXml.fullText(session.documentNode))
+
+    assert.equal(result.textMatch, 'exact', '整篇文本口径已对齐，不再依赖段落兜底')
+    assert.equal(result.expectedParagraphs, 4)
+    assert.equal(result.afterCount, 4)
 })
 
 test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
@@ -571,4 +577,54 @@ test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
     assert.ok(error)
     assert.equal(error.fatal, true)
     assert.match(error.message, /撤销未能恢复原文档/)
+})
+
+test('字体替换：eastAsia 精确匹配才改，其他属性和格式变更历史不动', () => {
+    const raw = documentXml(
+        '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="仿宋_GB2312"/></w:rPr></w:pPr>' +
+        '<w:r><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312" w:hAnsi="仿宋_GB2312"/></w:rPr><w:t>旧字体</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:rPr><w:rFonts w:eastAsia="楷体"/></w:rPr><w:t>别的字体</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:rPr><w:rFonts w:eastAsia="仿宋"/><w:rPrChange w:id="1" w:author="a"><w:rPr>' +
+        '<w:rFonts w:eastAsia="仿宋_GB2312"/></w:rPr></w:rPrChange></w:rPr><w:t>历史</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const result = xml.remapFonts(session, { eastAsiaFrom: '仿宋_GB2312', eastAsiaTo: '仿宋' })
+
+    assert.equal(result.fonts, 2, '正文 run 和段落标记各一处')
+    assert.equal(session.dirty, true)
+    const out = xml.serialize(session)
+    assert.match(out, /w:ascii="Times New Roman"/, 'ascii 不受影响')
+    assert.match(out, /w:eastAsia="楷体"/, '非目标字体不动')
+    assert.match(out, /w:rPrChange[^>]*><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312"/, '格式变更历史保留原值')
+    assert.equal((out.match(/w:eastAsia="仿宋_GB2312"/g) || []).length, 1, '只剩历史里的那一处')
+})
+
+test('字体替换：西文模式只给含字母数字的 run 加 ascii/hAnsi，中文 run 不动', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:t>纯中文</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:t>中文abc123</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:rPr><w:b w:val="1"/></w:rPr><w:t>含数字 2026</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const result = xml.remapFonts(session, { charPattern: '[A-Za-z0-9]', asciiTo: 'Times New Roman' })
+
+    assert.equal(result.runs, 2)
+    assert.equal(session.dirty, true)
+    const out = xml.serialize(session)
+    assert.equal((out.match(/w:ascii="Times New Roman"/g) || []).length, 2)
+    assert.match(out, /<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"\/><w:b w:val="1"\/><\/w:rPr>/,
+        'rFonts 排在 b 前面，原有加粗保留')
+    assert.match(out, /<w:p><w:r><w:t>纯中文<\/w:t><\/w:r><\/w:p>/, '中文 run 不产生 rPr')
+})
+
+test('字体替换：没有匹配时不算改动，零变化可跳过写回', () => {
+    const raw = documentXml('<w:p><w:r><w:t>纯中文</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    const result = xml.remapFonts(session, { charPattern: '[A-Za-z0-9]', asciiTo: 'Times New Roman' })
+    assert.equal(result.runs, 0)
+    assert.equal(session.dirty, false)
+
+    const eastAsia = xml.remapFonts(session, { eastAsiaFrom: '仿宋_GB2312', eastAsiaTo: '仿宋' })
+    assert.equal(eastAsia.fonts, 0)
+    assert.equal(session.dirty, false)
 })
