@@ -224,7 +224,7 @@
   - P0.8 写回安全边界：按 DOM 段落差校验 `expectedParagraphs`，只在 `expected+1` 且尾段无对象时删尾段；表格文档整篇文本不一致时按段落级兜底；`Undo` 不能恢复原文档时抛 `fatal`，各 XML 调用点停止回退；新增 `formatSample` 格式抽样接口，清理文本类单项、标题编号、幽灵字符已启用 5 段抽样；
   - P2 首项：标点英转中单项由 12 趟 `Find.Execute` 改为 XML 单趟。
   - P1.1 实验（默认关闭）：新增 `open({documentOnly:true})` 与 `GW_XML_DOCUMENT_ONLY` 开关；从 Flat OPC 原始字符串切 `/word/document.xml` 只解析该部件，`serialize()` 用原始包字符串回填 document 部件，不再序列化整包。默认仍走整包，等实机 A/B 后再决定是否切换。
-- **待 WPS 实机/后续**：P0.8 的段落数、表格写回、`Undo` 恢复、格式抽样已于 2026-12-10 在真机复验通过（见 §10）；表格行末段落与图片 `/` 占位符两个口径错误已按实测修正。P1 已按门禁关闭，P2 只做了字体替换，其余见 §10.4。
+- **待 WPS 实机/后续**：P0.8 的段落数、表格写回、`Undo` 恢复、格式抽样已于 2026-12-10 在真机复验通过（见 §10）；表格行末段落与图片 `/` 占位符两个口径错误已按实测修正。P1 已按门禁关闭，P2 只做了字体替换，其余见 §10.6。
 
 ## 9. 第三次复核（2026-12-10，执行后）
 
@@ -289,7 +289,28 @@
 - **全量点击埋点**：`OnAction` 每次点击都写 `usage-<日期>.log`（JSON 行：id/耗时/状态/段数），与 `perf-*.log` 分文件；`getUsageLogStatus()` 可读当前文件。P3 入口降级要的“真实入口分布”现在有数据来源，但仍需两周实际使用才能下结论。
 - 自动测试 96 → 100（字体替换 3 项 + 埋点 1 项），表格口径用例改写为真机口径。
 
-### 10.4 仍未做及原因
+### 10.5 补充验收（同日，助手代跑）
+
+四类样本都按"完整 `fullFormatAsync` → 真机 `Content.InsertXML` → 回读"走了一遍，结论全部一致：
+
+| 样本 | 段数 | 排版 XML 路径 | 写回段数 | 文本 | 结构（批注/域/图/表/超链接/节） | InsertXML |
+|---|---|---|---|---|---|---|
+| 测试文件.docx | 84 | 命中，`textMatch=exact` | 84→84 | 逐字节一致 | 一致 | 57ms |
+| 压力测试-300页.docx | 2101 | 命中，`textMatch=exact` | 2101→2101 | 逐字节一致 | 一致 | 249ms |
+| 图片回归测试.docx | 41 | 命中，`textMatch=exact` | 41→41 | 逐字节一致 | `inlineShapes 1` | 21ms |
+| 结构矩阵.docx | 16 | 命中，`textMatch=exact` | 16→16 | 逐字节一致 | `tables 1 / shapes 1 / comments 1 / fields 1 / hyperlinks 1 / sections 2` | 49ms |
+
+**幂等**：把排版结果再当输入跑第二遍，84 段与 2101 段都直接 `skipped`、`write=0`、不调 `InsertXML`，不会再写一遍文档。已知限制：表格 + 自动编号同时存在时，`readNumberingListStrings()` 的段数对齐检查会判 `numbering-count-mismatch` 并回退逐段排版——结果正确，只是慢，暂不改索引映射。
+
+**格式真的排上了**：矩阵样本插入后从 `WordOpenXML` 回读，标题 `方正小标宋简体 / 22pt / 居中`，正文 `仿宋 16pt / 两端对齐 / 首行缩进 2 字符`，表格单元格保持原字体不动，和规则定义一致。
+
+**rPr 子元素顺序**（本轮顺带修）：原 `upsertChild()` 一律用 `pPr` 的顺序表，`rFonts` 会排到 `sz`、`b` 之后，不符合 OOXML schema。WPS 能容错，但存成 docx 交给 Word 或第三方解析器有风险。现在按父节点区分 `pPr`/`rPr` 顺序表，`rFonts → b → i → sz → szCs` 依次落位，补了回归用例。
+
+**字体替换两种模式都真机验过**：西文模式插入后读回 `NameAscii=Times New Roman`、中文仍是 `仿宋`；中文模式（仿宋_GB2312 → 仿宋）插入后 `rFonts@eastAsia` 已是 `仿宋`，旧名只剩 `styles.xml` 的字体表声明，不影响显示。
+
+**验收方法备忘**：WPS COM 对 `InsertXML` 插入的 run，`Font.NameFarEast` / `NameAscii` 会返回空串，`Font.Name` 在中文西文字体不同时也返回空。判断字体是否生效要用导出的 `WordOpenXML` 看 `rFonts`，或单独用纯中文/纯西文 run 读 `Font.Name`，别直接拿 `NameFarEast` 下结论——本轮就先被它误导过一次。
+
+### 10.6 仍未做及原因
 
 | 项 | 状态 | 原因 |
 |---|---|---|

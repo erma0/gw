@@ -93,6 +93,20 @@ npm run verify
 
 P1 判定：门禁是“300 页端到端 p50 ≤ 550ms、写回 ≤ 350ms”。写回 258ms、合计约 470ms，**现有整包路径已经过门禁**，瘦身没有收益空间，P1.2 有效值最小化与 P1.3 document-only 写回不做，`documentOnly` 保持实验开关、默认整包。
 
+补充复验（同日）：
+
+| 检查 | 结果 |
+|---|---|
+| 84 / 2101 / 图片 / 矩阵四类样本完整排版后真机插入 | 段数、文本、结构逐项一致；矩阵样本回读标题 `方正小标宋简体 22pt 居中`、正文 `仿宋 16pt 首行缩进 2 字符` |
+| 第二遍排版（结果再当输入） | 84 段与 2101 段均 `skipped`、`write=0`、不调 `InsertXML`，排版幂等 |
+| 西文字体替换插入后回读 | `NameAscii=Times New Roman`，中文仍为 `仿宋` |
+| 中文字体替换（仿宋_GB2312 → 仿宋）插入后回读 | `rFonts@eastAsia=仿宋`，旧名仅剩 `styles.xml` 字体表声明 |
+| `rPr` 子元素顺序 | 已按 schema 改为 `rFonts → b → i → sz → szCs`，补回归用例 |
+
+已知限制：表格 + 自动编号同时存在时，编号读取的段数对齐会判 `numbering-count-mismatch` 并回退逐段排版，结果正确但慢；未做索引映射修正。
+
+验收方法备忘：WPS COM 对 `InsertXML` 插入的 run，`Font.NameFarEast` / `NameAscii` 返回空串，判断字体是否生效要看导出 `WordOpenXML` 的 `rFonts`。
+
 ## 6. 结论
 
 - 已稳定放开的：纯文本、`paraId/textId`、表格段落（含行末段落口径）、内容控件、自动编号、Flat OPC 单部件、图片/图形、文本框、批注、修订（用户选择关闭或保留）、简单域、分节、超链接、书签。
