@@ -361,3 +361,177 @@ test('零变化跳写回：dirty=false 且显式要求时不再调用 InsertXML'
     assert.equal(result.skipped, true)
     assert.equal(calls.length, 0)
 })
+
+function makeDoc(raw, options) {
+    const settings = options || {}
+    let count = settings.count || 1
+    const paragraphs = settings.paragraphs || []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: settings.text || '',
+            InsertXML(xml) {
+                settings.inserts = (settings.inserts || 0) + 1
+                if (settings.insert) settings.insert(doc)
+            }
+        },
+        Paragraphs: {
+            get Count() { return count },
+            Item(index) { return paragraphs[index - 1] }
+        },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: settings.inlineShapes || 0 }, Shapes: { Count: 0 },
+        Tables: { Count: settings.tables || 0 }, Bookmarks: { Count: 0 },
+        Hyperlinks: { Count: 0 }, Sections: { Count: settings.sections || 1 },
+        Undo() { }
+    }
+    doc._setCount = function (value) { count = value }
+    doc._paragraphs = paragraphs
+    return doc
+}
+
+test('写回：按 DOM 段落差删掉 InsertXML 补出的尾段', () => {
+    const raw = documentXml(p('正文') + p('第二段'))
+    const paragraphs = [
+        { Range: { Text: '正文\r', InlineShapes: { Count: 0 } } },
+        { Range: { Text: '第二段\r', InlineShapes: { Count: 0 } } }
+    ]
+    const doc = makeDoc(raw, {
+        count: 2,
+        text: '正文\r第二段\r',
+        paragraphs: paragraphs,
+        insert(doc) {
+            doc._setCount(3)
+            doc._paragraphs.push({
+                Range: {
+                    Text: '\r',
+                    InlineShapes: { Count: 0 },
+                    Delete() {
+                        doc._setCount(2)
+                        doc._paragraphs.pop()
+                        doc.Content.Text = '正文\r第二段\r'
+                    }
+                }
+            })
+            doc.Content.Text = '正文\r第二段\r\r'
+        }
+    })
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    const result = sandbox.GwDocXml.write(session)
+
+    assert.equal(result.expectedParagraphs, 2)
+    assert.equal(result.afterCount, 2)
+    assert.equal(doc.Content.Text, '正文\r第二段\r')
+    assert.equal(doc._paragraphs.length, 2)
+})
+
+test('写回：撤销无法恢复原文档时抛 fatal，禁止上层回退旧路径', () => {
+    const raw = documentXml(p('正文'))
+    const doc = makeDoc(raw, {
+        count: 1,
+        text: '正文\r',
+        paragraphs: [{ Range: { Text: '正文\r' } }],
+        insert(doc) { doc.Content.Text = '破坏\r' }
+    })
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    let error = null
+    try {
+        sandbox.GwDocXml.write(session, '正文')
+    } catch (e) {
+        error = e
+    }
+    assert.ok(error)
+    assert.equal(error.fatal, true)
+    assert.match(error.message, /撤销未能恢复原文档/)
+    assert.equal(sandbox.GwDocXml.isFatalError(error), true)
+})
+
+test('写回：表格单元格多一个换行时按段落兜底，不误判失败', () => {
+    const raw = documentXml(
+        p('前') +
+        '<w:tbl><w:tr><w:tc>' + p('单元格') + '</w:tc></w:tr></w:tbl>' +
+        p('后')
+    )
+    const doc = makeDoc(raw, {
+        count: 3,
+        text: '前\r\a单元格\r\a\r后\r',
+        tables: 1,
+        paragraphs: [
+            { Range: { Text: '前\r' } },
+            { Range: { Text: '单元格\r\a' } },
+            { Range: { Text: '后\r' } }
+        ]
+    })
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    const result = sandbox.GwDocXml.write(session, sandbox.GwDocXml.fullText(session))
+
+    assert.equal(result.textMatch, 'paragraph')
+    assert.equal(result.afterCount, 3)
+})
+
+test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
+    const raw = documentXml(p('正文'))
+    const font = { Name: '仿宋', NameFarEast: '仿宋', Size: 16, Bold: 0, Italic: 0 }
+    const paragraph = {
+        Range: {
+            Text: '正文\r',
+            Font: font,
+            Percent: 100,
+            Format: { Alignment: 0, SpaceBefore: 0, SpaceAfter: 0, FirstLineIndent: 0 }
+        }
+    }
+    const doc = makeDoc(raw, {
+        count: 1,
+        text: '正文\r',
+        paragraphs: [paragraph],
+        insert() { font.Name = '黑体' }
+    })
+    paragraph.OutlineLevel = 10
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    let error = null
+    try {
+        sandbox.GwDocXml.write(session, undefined, { formatSample: 1 })
+    } catch (e) {
+        error = e
+    }
+    assert.ok(error)
+    assert.equal(error.fatal, true)
+    assert.match(error.message, /撤销未能恢复原文档/)
+})

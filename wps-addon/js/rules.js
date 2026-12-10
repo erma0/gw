@@ -1,7 +1,7 @@
 (function (global) {
     const api = global.GwApi
-    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms，旧路径约 5.7ms/段
-    const XML_MIN_PARAGRAPHS = 120
+    // 小文档阈值：22 段实测 XML 28–46ms，旧路径约 5.7ms/段；按 300 页整包定 120 段会误伤常见公文
+    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
 
     const DEFAULT_RULES = [
         {
@@ -856,6 +856,8 @@
                 return name + ' ' + counts[name]
             }).join('、'), elapsed: elapsed, total: done, viaXml: true }
         } catch (e) {
+            // 撤销未能恢复原文档时，禁止在已写入的文档上继续逐段排版
+            if (e && e.fatal) throw e
             console.warn('XML 快路径失败，回退逐段排版', e)
             if (api.perfLog) api.perfLog('XML排版回退', 0, 'exception:' + ((e && e.message) || e))
             return null

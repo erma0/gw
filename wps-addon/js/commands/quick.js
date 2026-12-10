@@ -1,7 +1,7 @@
 (function (global) {
     const api = global.GwApi
-    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms
-    const XML_MIN_PARAGRAPHS = 120
+    // 与 docxml 共用小文档阈值，避免三处常量漂移
+    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
 
     const GHOST_CHARS = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\uFEFF', '\u00AD', '\u2060', '\u180E']
 
@@ -56,10 +56,11 @@
             const expected = global.GwDocXml.fullText(session.documentNode)
             global.GwDocXml.markDirty(session)
             api.withUndo('删除幽灵字符', function () {
-                global.GwDocXml.write(session, expected)
+                global.GwDocXml.write(session, expected, { formatSample: 5 })
             })
             return count
         } catch (e) {
+            if (e && e.fatal) throw e
             console.warn('XML 幽灵字符清理失败，回退逐段删除', e)
             return null
         }

@@ -2,6 +2,9 @@
     const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const PKG_NS = 'http://schemas.microsoft.com/office/2006/xmlPackage'
     const MAX_XML_BYTES = 20 * 1024 * 1024
+    // 小文档阈值：22 段实测 XML 28–46ms，旧路径约 5.7ms/段；
+    // 原来按 300 页整包的 700ms 固定成本定 120 段，会误伤 20–119 段的常见公文。
+    const SMALL_DOC_THRESHOLD = 20
 
     // 记录一次 apply/transform 内是否真的改动了 DOM，供“零变化跳写回”使用
     let changeDepth = 0
@@ -303,6 +306,7 @@
             packageMode: packageMode,
             raw: raw,
             textBefore: fullText(documentNode),
+            paragraphsBefore: countParagraphs(documentNode),
             dirty: false
         }
     }
@@ -323,6 +327,15 @@
             list.push(items[i])
         }
         return list
+    }
+
+    function countParagraphs(documentNode) {
+        let count = 0
+        const items = descendants(documentNode, 'p')
+        for (let i = 0; i < items.length; i++) {
+            if (!isInTextBox(items[i])) count++
+        }
+        return count
     }
 
     function textNodes(node) {
@@ -501,6 +514,104 @@
         return true
     }
 
+    // 段落级文本归一：去掉段末/单元格标记，保留软换行、制表符和普通文本
+    function normalizeParagraphText(value) {
+        let text = String(value === null || value === undefined ? '' : value)
+        text = text.replace(/\r\a/g, '')
+        text = text.replace(/[\r\a]+$/g, '')
+        text = text.replace(/\u2011/g, '-')
+        text = text.replace(/\r/g, '\n').replace(/\v/g, '\n').replace(/\f/g, '\n')
+        return text
+    }
+
+    // 整篇文本因表格单元格标记差一个换行时，用段落级比对兜底；
+    // 只在整篇比对失败且文档含表格时调用，避免正常写回付出 2101 次 COM 读取。
+    function paragraphTextsMatch(doc, session, expectedCount) {
+        if (!session) return false
+        const items = paragraphs(session, true)
+        if (!expectedCount || items.length !== expectedCount) return false
+        let actualCount = 0
+        try { actualCount = Number(doc.Paragraphs.Count) || 0 } catch (e) { return false }
+        if (actualCount !== items.length) return false
+        for (let i = 0; i < items.length; i++) {
+            let actual = ''
+            try { actual = doc.Paragraphs.Item(i + 1).Range.Text } catch (e) { return false }
+            if (normalizeParagraphText(actual) !== normalizeParagraphText(paragraphText(items[i]))) return false
+        }
+        return true
+    }
+
+    function ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, started, formatBefore, formatSample) {
+        function restored() {
+            try {
+                const count = Number(doc.Paragraphs.Count) || 0
+                const text = normalizeText(doc.Content.Text)
+                const structure = structureSnapshot(doc)
+                if (count !== beforeCount || text !== beforeComText ||
+                    !sameStructure(beforeStructure, structure, false)) return false
+                if (formatBefore && !sameFormat(formatBefore, captureFormatSample(doc, formatSample))) return false
+                return true
+            } catch (e) {
+                return false
+            }
+        }
+        if (restored()) return
+        try { doc.Undo() } catch (e) { }
+        if (restored()) return
+        if (api.perfLog) api.perfLog('XML写回回滚失败', Date.now() - started, reason)
+        const error = new Error('XML 写回失败且撤销未能恢复原文档：' + reason)
+        error.fatal = true
+        throw error
+    }
+
+    function safeValue(object, name) {
+        if (!object) return ''
+        try {
+            const value = object[name]
+            if (value === null || value === undefined) return ''
+            if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') return value
+            return String(value)
+        } catch (e) {
+            return ''
+        }
+    }
+
+    function captureFormatSample(doc, count) {
+        let total = 0
+        try { total = Number(doc.Paragraphs.Count) || 0 } catch (e) { return [] }
+        if (!total) return []
+        const size = Math.max(1, Math.min(Number(count) || 8, total))
+        const indexes = []
+        for (let i = 0; i < size; i++) {
+            const index = size === 1 ? 1 : 1 + Math.round(i * (total - 1) / (size - 1))
+            if (indexes.indexOf(index) < 0) indexes.push(index)
+        }
+        const sample = []
+        for (let i = 0; i < indexes.length; i++) {
+            let paragraph = null
+            try { paragraph = doc.Paragraphs.Item(indexes[i]) } catch (e) { paragraph = null }
+            const font = paragraph && paragraph.Range ? paragraph.Range.Font : null
+            const format = (paragraph && (paragraph.Format || (paragraph.Range && paragraph.Range.ParagraphFormat))) || null
+            sample.push({
+                index: indexes[i],
+                font: [
+                    safeValue(font, 'Name'), safeValue(font, 'NameFarEast'), safeValue(font, 'Size'),
+                    safeValue(font, 'Bold'), safeValue(font, 'Italic')
+                ],
+                paragraph: [
+                    safeValue(format, 'Alignment'), safeValue(format, 'SpaceBefore'),
+                    safeValue(format, 'SpaceAfter'), safeValue(format, 'FirstLineIndent'),
+                    safeValue(paragraph, 'OutlineLevel') || safeValue(format, 'OutlineLevel')
+                ]
+            })
+        }
+        return sample
+    }
+
+    function sameFormat(before, after) {
+        return JSON.stringify(before) === JSON.stringify(after)
+    }
+
     function write(session, expectedText, options) {
         const opts = options || {}
         if (opts.skipIfUnchanged && session && session.dirty === false) {
@@ -509,16 +620,36 @@
         const api = global.GwApi
         const doc = api.getDocument()
         const writeStarted = Date.now()
-        const beforeCount = doc.Paragraphs.Count
-        const beforeText = normalizeText(typeof expectedText === 'string' ? expectedText : doc.Content.Text)
+        const beforeCount = Number(doc.Paragraphs.Count) || 0
+        const beforeComText = normalizeText(doc.Content.Text)
+        const beforeText = normalizeText(typeof expectedText === 'string' ? expectedText : beforeComText)
         const trackBefore = typeof doc.TrackRevisions === 'boolean' ? doc.TrackRevisions : null
         if (trackBefore === true && !opts.allowTrackChanges) {
             if (api.perfLog) api.perfLog('XML写回跳过', 0, '修订跟踪已开启')
             throw new Error('修订跟踪已开启，XML 写回跳过')
         }
+        const domNow = countParagraphs(session.documentNode)
+        const domBefore = typeof session.paragraphsBefore === 'number' ? session.paragraphsBefore : domNow
+        const expectedParagraphs = beforeCount + (domNow - domBefore)
         const snapshotStart = Date.now()
         const beforeStructure = structureSnapshot(doc)
         const snapshotBeforeMs = Date.now() - snapshotStart
+        const formatStart = Date.now()
+        const formatBefore = opts.formatSample ? captureFormatSample(doc, opts.formatSample) : null
+        const formatBeforeMs = Date.now() - formatStart
+
+        function fail(reason, detail) {
+            if (api.perfLog) {
+                api.perfLog('XML写回校验失败', Date.now() - writeStarted,
+                    reason + (detail ? ' ' + detail : ''))
+            }
+            // 只有确认 Undo 已恢复原文档，才允许调用方回退旧路径；
+            // 撤销失败会抛出 fatal，由上层停止并提示，不能在已写入的文档上继续排版。
+            ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, writeStarted,
+                formatBefore, opts.formatSample)
+            throw new Error(reason)
+        }
+
         try {
             const serializeStart = Date.now()
             const xml = serialize(session)
@@ -527,66 +658,93 @@
             try {
                 api.getDocument().Content.InsertXML(xml)
             } catch (e) {
-                try { doc.Undo() } catch (ignore) { }
+                ensureRestored(doc, beforeComText, beforeCount, beforeStructure,
+                    'insert:' + ((e && e.message) || e), api, writeStarted,
+                    formatBefore, opts.formatSample)
                 if (api.perfLog) api.perfLog('XML写回失败', Date.now() - writeStarted, 'insert:' + ((e && e.message) || e))
                 throw e
             }
             const insertMs = Date.now() - insertStart
             const countStart = Date.now()
-            const afterCountNow = doc.Paragraphs.Count
-            const countMs = Date.now() - countStart
-            if (afterCountNow === beforeCount + 1) {
+            let afterCountNow = Number(doc.Paragraphs.Count) || 0
+            // Content.InsertXML 有时会在正文末尾补一个空段落；按 DOM 期望段数精确对齐，
+            // 不能再用 beforeCount+1，否则删空行、清理等减少段落的操作会漏删。
+            if (afterCountNow === expectedParagraphs + 1) {
                 try {
                     const last = doc.Paragraphs.Item(afterCountNow)
-                    if (!String(last.Range.Text || '').replace(/[\s\r\a\u3000]/g, '')) last.Range.Delete()
-                } catch (e) { }
+                    let hasObject = false
+                    try { hasObject = Number(last.Range.InlineShapes.Count) > 0 } catch (ignore) { }
+                    if (!hasObject && !String(last.Range.Text || '').replace(/[\s\r\a\u3000]/g, '')) {
+                        last.Range.Delete()
+                        afterCountNow = Number(doc.Paragraphs.Count) || 0
+                    }
+                } catch (ignore) { }
+            }
+            const countMs = Date.now() - countStart
+            if (afterCountNow !== expectedParagraphs) {
+                fail('XML 写回后段落数不一致', 'expected=' + expectedParagraphs + ' after=' + afterCountNow)
             }
             const textStart = Date.now()
             const afterText = normalizeText(doc.Content.Text)
             const textMs = Date.now() - textStart
+            let paragraphMatched = false
+            if (beforeText !== afterText) {
+                if (beforeStructure.tables > 0 && beforeText === normalizeText(fullText(session))) {
+                    paragraphMatched = paragraphTextsMatch(doc, session, expectedParagraphs)
+                }
+                if (!paragraphMatched) {
+                    fail('XML 写回后文本校验不一致',
+                        'before=' + beforeText.length + ' after=' + afterText.length +
+                        ' check=' + firstDiff(beforeText, afterText))
+                }
+                if (api.perfLog) api.perfLog('XML写回文本按段落匹配', 0, 'tables=' + beforeStructure.tables)
+            }
             const snapshotAfterStart = Date.now()
             const afterStructure = structureSnapshot(doc)
             const snapshotAfterMs = Date.now() - snapshotAfterStart
-            const afterCount = doc.Paragraphs.Count
+            if (!sameStructure(beforeStructure, afterStructure, opts.allowTrackChanges === true)) {
+                fail('XML 写回后结构校验不一致',
+                    'before=' + JSON.stringify(beforeStructure) + ' after=' + JSON.stringify(afterStructure))
+            }
+            let formatAfter = null
+            let formatAfterMs = 0
+            if (formatBefore) {
+                const sampleStart = Date.now()
+                formatAfter = captureFormatSample(doc, opts.formatSample)
+                formatAfterMs = Date.now() - sampleStart
+                if (!sameFormat(formatBefore, formatAfter)) {
+                    fail('XML 写回后格式抽样不一致')
+                }
+            }
+            const afterCount = Number(doc.Paragraphs.Count) || 0
             const totalMs = Date.now() - writeStarted
             if (api.perfLog) {
                 api.perfLog('XML写回', totalMs,
                     'xml=' + xml.length + ' insert=' + insertMs + ' serialize=' + serializeMs +
                     ' snap=' + (snapshotBeforeMs + snapshotAfterMs) +
                     ' count=' + countMs + ' text=' + textMs +
-                    ' paras=' + beforeCount + '->' + afterCount +
+                    ' format=' + (formatBeforeMs + formatAfterMs) +
+                    ' paras=' + beforeCount + '->' + afterCount + ' expected=' + expectedParagraphs +
+                    ' textMatch=' + (paragraphMatched ? 'paragraph' : 'exact') +
                     ' track=' + (opts.allowTrackChanges ? 'keep' : trackBefore ? 'off' : 'on') +
-                    ' struct=' + JSON.stringify(afterStructure))
-            }
-            if (beforeText !== afterText) {
-                if (api.perfLog) {
-                    api.perfLog('XML写回校验失败', totalMs,
-                        'before=' + beforeText.length + ' after=' + afterText.length +
-                        ' check=' + firstDiff(beforeText, afterText))
-                }
-                try { doc.Undo() } catch (e) { }
-                throw new Error('XML 写回后文本校验不一致')
-            }
-            if (!sameStructure(beforeStructure, afterStructure, opts.allowTrackChanges === true)) {
-                if (api.perfLog) {
-                    api.perfLog('XML写回校验失败', totalMs,
-                        'struct before=' + JSON.stringify(beforeStructure) +
-                        ' after=' + JSON.stringify(afterStructure))
-                }
-                try { doc.Undo() } catch (e) { }
-                throw new Error('XML 写回后结构校验不一致')
+                    ' struct=' + JSON.stringify(afterStructure) +
+                    (formatBefore ? ' fmt=' + JSON.stringify(formatAfter) : ''))
             }
             return {
                 beforeCount: beforeCount,
                 afterCount: afterCount,
+                expectedParagraphs: expectedParagraphs,
                 structure: afterStructure,
+                textMatch: paragraphMatched ? 'paragraph' : 'exact',
+                formatChecked: !!formatBefore,
                 timing: {
                     totalMs: totalMs,
                     serializeMs: serializeMs,
                     insertMs: insertMs,
                     snapshotMs: snapshotBeforeMs + snapshotAfterMs,
                     countMs: countMs,
-                    textMs: textMs
+                    textMs: textMs,
+                    formatMs: formatBeforeMs + formatAfterMs
                 }
             }
         } catch (e) {
@@ -621,6 +779,8 @@
         getAttr: attr,
         markDirty: function (session) { if (session) session.dirty = true },
         isDirty: function (session) { return !!(session && session.dirty) },
+        isFatalError: function (e) { return !!(e && e.fatal) },
+        SMALL_DOC_THRESHOLD: SMALL_DOC_THRESHOLD,
         W_NS: W_NS
     }
     try {

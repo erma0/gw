@@ -1,8 +1,8 @@
 (function (global) {
     const api = global.GwApi
     const TEMPLATE_PREFIX = 'XKL_GW_HEADING_L'
-    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms
-    const XML_MIN_PARAGRAPHS = 120
+    // 与 docxml 共用小文档阈值，避免三处常量漂移
+    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
 
     const LEVEL_SPECS = {
         1: { style: 39, format: '%1、' },
@@ -326,11 +326,12 @@
             if (!changed) return { changed: 0, autoSkipped: autoSkipped }
             const expected = xml.fullText(session.documentNode)
             xml.markDirty(session)
-            xml.write(session, expected)
+            xml.write(session, expected, { formatSample: 5 })
             api.perfLog('标题编号修正', Date.now() - started,
                 'XML changed=' + changed + ' auto=' + autoSkipped)
             return { changed: changed, autoSkipped: autoSkipped }
         } catch (e) {
+            if (e && e.fatal) throw e
             api.perfLog('标题编号修正回退', 0, 'exception:' + ((e && e.message) || e))
             return null
         }

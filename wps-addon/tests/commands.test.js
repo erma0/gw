@@ -1034,14 +1034,14 @@ test('标点英转中：单项走 XML 并写回', () => {    const W = 'http://s
     assert.ok(messages.some(function (message) { return /已转换/.test(message) }))
 })
 
-test('XML 小文档阈值：不足 120 段不解析整包', () => {
+test('XML 小文档阈值：不足 20 段不解析整包', () => {
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
         '<w:p><w:r><w:t>小文档</w:t></w:r></w:p>' +
         '</w:body></w:document>'
     const doc = {
         Content: { WordOpenXML: raw, Text: '小文档\r' },
-        Paragraphs: { Count: 22 },
+        Paragraphs: { Count: 10 },
         Sections: { Count: 1 }
     }
     const sandbox = createSandbox({
@@ -1054,6 +1054,51 @@ test('XML 小文档阈值：不足 120 段不解析整包', () => {
     })
     loadScript(sandbox, 'js/docxml.js')
 
-    assert.equal(sandbox.GwDocXml.open({ minParagraphs: 120 }), null)
+    assert.equal(sandbox.GwDocXml.open({ minParagraphs: 20 }), null)
     assert.ok(sandbox.GwDocXml.open())
+    assert.equal(sandbox.GwDocXml.SMALL_DOC_THRESHOLD, 20)
+})
+
+test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>1. 标题</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    let inserts = 0
+    let findCalls = 0
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '1. 标题\r',
+            InsertXML() { inserts++ },
+            Find: { Execute() { findCalls++ } }
+        },
+        Paragraphs: { Count: 200, Item() { return { Range: { Text: '1. 标题\r' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const messages = []
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            notify(message) { messages.push(message) },
+            notifyQuick(message) { messages.push(message) },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.punctuationToChinese()
+    assert.equal(inserts, 0)
+    assert.equal(findCalls, 0)
+    assert.ok(messages.some(function (message) { return /未发现/.test(message) }))
 })

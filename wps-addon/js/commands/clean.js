@@ -1,7 +1,7 @@
 (function (global) {
     const api = global.GwApi
-    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms，旧路径约 5.7ms/段
-    const XML_MIN_PARAGRAPHS = 120
+    // 与 docxml 共用小文档阈值，避免三处常量漂移
+    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
     let batchDepth = 0
     let suppressConfirm = false
 
@@ -98,9 +98,6 @@
         punctuationToChinese: true,
         punctuationToEnglish: true
     }
-
-    const PUNCTUATION_EN = /[，。；：？！（）【】［］“”‘’—～、…]/
-    const PUNCTUATION_CN = /[.,;:?~!()\[\]]/
 
     function removeXmlNode(node) {
         try {
@@ -235,9 +232,10 @@
             return { text: next, count: count }
         })
         if (!result.count) {
-            // 与转英同口径：全文文本（不含文本框）没有英文标点才算真的没有，
-            // 域结果/修订等被跳过节点里有标点时回退旧路径
-            return PUNCTUATION_CN.test(global.GwDocXml.fullText(session.documentNode)) ? null : 0
+            // 域、修订已在 hasRiskyMarkup 阶段整篇回退；文本框不属于主文档查找范围，
+            // 旧路径同样不会改框内标点。这里直接返回 0，避免 "1."、小数、URL 里
+            // 的英文句点把常见公文误判成“还有标点”而白跑 12 趟 Find。
+            return 0
         }
         return result.count
     }
@@ -295,12 +293,15 @@
             if (!count) return 0
             const expected = xml.fullText(session.documentNode)
             xml.markDirty(session)
+            // 文本类单项不改段落格式；结构类（删空行/分页符/超链接）段落索引会变，不抽样
+            const formatSample = /^(removeAllSpaces|removeParagraphLeadingSpaces|punctuationToChinese|punctuationToEnglish)$/.test(actionName) ? 5 : 0
             api.withUndo(undoName, function () {
-                xml.write(session, expected)
+                xml.write(session, expected, { formatSample: formatSample })
             })
             if (api.perfLog) api.perfLog('单项清理XML', 0, actionName + '=' + count)
             return count
         } catch (e) {
+            if (e && e.fatal) throw e
             if (api.perfLog) api.perfLog('单项清理XML回退', 0, 'exception:' + ((e && e.message) || e))
             return null
         }
@@ -351,6 +352,7 @@
             return { done: actions.length, failed: 0, errors: [], timings: timings,
                 totalMs: totalMs, viaXml: true }
         } catch (e) {
+            if (e && e.fatal) throw e
             if (api.perfLog) api.perfLog('清理向导XML回退', 0, 'exception:' + ((e && e.message) || e))
             return null
         }
@@ -481,6 +483,7 @@
             const xmlCount = runXmlSingle('punctuationToChinese', '标点符号英转中')
             if (xmlCount !== null) {
                 if (xmlCount) notifyQuick('已转换 ' + xmlCount + ' 处标点')
+                else notifyQuick('未发现需要转换为中文的标点')
                 if (api.perfLog) api.perfLog('标点符号英转中', Date.now() - started, 'XML ' + xmlCount + '处')
                 return
             }
@@ -845,18 +848,18 @@
                 return { text: next, count: count }
             })
             if (!result.count) {
-                // XML 只处理正文 w:t；若全文文本（不含文本框）也没有中文标点，才算真的没有，
-                // 否则可能是域结果/修订等被跳过节点里有标点，必须回退旧路径处理
-                const outside = global.GwDocXml.fullText(session.documentNode)
-                return PUNCTUATION_EN.test(outside) ? null : 0
+                // 域、修订已在 hasRiskyMarkup 阶段整篇回退；主文档里没有可转换标点就直接返回，
+                // 不再用整个 fullText 判 “还有标点”，否则 `1.`、小数、URL 会让旧路径白跑。
+                return 0
             }
             const expected = global.GwDocXml.fullText(session.documentNode)
             global.GwDocXml.markDirty(session)
             api.withUndo('标点符号中转英', function () {
-                global.GwDocXml.write(session, expected)
+                global.GwDocXml.write(session, expected, { formatSample: 5 })
             })
             return result.count
         } catch (e) {
+            if (e && e.fatal) throw e
             console.warn('XML 标点转换失败，回退逐项替换', e)
             return null
         }
