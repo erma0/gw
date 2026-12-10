@@ -224,7 +224,7 @@
   - P0.8 写回安全边界：按 DOM 段落差校验 `expectedParagraphs`，只在 `expected+1` 且尾段无对象时删尾段；表格文档整篇文本不一致时按段落级兜底；`Undo` 不能恢复原文档时抛 `fatal`，各 XML 调用点停止回退；新增 `formatSample` 格式抽样接口，清理文本类单项、标题编号、幽灵字符已启用 5 段抽样；
   - P2 首项：标点英转中单项由 12 趟 `Find.Execute` 改为 XML 单趟。
   - P1.1 实验（默认关闭）：新增 `open({documentOnly:true})` 与 `GW_XML_DOCUMENT_ONLY` 开关；从 Flat OPC 原始字符串切 `/word/document.xml` 只解析该部件，`serialize()` 用原始包字符串回填 document 部件，不再序列化整包。默认仍走整包，等实机 A/B 后再决定是否切换。
-- **待 WPS 实机/后续**：P0.8 的段落数、表格写回、`Undo` 恢复、格式抽样已于 2026-12-10 在真机复验通过（见 §10）；表格行末段落与图片 `/` 占位符两个口径错误已按实测修正。P1 已按门禁关闭，P2 只做了字体替换，其余见 §10.6。
+- **待 WPS 实机/后续**：P0.8 的段落数、表格写回、`Undo` 恢复、格式抽样已于 2026-12-10 在真机复验通过（见 §10）；表格行末段落与图片 `/` 占位符两个口径错误已按实测修正。P1 已按门禁关闭，P2 已做标点转中、幽灵字符、字体替换三项，其余见 §10.6。
 
 ## 9. 第三次复核（2026-12-10，执行后）
 
@@ -287,7 +287,37 @@
 - **字体替换走 XML**：`docxml.remapFonts()` 支持两种模式——`eastAsia` 精确匹配替换中文名，`ascii` 只给含目标字符的 run 写 `rFonts@ascii/hAnsi`；跳过 `ins/del/move*` 和 `rPrChange/pPrChange`。`fontSwitch`、`applyWesternFont`、`replaceNumberFont`、`replaceLetterFont` 在无选区、未开修订跟踪时优先走它，写回失败自动退回 `Find`。300 页 1501 个 run 用 20ms，整条路径约 265ms（原两趟 `Find` 为 1.1–2.1s）；真机读回 `NameAscii=Times New Roman`、`NameFarEast=仿宋`。
 - **进度让出**：XML 排版循环每 500 段 `await` 让出一帧，让出后校验 `Content.Text`，文档被改动就放弃 XML 路径，长文档下进度窗不再冻住。
 - **全量点击埋点**：`OnAction` 每次点击都写 `usage-<日期>.log`（JSON 行：id/耗时/状态/段数），与 `perf-*.log` 分文件；`getUsageLogStatus()` 可读当前文件。P3 入口降级要的“真实入口分布”现在有数据来源，但仍需两周实际使用才能下结论。
-- 自动测试 96 → 100（字体替换 3 项 + 埋点 1 项），表格口径用例改写为真机口径。
+- 自动测试增至 104 条（字体替换、点击埋点、表格口径、嵌套行末、行距各有用例），表格口径用例改写为真机口径。
+
+### 10.4 方案复核（收尾核对）
+
+按 §3 的 P0–P4 逐条对照代码，结论：P0 九项全部落地；P1 已按 §4 门禁关闭；P2 做了 3/7；P3 只落了前置埋点；P4 两项均未做。
+
+| 方案项 | 状态 | 核对依据 |
+|---|---|---|
+| P0.0 基线提交 | 完成 | tag `perf-baseline-2026-12-10` 存在 |
+| P0.1 段前/段后距 1/20 磅 | 完成 | `docxml.js` `applyParagraph` 中 `Math.round(spaceBefore * 20)`、`spaceAfter * 20` |
+| P0.2 setter 级 dirty + 显式跳写 | 完成 | `setAttr` 值相同即返回 false；`write()` 支持 `skipIfUnchanged`。生产调用方均先用 `if (!count) return 0` 或 `session.dirty === false` 提前返回，该参数目前只有测试在用，保留作防御性接口 |
+| P0.2b 文本归一 / `ensureRestored` / 格式抽样 | 完成 | `fullText`、`ensureRestored`、`captureFormatSample` 均在；清理单项、标题编号、幽灵字符已传 `formatSample: 5` |
+| P0.3 删空行、段首空格单项走 XML | 完成 | `runXmlSingle` 按 count 判定；删空段前排除 `sectPr`/图片/符号/书签/批注锚点/脚注引用 |
+| P0.4 标点转英/转中 count=0 直返 | 完成 | 主文档 `!result.count` 直接返回 0；有选区仍走旧路径 |
+| P0.5 对象批量补进度与提示 | 完成 | `objects.js` 三处 `ctx.update()`，提示移入 work 并返回 Promise |
+| P0.6 写回子计时与 work/wait | 完成 | `XML写回` 带 `serialize/insert/snap/count/text/format`；`runTask` 日志带 `work=`/`wait=` |
+| P0.7 小文档分流 | 完成（撤销） | `docxml.open()` 不再按段数分流，仅写回校验失败才回退 |
+| P0.8 写回安全边界 | 完成 | 模型段数、行末占位、`/` 图片占位、`fatal` 兜底均真机验过 |
+| P1.1 document-only 实验 | 完成（默认关） | `open({documentOnly:true})` 与 `GW_XML_DOCUMENT_ONLY` 开关在 |
+| P1.2 / P1.3 | 不做 | 见 §10.1 测量结论 |
+| P2 标点英转中单项 | 完成 | 12 趟 `Find` 改 XML 单趟（更早一轮落地） |
+| P2 幽灵字符放宽门禁 | 完成 | `hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })`，含图文档可走 XML |
+| P2 字体预设 / 西文改 Times | 完成 | `remapFonts` 两模式，300 页 20ms，真机读回正确 |
+| P2 掩码选区 / 中英空格 / 括号圆圈互转 / 进度统一 | 未做 | 见 §10.6 |
+| P3 全量点击埋点 | 完成 | `OnAction` 每次点击写 `usage-<日期>.log` |
+| P3 清单生成 / 设置合并 / 进度外壳合一 / 对话框外壳下沉 / 入口降级 | 未做 | 见 §10.6 |
+| P4 PDF.js 拆包 / `document.write` 保序合并 | 未做 | 见 §10.6 |
+
+复核中新发现并已修的一处：
+
+- **行距规则只在“固定值”下有值时才写 `w:line`**。规则选「单倍/1.5 倍/两倍」而“行距值”留空时，旧代码只写 `w:lineRule="auto"`，1.5 倍和两倍会退回默认单倍。WPS 自己的序列化是 240/360/480，现已按这个口径补齐，并补回归用例（固定值 28 磅仍写 `560 exact`）。内置规则不含行距字段，所以此前真机验收没有暴露。
 
 ### 10.5 补充验收（同日，助手代跑）
 
@@ -333,6 +363,11 @@
 |---|---|---|
 | P2 掩码选区排版 | 未做 | 要新增选区外格式抽样与边界金样，属于独立子项目；现有选区仍走旧路径，行为正确，只是慢 |
 | P2 中英加/去空格 | 未做 | 跨 run 匹配要段落级重建，保真风险最高，方案原本就把它排在最后且单独立项 |
-| P2 括号/圆圈互转、进度外壳合一 | 未做 | 收益低于字体替换，本轮优先做用户天天点的字体路径；进度让出已解决“窗冻住”的主症状 |
+| P2 括号/圆圈互转 | 未做 | 收益低于字体替换，本轮优先做用户天天点的字体路径 |
+| P2 进度统一 | 未做 | `rules.js` 仍保留自己的一套 `openFullFormat` + `format-progress.html`（约 130 行），没有改走 `api.runTask`。两套进度目前都能用，合并属于结构整理，不是功能缺陷 |
+| P3 进度外壳合一 | 未做 | 宿主驱动与页内 worker 的统一要连带改三条调用链，等 P2 进度统一时一起做才划算 |
+| P3 清单生成三件套 | 未做 | `ribbon.xml`、`ACTIONS`、`IMAGE_MAP` 改由 JSON 生成，属构建期工具改造，现有手写清单没有同步风险就暂不动 |
+| P3 对话框外壳下沉 | 未做 | dirty 检查、页脚、Esc、`$()` 往 `ui/dialog.js` 收，7 个页面都要跟着改；`dialog.js` 目前只有 23 行，收益是长期可维护性 |
 | P3 入口降级、设置合并 | 未做 | 前置条件是全量埋点积累两周真实数据；现在改等于凭感觉删按钮 |
 | P4 PDF.js 拆包 | 未做 | 需先确认离线分发渠道能否接受可选包；启动耗时没有 <50ms 的实测证据 |
+| P4 `document.write` 保序合并 | 未做 | 16 处 `document.write` 要按顺序合并成一次写入，需先测出启动耗时基线；没有实测收益之前不动 |
