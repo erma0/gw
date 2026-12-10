@@ -264,9 +264,15 @@
         return doc
     }
 
-    function open() {
+    function open(options) {
+        const opts = options || {}
         const api = global.GwApi
         const doc = api.getDocument()
+        if (opts.minParagraphs) {
+            let count = 0
+            try { count = Number(doc.Paragraphs && doc.Paragraphs.Count) || 0 } catch (e) { }
+            if (count && count < opts.minParagraphs) return null
+        }
         const content = doc.Content
         let raw = ''
         try { raw = content.WordOpenXML } catch (e) { }

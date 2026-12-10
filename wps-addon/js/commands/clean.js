@@ -1,5 +1,7 @@
 (function (global) {
     const api = global.GwApi
+    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms，旧路径约 5.7ms/段
+    const XML_MIN_PARAGRAPHS = 120
     let batchDepth = 0
     let suppressConfirm = false
 
@@ -279,7 +281,11 @@
         if (!xml || typeof xml.open !== 'function') return null
         if (api.hasSelection(api.getSelection())) return null
         try {
-            const session = xml.open()
+            const session = xml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
+            if (!session) {
+                if (api.perfLog) api.perfLog('单项清理XML', 0, '跳过 small-doc')
+                return null
+            }
             if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
                 if (api.perfLog) api.perfLog('单项清理XML', 0, '跳过 risky ' + actionName)
                 return null
@@ -310,7 +316,11 @@
         try {
             if (api.hasSelection(api.getSelection())) return null
             const started = Date.now()
-            const session = xml.open()
+            const session = xml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
+            if (!session) {
+                if (api.perfLog) api.perfLog('清理向导XML', 0, '跳过 small-doc')
+                return null
+            }
             if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
                 if (api.perfLog) api.perfLog('清理向导XML', 0, '跳过 risky')
                 return null
@@ -814,7 +824,8 @@
         if (!global.GwDocXml || api.hasSelection(api.getSelection())) return null
         let session = null
         try {
-            session = global.GwDocXml.open()
+            session = global.GwDocXml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
+            if (!session) return null
             if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
             const pairs = [
                 ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],

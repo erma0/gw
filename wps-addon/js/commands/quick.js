@@ -1,5 +1,7 @@
 (function (global) {
     const api = global.GwApi
+    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms
+    const XML_MIN_PARAGRAPHS = 120
 
     const GHOST_CHARS = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\uFEFF', '\u00AD', '\u2060', '\u180E']
 
@@ -32,7 +34,8 @@
         if (!global.GwDocXml) return null
         let session = null
         try {
-            session = global.GwDocXml.open()
+            session = global.GwDocXml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
+            if (!session) return null
             // 只改正文 w:t；图形仅意味着可能存在文本框，textNodes 已排除文本框内容
             if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
             const paragraphs = global.GwDocXml.paragraphs(session, true)

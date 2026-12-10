@@ -932,7 +932,7 @@ test('清理向导：空段落承载分节符时不删除、不写回', () => {
             Text: '第一节\r第二节\r',
             InsertXML(xml) { writes.push(xml) }
         },
-        Paragraphs: { Count: 3, Item(i) { return { Range: { Text: '' } } } },
+        Paragraphs: { Count: 200, Item(i) { return { Range: { Text: '' } } } },
         TrackRevisions: false,
         Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
         InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
@@ -968,7 +968,7 @@ test('标点英转中：单项走 XML 并写回', () => {
             Text: '中文,Test.测试\r',
             InsertXML() { this.Text = '中文，Test。测试\r' }
         },
-        Paragraphs: { Count: 1, Item() { return { Range: { Text: '中文，Test。测试\r' } } } },
+        Paragraphs: { Count: 200, Item() { return { Range: { Text: '中文，Test。测试\r' } } } },
         TrackRevisions: false,
         Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
         InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
@@ -995,4 +995,28 @@ test('标点英转中：单项走 XML 并写回', () => {
     sandbox.GwClean.punctuationToChinese()
     assert.equal(doc.Content.Text.replace(/\r$/, ''), '中文，Test。测试')
     assert.ok(messages.some(function (message) { return /已转换/.test(message) }))
+})
+
+test('XML 小文档阈值：不足 120 段不解析整包', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>小文档</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '小文档\r' },
+        Paragraphs: { Count: 22 },
+        Sections: { Count: 1 }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+
+    assert.equal(sandbox.GwDocXml.open({ minParagraphs: 120 }), null)
+    assert.ok(sandbox.GwDocXml.open())
 })

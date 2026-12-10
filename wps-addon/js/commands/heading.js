@@ -1,6 +1,8 @@
 (function (global) {
     const api = global.GwApi
     const TEMPLATE_PREFIX = 'XKL_GW_HEADING_L'
+    // 小文档走旧路径更快：XML 的整包读/写固定成本约 700ms
+    const XML_MIN_PARAGRAPHS = 120
 
     const LEVEL_SPECS = {
         1: { style: 39, format: '%1、' },
@@ -300,7 +302,8 @@
         if (!xml || typeof xml.open !== 'function') return null
         const started = Date.now()
         try {
-            const session = xml.open()
+            const session = xml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
+            if (!session) return null
             if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
                 api.perfLog('标题编号修正', 0, 'XML跳过 risky')
                 return null
