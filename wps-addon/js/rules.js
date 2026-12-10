@@ -640,7 +640,9 @@
         })
     }
 
-    function readNumberingListStrings(doc, paragraphs, hasNumbering) {
+    // paragraphs：document.xml 里的段落节点；wpsIndexes：各节点在 WPS Paragraphs 里的 1 基序号
+    // （表格行末会被 WPS 多算一段，二者不完全等同）；expectedCount：WPS 侧应有的段落总数。
+    function readNumberingListStrings(doc, paragraphs, hasNumbering, wpsIndexes, expectedCount) {
         const result = { map: Object.create(null), numbered: 0, error: '' }
         if (!paragraphs || !paragraphs.length || typeof hasNumbering !== 'function') return result
         const indexes = []
@@ -648,20 +650,26 @@
             if (hasNumbering(paragraphs[i])) indexes.push(i)
         }
         if (!indexes.length) return result
+        const total = expectedCount || paragraphs.length
         let comCount = 0
         try { comCount = Number(doc.Paragraphs.Count) || 0 } catch (e) {
             result.error = 'numbering-count-unavailable'
             return result
         }
         // WordOpenXML 段落与 WPS Paragraphs 必须一一对应，否则编号会错位
-        if (comCount !== paragraphs.length) {
-            result.error = 'numbering-count-mismatch:' + paragraphs.length + '/' + comCount
+        if (comCount !== total) {
+            result.error = 'numbering-count-mismatch:' + total + '/' + comCount
             return result
         }
         for (let i = 0; i < indexes.length; i++) {
             const index = indexes[i]
+            const wpsIndex = wpsIndexes ? wpsIndexes[index] : index + 1
+            if (!wpsIndex) {
+                result.error = 'numbering-index-missing:' + index
+                return result
+            }
             try {
-                const value = String(doc.Paragraphs.Item(index + 1).Range.ListFormat.ListString || '')
+                const value = String(doc.Paragraphs.Item(wpsIndex).Range.ListFormat.ListString || '')
                     .replace(/[\r\a\t]/g, '').trim()
                 if (value) result.map[index] = value
             } catch (e) {
@@ -745,7 +753,16 @@
                 allParagraphs[i].__gwIndex = i
                 indexByParagraph.set(allParagraphs[i], i)
             }
-            const numbering = readNumberingListStrings(doc, allParagraphs, global.GwDocXml.hasNumbering)
+            // WPS 的 Paragraphs 在每个表格行末多算一段，按段落流算出各自的 WPS 序号，
+            // 否则文档带表格时编号会整体错位、numberTargets 也会指错段。
+            const wpsIndex = []
+            const stream = global.GwDocXml.paragraphStream(session.documentNode, true)
+            for (let i = 0; i < stream.length; i++) {
+                if (stream[i]) wpsIndex.push(i + 1)
+            }
+            if (wpsIndex.length !== allParagraphs.length) return fallback('paragraph-index-desync')
+            const numbering = readNumberingListStrings(doc, allParagraphs, global.GwDocXml.hasNumbering,
+                wpsIndex, stream.length)
             if (numbering.error) return fallback(numbering.error)
             const listStrings = numbering.map
             const numberTargets = []
@@ -784,9 +801,9 @@
                 if (autoNumber && /^title[1-4]$/.test(matched.id)) {
                     const alreadyNumbered = !!info.listString || matches(matched, info.text)
                     if (!alreadyNumbered) return fallback('need-auto-number')
-                    if (info.listString && gwIndex !== undefined) {
+                    if (info.listString && gwIndex !== undefined && wpsIndex[gwIndex]) {
                         numberTargets.push({
-                            index: gwIndex + 1,
+                            index: wpsIndex[gwIndex],
                             level: Number(matched.id.slice(-1))
                         })
                     }

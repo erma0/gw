@@ -75,6 +75,29 @@ test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
     assert.match(mismatch.error, /numbering-count-mismatch:3\/2/)
 })
 
+test('一键排版：带表格时编号按 WPS 段落序号读取', () => {
+    const { rules } = loadRules()
+    // 3 个 XML 段落，另有一个表格行末段被 WPS 多算，共 4 段；编号段在 WPS 里是第 4 段
+    const xml = [{}, {}, { numbered: true }]
+    const reads = []
+    const doc = {
+        Paragraphs: {
+            Count: 4,
+            Item(index) {
+                reads.push(index)
+                return { Range: { ListFormat: { ListString: index === 4 ? '一、' : '' } } }
+            }
+        }
+    }
+    const result = rules.readNumberingListStrings(doc, xml, function (paragraph) {
+        return !!paragraph.numbered
+    }, [1, 2, 4], 4)
+
+    assert.equal(result.error, '')
+    assert.deepEqual(reads, [4])
+    assert.equal(result.map[2], '一、')
+})
+
 test('段落信息：清理控制符并读取自动编号', () => {
     const { rules } = loadRules()
     const info = rules.getParagraphInfo({
