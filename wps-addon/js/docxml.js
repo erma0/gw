@@ -685,9 +685,15 @@
                 const spacing = upsertChild(pPr, 'spacing', 22)
                 if (typeof format.lineSpacing === 'number') setAttr(spacing, 'line', Math.round(format.lineSpacing * 20))
                 if (typeof format.lineSpacingRule === 'number') {
-                    const ruleName = format.lineSpacingRule === 4 ? 'exact'
-                        : format.lineSpacingRule === 3 ? 'atLeast' : 'auto'
+                    const rule = format.lineSpacingRule
+                    const ruleName = rule === 4 ? 'exact'
+                        : rule === 3 ? 'atLeast' : 'auto'
                     setAttr(spacing, 'lineRule', ruleName)
+                    // 只选了“单倍/1.5 倍/两倍”没给行距值时，WPS 自己会写 240/360/480；
+                    // 只写 lineRule 会退回默认单倍，把 1.5 倍和两倍吃成单倍
+                    if (typeof format.lineSpacing !== 'number') {
+                        setAttr(spacing, 'line', rule <= 2 ? 240 + 120 * rule : 240)
+                    }
                 }
             }
             if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {

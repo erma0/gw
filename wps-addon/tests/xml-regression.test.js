@@ -344,6 +344,25 @@ test('段前段后距：规则磅值按 1/20 磅写入 XML', () => {
     assert.match(serialized, /<w:spacing[^>]*w:after="60"/)
 })
 
+test('行距：单倍/1.5 倍/两倍未给行距值时按 240/360/480 写入，固定值按磅换算', () => {
+    // 属性顺序不固定，用前瞻断言同一 spacing 节点上的两个属性
+    function spacing(line, rule) {
+        return new RegExp('<w:spacing(?=[^>]*w:line="' + line + '")(?=[^>]*w:lineRule="' + rule + '")[^>]*/>')
+    }
+    const rules = [
+        [{ lineSpacingRule: 0 }, spacing(240, 'auto')],
+        [{ lineSpacingRule: 1 }, spacing(360, 'auto')],
+        [{ lineSpacingRule: 2 }, spacing(480, 'auto')],
+        [{ lineSpacingRule: 4, lineSpacing: 28 }, spacing(560, 'exact')]
+    ]
+    rules.forEach(function (item) {
+        const { xml, session } = loadDoc(documentXml(p('正文')))
+        const paragraph = xml.paragraphs(session, true)[0]
+        xml.applyParagraph(paragraph, { paragraph: item[0] }, null, true, '', false)
+        assert.match(xml.serialize(session), item[1])
+    })
+})
+
 test('零变化：同一规则二次施加不改 DOM、返回 false', () => {
     const raw = documentXml(p('正文') + p('第二段'))
     const { xml, session } = loadDoc(raw)
