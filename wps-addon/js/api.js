@@ -366,7 +366,7 @@
             const result = await work({ update: update, isCancelled: isCancelled })
             const workMs = Date.now() - workStarted
             if (isCancelled()) {
-                write('cancelled')
+                write('cancelled', { cancelText: opts.cancelText || '' })
                 if (!opened) open()
                 setTimeout(cleanup, 3000)
                 return null
@@ -377,12 +377,20 @@
                 perfLog('任务', totalMs,
                     'name=' + title + ' work=' + workMs + ' wait=' + (totalMs - workMs))
             }
-            write('done', {
-                done: lastDone,
+            // describe 让调用方把业务结果映射成进度窗的终态（跳过/中止等），默认“完成”
+            let view = {}
+            if (typeof opts.describe === 'function') {
+                try { view = opts.describe(result) || {} } catch (e) { view = {} }
+            }
+            write(view.state || 'done', {
+                done: view.done === undefined ? lastDone : view.done,
                 total: lastTotal,
-                summary: (result && result.summary) || opts.summary || '',
-                doneText: opts.doneText || '完成',
-                elapsed: Date.now() - started
+                summary: view.summary === undefined
+                    ? ((result && result.summary) || opts.summary || '')
+                    : view.summary,
+                doneText: view.doneText || opts.doneText || '完成',
+                text: view.text || lastText,
+                cancelText: view.cancelText || opts.cancelText || ''
             })
             if (opened) setTimeout(cleanup, 10000)
             else cleanup()

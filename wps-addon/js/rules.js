@@ -512,12 +512,17 @@
 
     let formatRunning = false
 
-    function writeFormatJob(storage, key, patch) {
-        if (!storage) return
-        let job = null
-        try { job = JSON.parse(storage.getItem(key) || 'null') } catch (e) { }
-        job = Object.assign({}, job || {}, patch)
-        try { storage.setItem(key, JSON.stringify(job)) } catch (e) { }
+    // fullFormatAsync 的结果映射到进度窗终态，避免“跳过/中止”都显示成完成
+    function describeFormatResult(result) {
+        if (result && result.skipped) return { state: 'skipped', text: '文档已是目标格式，未写回' }
+        if (result && result.aborted) return { state: 'aborted', text: '排版已中止：文档内容发生变化' }
+        if (result && result.cancelled) {
+            if (result.reason === 'complex-field') {
+                return { state: 'aborted', text: '已取消：请先删除目录/交叉引用/题注域后再试' }
+            }
+            return { state: 'cancelled', cancelText: '排版已取消' }
+        }
+        return { state: 'done', summary: (result && result.summary) || '', doneText: '排版完成' }
     }
 
     function openFullFormat() {
@@ -528,114 +533,33 @@
         const rules = getRules().filter(function (rule) { return rule.enabled !== false })
         if (!checkMissingFonts(rules)) return
 
-        const storage = global.wps && global.wps.PluginStorage
-        const docKey = api.getDocKey()
-        const jobId = Date.now() + '-' + Math.random().toString(36).slice(2)
-        const jobKey = 'gwFormatJob:' + docKey + ':' + jobId
-        const cancelKey = 'gwFormatCancel:' + docKey + ':' + jobId
         const startedAt = Date.now()
-        writeFormatJob(storage, jobKey, {
-            state: 'running',
-            done: 0,
-            total: 1,
-            text: '正在准备排版…',
-            started: startedAt
-        })
-        if (storage) {
-            try { storage.removeItem(cancelKey) } catch (e) { }
-        }
-
         formatRunning = true
-        let opened = false
-        let progressTimer = null
-        function openProgress() {
-            if (opened || !formatRunning || !storage) return
-            opened = true
-            try {
-                api.showDialog('/ui/format-progress.html?job=' + encodeURIComponent(jobId) +
-                    '&doc=' + encodeURIComponent(docKey), '一键排版 · 准备中', 340, 164,
-                    { modal: false, hasCaption: true })
-            } catch (e) {
-                opened = false
-                console.warn('打开排版进度窗失败', e)
-            }
-        }
-        // 快路径通常在 1 秒内完成；先给文档操作 1.5s，避免进度窗闪一下
-        progressTimer = setTimeout(openProgress, 1500)
-        fullFormatAsync({
-            skipFontCheck: true,
-            onProgress: function (done, total, text) {
-                writeFormatJob(storage, jobKey, {
-                    state: 'running',
-                    done: done,
-                    total: total || 1,
-                    text: text || ''
+        api.runTask({
+            title: '一键排版',
+            total: 1,
+            delay: 1500,
+            modal: false,
+            doneText: '排版完成',
+            cancelText: '排版已取消',
+            work: function (ctx) {
+                return fullFormatAsync({
+                    skipFontCheck: true,
+                    onProgress: ctx.update,
+                    shouldCancel: ctx.isCancelled
                 })
-                if (!opened && Date.now() - startedAt >= 1500) openProgress()
             },
-            shouldCancel: function () {
-                if (!storage) return false
-                try { return storage.getItem(cancelKey) === '1' } catch (e) { return false }
-            }
+            describe: describeFormatResult
         }).then(function (result) {
-            clearTimeout(progressTimer)
             formatRunning = false
-            const elapsed = result && result.elapsed ? result.elapsed : 0
-            let state = 'done'
-            let text = '排版完成'
-            if (result && result.skipped) {
-                state = 'skipped'
-                text = '文档已是目标格式，未写回'
-            } else if (result && result.cancelled) {
-                state = 'cancelled'
-                text = '排版已取消'
-            } else if (result && result.aborted) {
-                state = 'aborted'
-                text = '排版已中止：文档内容发生变化'
-            }
-            writeFormatJob(storage, jobKey, {
-                state: state,
-                done: state === 'done' ? (result && result.total) || 1 : 0,
-                total: (result && result.total) || 1,
-                text: text,
-                summary: (result && result.summary) || '',
-                doneText: '排版完成',
-                cancelText: state === 'cancelled' ? text : '',
-                elapsed: elapsed,
-                finished: Date.now()
-            })
-            if (storage) {
-                try { storage.removeItem(cancelKey) } catch (e) { }
-                if (opened) {
-                    setTimeout(function () {
-                        try { storage.removeItem(jobKey) } catch (e) { }
-                        try { storage.removeItem(cancelKey) } catch (e) { }
-                    }, 10000)
-                } else {
-                    try { storage.removeItem(jobKey) } catch (e) { }
-                    if (state !== 'done') {
-                        if (api.notifyQuick) api.notifyQuick(text)
-                        else api.notify(text)
-                    }
-                }
-            }
-        }).catch(function (err) {
-            clearTimeout(progressTimer)
-            const message = (err && err.message) || String(err)
-            if (storage) {
-                writeFormatJob(storage, jobKey, {
-                    state: 'error',
-                    text: message,
-                    finished: Date.now()
-                })
-                try { storage.removeItem(cancelKey) } catch (e) { }
-                if (!opened) openProgress()
-                setTimeout(function () {
-                    try { storage.removeItem(jobKey) } catch (e) { }
-                }, 60000)
-            } else {
-                api.showError(err, '一键排版失败')
-            }
+            // 1.5 秒内结束的任务不会开进度窗，异常终态用 toast 补一句
+            if (!result || Date.now() - startedAt >= 1500) return
+            const view = describeFormatResult(result)
+            if (view.state === 'done' || view.state === 'cancelled') return
+            if (!view.text) return
+            if (api.notifyQuick) api.notifyQuick(view.text)
+            else api.notify(view.text)
+        }, function () {
             formatRunning = false
         })
     }

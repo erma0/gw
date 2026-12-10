@@ -543,3 +543,38 @@ test('一键排版：取消标记在首段检查并停止后续排版', async ()
     assert.equal(paragraphs[0].Range.Font.Name, undefined)
     assert.match(progress[progress.length - 1], /排版已取消/)
 })
+
+test('一键排版：进度交给 api.runTask，非模态并在 1.5 秒后开窗', async () => {
+    const calls = []
+    const notices = []
+    const sandbox = createSandbox({
+        GwApi: {
+            notify(message) { notices.push(message) },
+            runTask(options) {
+                calls.push(options)
+                return Promise.resolve(null)
+            }
+        },
+        GwSettings: {
+            get() { return { fonts: {}, rules: [], rulesVersion: 1 } },
+            save(next) { return next }
+        }
+    })
+    loadScript(sandbox, 'js/rules.js')
+
+    sandbox.GwRules.openFullFormat()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].modal, false)
+    assert.equal(calls[0].delay, 1500)
+    assert.equal(calls[0].cancelText, '排版已取消')
+    assert.equal(calls[0].describe({ skipped: true }).state, 'skipped')
+    assert.equal(calls[0].describe({ aborted: true }).state, 'aborted')
+    assert.equal(calls[0].describe({ cancelled: true, reason: 'complex-field' }).state, 'aborted')
+    assert.equal(calls[0].describe({ summary: '标题 1' }).state, 'done')
+
+    await new Promise(function (resolve) { setImmediate(resolve) })
+    // 第一个任务结束后才允许再次触发
+    sandbox.GwRules.openFullFormat()
+    assert.equal(calls.length, 2)
+    assert.deepEqual(notices, [])
+})
