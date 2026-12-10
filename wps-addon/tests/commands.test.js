@@ -956,3 +956,43 @@ test('清理向导：空段落承载分节符时不删除、不写回', () => {
     assert.equal(result.viaXml, true)
     assert.equal(writes.length, 0)
 })
+
+test('标点英转中：单项走 XML 并写回', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>中文,Test.测试</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '中文,Test.测试\r',
+            InsertXML() { this.Text = '中文，Test。测试\r' }
+        },
+        Paragraphs: { Count: 1, Item() { return { Range: { Text: '中文，Test。测试\r' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const messages = []
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            notify(message) { messages.push(message) },
+            notifyQuick(message) { messages.push(message) },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.punctuationToChinese()
+    assert.equal(doc.Content.Text.replace(/\r$/, ''), '中文，Test。测试')
+    assert.ok(messages.some(function (message) { return /已转换/.test(message) }))
+})

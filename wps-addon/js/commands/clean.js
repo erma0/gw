@@ -98,6 +98,7 @@
     }
 
     const PUNCTUATION_EN = /[，。；：？！（）【】［］“”‘’—～、…]/
+    const PUNCTUATION_CN = /[.,;:?~!()\[\]]/
 
     function removeXmlNode(node) {
         try {
@@ -231,7 +232,12 @@
             }
             return { text: next, count: count }
         })
-        return result.changes ? result.count : 0
+        if (!result.count) {
+            // 与转英同口径：全文文本（不含文本框）没有英文标点才算真的没有，
+            // 域结果/修订等被跳过节点里有标点时回退旧路径
+            return PUNCTUATION_CN.test(global.GwDocXml.fullText(session.documentNode)) ? null : 0
+        }
+        return result.count
     }
 
     function punctuationToEnglishXmlBatch(session) {
@@ -459,6 +465,15 @@
         if (text && !/[.,;:?~!()\[\]]/.test(text)) {
             notify('未发现需要转换为中文的标点')
             return
+        }
+
+        if (!selectionOnly) {
+            const xmlCount = runXmlSingle('punctuationToChinese', '标点符号英转中')
+            if (xmlCount !== null) {
+                if (xmlCount) notifyQuick('已转换 ' + xmlCount + ' 处标点')
+                if (api.perfLog) api.perfLog('标点符号英转中', Date.now() - started, 'XML ' + xmlCount + '处')
+                return
+            }
         }
 
         bulk('标点符号英转中', function () {
