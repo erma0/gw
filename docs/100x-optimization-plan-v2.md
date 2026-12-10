@@ -300,7 +300,17 @@
 | 图片回归测试.docx | 41 | 命中，`textMatch=exact` | 41→41 | 逐字节一致 | `inlineShapes 1` | 21ms |
 | 结构矩阵.docx | 16 | 命中，`textMatch=exact` | 16→16 | 逐字节一致 | `tables 1 / shapes 1 / comments 1 / fields 1 / hyperlinks 1 / sections 2` | 49ms |
 
-**幂等**：把排版结果再当输入跑第二遍，84 段与 2101 段都直接 `skipped`、`write=0`、不调 `InsertXML`，不会再写一遍文档。已知限制：表格 + 自动编号同时存在时，`readNumberingListStrings()` 的段数对齐检查会判 `numbering-count-mismatch` 并回退逐段排版——结果正确，只是慢，暂不改索引映射。
+**幂等**：把排版结果再当输入跑第二遍，84 段、2101 段、编号表格 9 段都直接 `skipped`、`write=0`、不调 `InsertXML`，不会再写一遍文档。
+
+**表格 + 自动编号的索引错位（已修）**：WPS 的 `Paragraphs` 在每个表格行末多算一段，原先编号读取拿 XML 段落序号去 `Paragraphs.Item()`，两边差一个行数就判 `numbering-count-mismatch` 整篇回退，`numberTargets` 也会指错段。现在按段落流（含行末占位）算出每个段落真实的 WPS 序号 `wpsIndex[]`，编号读取和 `syncAutoNumberFont` 都用它，并保留段数对齐检查兜底。
+
+验证样本（标题 + 2×2 表格 + 两条自动编号，9 段 = 7 个 XML 段落 + 2 个行末段）：
+
+| 项 | 修改前 | 修改后 |
+|---|---|---|
+| 编号读取 | `numbering-count-mismatch:7/9`，整篇回退逐段排版 | 走 XML 路径，读到 6 个带编号段落 |
+| 编号字体同步 | 第 7 段（单元格D） | 第 9 段（工作要求），实际同步段落为「总体要求」「工作要求」 |
+| 真机插入 | — | 9→9，文本一致，表格 1 个，编号仍是一、二、…五、 |
 
 **格式真的排上了**：矩阵样本插入后从 `WordOpenXML` 回读，标题 `方正小标宋简体 / 22pt / 居中`，正文 `仿宋 16pt / 两端对齐 / 首行缩进 2 字符`，表格单元格保持原字体不动，和规则定义一致。
 

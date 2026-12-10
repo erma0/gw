@@ -103,7 +103,7 @@ P1 判定：门禁是“300 页端到端 p50 ≤ 550ms、写回 ≤ 350ms”。�
 | 中文字体替换（仿宋_GB2312 → 仿宋）插入后回读 | `rFonts@eastAsia=仿宋`，旧名仅剩 `styles.xml` 字体表声明 |
 | `rPr` 子元素顺序 | 已按 schema 改为 `rFonts → b → i → sz → szCs`，补回归用例 |
 
-已知限制：表格 + 自动编号同时存在时，编号读取的段数对齐会判 `numbering-count-mismatch` 并回退逐段排版，结果正确但慢；未做索引映射修正。
+已知限制（2026-12-10 已修）：表格 + 自动编号同时存在时，WPS 的 `Paragraphs` 在每个表格行末多算一段，原先按 XML 段落序号读 `ListString` 会判 `numbering-count-mismatch` 并整篇回退。现在按段落流算出每个段落的真实 WPS 序号，编号读取与 `syncAutoNumberFont` 都用它；9 段编号表格样本从"回退逐段"变为走 XML 路径，编号与同步目标均正确。
 
 验收方法备忘：WPS COM 对 `InsertXML` 插入的 run，`Font.NameFarEast` / `NameAscii` 返回空串，判断字体是否生效要看导出 `WordOpenXML` 的 `rFonts`。
 
