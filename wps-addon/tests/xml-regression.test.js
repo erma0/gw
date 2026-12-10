@@ -44,6 +44,48 @@ test('回归矩阵：纯文本段落走快路径且文本可往返', () => {
     assert.equal(xml.fullText(session.documentNode), '已替换\n第二段')
 })
 
+test('段落级改写：同一 run 内替换保留格式', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>（1）</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const result = xml.rewriteRuns(session, function () {
+        return [{ start: 0, end: 3, text: '①' }]
+    })
+    assert.equal(result.crossRun, false)
+    assert.equal(result.count, 1)
+    assert.equal(xml.fullText(session.documentNode), '①')
+    assert.match(xml.serialize(session), /<w:b\/>/)
+})
+
+test('段落级改写：run 边界插入空格并保留空格', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:t>中</w:t></w:r><w:r><w:t>A</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const result = xml.rewriteRuns(session, function () {
+        return [{ start: 1, end: 1, text: ' ' }]
+    })
+    assert.equal(result.crossRun, false)
+    assert.equal(xml.fullText(session.documentNode), '中 A')
+    assert.match(xml.serialize(session), /xml:space="preserve"/)
+})
+
+test('段落级改写：跨 run 的替换整体回退', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:t>（1</w:t></w:r><w:r><w:t>）</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const before = xml.serialize(session)
+    const result = xml.rewriteRuns(session, function () {
+        return [{ start: 0, end: 4, text: '①' }]
+    })
+    assert.equal(result.crossRun, true)
+    assert.equal(result.changes, 0)
+    assert.equal(xml.fullText(session.documentNode), '（1）')
+    assert.equal(xml.serialize(session), before)
+})
+
 test('回归矩阵：w14:paraId/textId 不触发风险且序列化保留', () => {
     const raw = documentXml(
         p('第一段', ' w14:paraId="12345678" w14:textId="9ABCDEF0"') +

@@ -1,4 +1,5 @@
 window.GW_MAIN_PAGE = true;
+window.GW_LOAD_STARTED = Date.now();
 
 document.write("<script type='text/javascript' src='js/settings.js'></script>");
 document.write("<script type='text/javascript' src='js/api.js'></script>");
@@ -16,3 +17,8 @@ document.write("<script type='text/javascript' src='js/commands/seal.js'></scrip
 document.write("<script type='text/javascript' src='js/commands/objects.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/security.js'></script>");
 document.write("<script type='text/javascript' src='js/ribbon.js'></script>");
+
+// 真实加载耗时，替代原来写死的 0；只有确认 <50ms 才值得考虑合并 document.write。
+if (window.GwApi && typeof window.GwApi.perfLog === 'function') {
+    window.GwApi.perfLog('插件加载', Date.now() - window.GW_LOAD_STARTED);
+}

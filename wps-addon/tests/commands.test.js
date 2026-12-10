@@ -222,6 +222,77 @@ test('清理命令：三种数字括号互转，非数字括号不动', () => {
     assert.equal(longNumber.replaced.length, 0)
 })
 
+test('编号互转：全文括号转圆圈优先走 XML 段落改写', () => {
+    let planned = null
+    let written = null
+    const doc = { TrackRevisions: false, Content: { Text: '（1）和（2）' } }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return doc },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            notify() { },
+            perfLog() { }
+        },
+        GwDocXml: {
+            open() { return { documentNode: {} } },
+            hasRiskyMarkup() { return false },
+            rewriteRuns(session, planner) {
+                planned = planner('（1）和（2）')
+                return { count: planned.length, changes: planned.length, crossRun: false }
+            },
+            fullText() { return '①和②' },
+            markDirty() { },
+            write(session, expected, options) { written = { expected: expected, options: options } }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+
+    sandbox.GwInsert.convertBracketsToCircled()
+
+    assert.equal(JSON.stringify(planned.map(function (item) { return [item.start, item.end, item.text] })),
+        JSON.stringify([[0, 3, '①'], [4, 7, '②']]))
+    assert.equal(written.expected, '①和②')
+    assert.equal(written.options.formatSample, 5)
+})
+
+test('文字规范：中英文加空格全文优先走 XML 段落改写', () => {
+    let planned = null
+    let written = null
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return { TrackRevisions: false } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            notify() { },
+            perfLog() { }
+        },
+        GwDocXml: {
+            open() { return { documentNode: {} } },
+            hasRiskyMarkup() { return false },
+            rewriteRuns(session, planner) {
+                planned = planner('中文ABC测试')
+                return { count: planned.length, changes: planned.length, crossRun: false }
+            },
+            fullText() { return '中文 ABC 测试' },
+            markDirty() { },
+            write(session, expected, options) { written = { expected: expected, options: options } }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.addSpaceBetweenChineseAndLatin()
+
+    assert.equal(JSON.stringify(planned.map(function (item) { return [item.start, item.end, item.text] })),
+        JSON.stringify([[2, 2, ' '], [5, 5, ' ']]))
+    assert.equal(written.expected, '中文 ABC 测试')
+    assert.equal(written.options.formatSample, 5)
+})
+
 test('自动替换：规则列表可为空，通配符规则可执行', () => {
     function run(settings) {
         const calls = []

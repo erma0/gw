@@ -27,6 +27,45 @@
         else api.notify(message)
     }
 
+    function isChineseChar(ch) {
+        return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
+    }
+
+    function isLatinChar(ch) {
+        return /[A-Za-z]/.test(ch)
+    }
+
+    function isSpaceChar(ch) {
+        return ch === ' ' || ch === '\u3000'
+    }
+
+    // 段落级文字改写：优先走 XML；跨 run 或写回失败时返回 null，交给原来的 Range/Find 路径。
+    function runXmlRewrite(name, planner, formatSample) {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function' || typeof xml.rewriteRuns !== 'function') return null
+        if (api.hasSelection(api.getSelection())) return null
+        try {
+            const doc = api.getDocument()
+            if (doc.TrackRevisions === true) return null
+            const session = xml.open()
+            if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
+            const result = xml.rewriteRuns(session, planner)
+            if (result.crossRun) return null
+            if (!result.count) return 0
+            const expected = xml.fullText(session.documentNode)
+            xml.markDirty(session)
+            api.withBulk(name, function () {
+                xml.write(session, expected, { formatSample: formatSample == null ? 5 : formatSample })
+            })
+            if (api.perfLog) api.perfLog('文字规范XML', 0, name + '=' + result.count)
+            return result.count
+        } catch (e) {
+            if (e && e.fatal) throw e
+            if (api.perfLog) api.perfLog('文字规范XML回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        }
+    }
+
     function runLongTask(title, action, options) {
         if (batchDepth > 0 || typeof api.runTask !== 'function') return action({ update: function () { } })
         return api.runTask(Object.assign({
@@ -499,12 +538,33 @@
         ascii: { open: '[', close: ']', label: '[]' }
     }
 
+    function bracketEdits(text, spec) {
+        const regex = /[\[【〔]((?:[0-9]{1,8})|(?:[0-9]{4}[.\-/年][0-9]{1,2}(?:[.\-/月](?:[0-9]{1,2}日?)?)?))[\]】〕]/g
+        const edits = []
+        let match
+        while ((match = regex.exec(text))) {
+            const replacement = spec.open + match[1] + spec.close
+            if (match[0] === replacement) continue
+            edits.push({ start: match.index, end: match.index + match[0].length, text: replacement })
+        }
+        return edits
+    }
+
     function convertBrackets(target) {
         const spec = BRACKET_TARGETS[target]
         if (!spec) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirmIf('您未选定范围，将转换全文中的括号（仅数字、年份或日期）。\n继续执行？')) return
+
+        const xmlCount = runXmlRewrite('括号转换', function (text) {
+            return bracketEdits(text, spec)
+        })
+        if (xmlCount !== null) {
+            if (xmlCount) notify('已转换 ' + xmlCount + ' 处括号为' + spec.label)
+            else notify('未找到可转换的括号')
+            return
+        }
 
         const doc = api.getDocument()
         const scope = selectionOnly ? selection.Range : doc.Content
@@ -719,27 +779,59 @@
         })
     }
 
+    function addSpaceEdits(text) {
+        const edits = []
+        for (let i = 0; i < text.length - 1; i++) {
+            const current = text.charAt(i)
+            const next = text.charAt(i + 1)
+            if ((isChineseChar(current) && isLatinChar(next)) ||
+                (isLatinChar(current) && isChineseChar(next))) {
+                edits.push({ start: i + 1, end: i + 1, text: ' ' })
+            }
+        }
+        return edits
+    }
+
+    function removeSpaceEdits(text) {
+        const edits = []
+        for (let i = 1; i < text.length - 1; i++) {
+            if (!isSpaceChar(text.charAt(i))) continue
+            let end = i
+            while (end < text.length && isSpaceChar(text.charAt(end))) end++
+            if (end >= text.length) break
+            const prev = text.charAt(i - 1)
+            const next = text.charAt(end)
+            if ((isChineseChar(prev) && isLatinChar(next)) ||
+                (isLatinChar(prev) && isChineseChar(next))) {
+                edits.push({ start: i, end: end, text: '' })
+            }
+            i = end - 1
+        }
+        return edits
+    }
+
     function addSpaceBetweenChineseAndLatin() {
         if (!hasSelectionOrConfirm('中英文之间加空格')) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
+        const xmlCount = runXmlRewrite('中英文之间加空格', addSpaceEdits)
+        if (xmlCount !== null) {
+            if (xmlCount) notifyQuick('已添加 ' + xmlCount + ' 处空格')
+            else notifyQuick('未发现需要加空格的中英文边界')
+            return { summary: '已添加 ' + xmlCount + ' 处空格' }
+        }
+
         const doc = api.getDocument()
         const range = selectionOnly ? selection.Range : doc.Content
         const start = range.Start
         const text = range.Text
-        const isChinese = function (ch) {
-            return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
-        }
-        const isLatin = function (ch) {
-            return /[A-Za-z]/.test(ch)
-        }
 
         const positions = []
         for (let i = 0; i < text.length - 1; i++) {
             const current = text.charAt(i)
             const next = text.charAt(i + 1)
-            if ((isChinese(current) && isLatin(next)) ||
-                (isLatin(current) && isChinese(next))) {
+            if ((isChineseChar(current) && isLatinChar(next)) ||
+                (isLatinChar(current) && isChineseChar(next))) {
                 positions.push(i + 1)
             }
         }
@@ -766,30 +858,28 @@
         if (!hasSelectionOrConfirm('中英文之间去空格')) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
+        const xmlCount = runXmlRewrite('中英文之间去空格', removeSpaceEdits)
+        if (xmlCount !== null) {
+            if (xmlCount) notifyQuick('已删除 ' + xmlCount + ' 处空格')
+            else notifyQuick('未发现中英文之间的空格')
+            return { summary: '已删除 ' + xmlCount + ' 处空格' }
+        }
+
         const doc = api.getDocument()
         const range = selectionOnly ? selection.Range : doc.Content
         const start = range.Start
         const text = range.Text
-        const isChinese = function (ch) {
-            return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
-        }
-        const isLatin = function (ch) {
-            return /[A-Za-z]/.test(ch)
-        }
-        const isSpace = function (ch) {
-            return ch === ' ' || ch === '\u3000'
-        }
 
         const ranges = []
         for (let i = 1; i < text.length - 1; i++) {
-            if (!isSpace(text.charAt(i))) continue
+            if (!isSpaceChar(text.charAt(i))) continue
             let end = i
-            while (end < text.length && isSpace(text.charAt(end))) end++
+            while (end < text.length && isSpaceChar(text.charAt(end))) end++
             if (end >= text.length) break
             const prev = text.charAt(i - 1)
             const next = text.charAt(end)
-            if ((isChinese(prev) && isLatin(next)) ||
-                (isLatin(prev) && isChinese(next))) {
+            if ((isChineseChar(prev) && isLatinChar(next)) ||
+                (isLatinChar(prev) && isChineseChar(next))) {
                 ranges.push([i, end])
             }
             i = end - 1

@@ -944,7 +944,6 @@
     })
 
     global.GwApi = api
-    perfLog('插件加载', 0)
     startPendingPump()
     startDialogHeartbeat()
 

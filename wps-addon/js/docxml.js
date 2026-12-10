@@ -1,6 +1,7 @@
 (function (global) {
     const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const PKG_NS = 'http://schemas.microsoft.com/office/2006/xmlPackage'
+    const XML_NS = 'http://www.w3.org/XML/1998/namespace'
     const MAX_XML_BYTES = 20 * 1024 * 1024
     // 不再按段数分流：22 段实测 XML 28–46ms，和旧路径的几十毫秒差对单击体验没有影响。
     // 极小文档直接走 XML，只有写回校验失败时才回退旧路径。
@@ -601,6 +602,81 @@
         return { changes: changes, count: count }
     }
 
+    // 段落级改写：planner(text) 返回 [{ start, end, text }]，只处理落在同一个 w:t 内的编辑。
+    // 任一处跨 run 就不落地，整篇返回 crossRun，交给旧 Find/COM 路径，避免拆散 run 格式。
+    function rewriteRuns(session, planner, options) {
+        if (!session || typeof planner !== 'function') return { changes: 0, count: 0, crossRun: false }
+        const opts = options || {}
+        const list = paragraphs(session, opts.includeTables !== false)
+        const plans = []
+        for (let i = 0; i < list.length; i++) {
+            const paragraph = list[i]
+            const nodes = textNodes(paragraph)
+            if (!nodes.length) continue
+            // 有修订/域/文本框节点时 textNodes 会少返回节点，位置无法对齐，直接跳过该段
+            const all = descendants(paragraph, 't')
+            if (all.length !== nodes.length) continue
+            let text = ''
+            const spans = []
+            for (let j = 0; j < nodes.length; j++) {
+                const value = nodes[j].textContent || ''
+                spans.push({ node: nodes[j], start: text.length, end: text.length + value.length })
+                text += value
+            }
+            if (!text) continue
+            const edits = planner(text)
+            if (!edits || !edits.length) continue
+            const normalized = []
+            for (let j = 0; j < edits.length; j++) {
+                const edit = edits[j] || {}
+                const start = Number(edit.start)
+                const end = Number(edit.end)
+                if (!isFinite(start) || !isFinite(end) || start < 0 || end < start || end > text.length) {
+                    return { changes: 0, count: 0, crossRun: true }
+                }
+                let span = null
+                for (let k = 0; k < spans.length; k++) {
+                    const item = spans[k]
+                    if (start === end) {
+                        // 插入点落在 run 边界时优先写左侧 run，避免把空格塞进下一个 run 的格式
+                        if (start >= item.start && start <= item.end) { span = item; break }
+                    } else if (start >= item.start && end <= item.end) {
+                        span = item; break
+                    }
+                }
+                if (!span) return { changes: 0, count: 0, crossRun: true }
+                normalized.push({
+                    node: span.node,
+                    start: start - span.start,
+                    end: end - span.start,
+                    text: edit.text == null ? '' : String(edit.text)
+                })
+            }
+            if (normalized.length) plans.push(normalized)
+        }
+        let changes = 0
+        for (let i = 0; i < plans.length; i++) {
+            const edits = plans[i].slice().sort(function (a, b) { return b.start - a.start })
+            for (let j = 0; j < edits.length; j++) {
+                const edit = edits[j]
+                const oldText = edit.node.textContent || ''
+                edit.node.textContent = oldText.slice(0, edit.start) + edit.text + oldText.slice(edit.end)
+                preserveSpace(edit.node)
+                changes++
+            }
+        }
+        if (changes) session.dirty = true
+        return { changes: changes, count: changes, crossRun: false }
+    }
+
+    function preserveSpace(node) {
+        const text = node.textContent || ''
+        try {
+            if (/^\s|\s$/.test(text)) node.setAttributeNS(XML_NS, 'xml:space', 'preserve')
+            else node.removeAttributeNS(XML_NS, 'space')
+        } catch (e) { }
+    }
+
     function hasRiskyMarkup(session, options) {
         if (!session) return true
         const opts = options || {}
@@ -1011,6 +1087,7 @@
         paragraphText: paragraphText,
         textNodes: textNodes,
         transformText: transformText,
+        rewriteRuns: rewriteRuns,
         remapFonts: remapFonts,
         fullText: fullText,
         normalizeText: normalizeText,

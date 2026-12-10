@@ -2,6 +2,62 @@
     const api = global.GwApi
     const CIRCLED_NUMBERS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 
+    function tryBracketXml(name, planner) {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function' || typeof xml.rewriteRuns !== 'function') return null
+        if (api.hasSelection(api.getSelection())) return null
+        try {
+            const doc = api.getDocument()
+            if (doc.TrackRevisions === true) return null
+            const session = xml.open()
+            if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
+            const result = xml.rewriteRuns(session, planner)
+            if (result.crossRun) return null
+            if (!result.count) return 0
+            const expected = xml.fullText(session.documentNode)
+            xml.markDirty(session)
+            api.withBulk(name, function () {
+                xml.write(session, expected, { formatSample: 5 })
+            })
+            if (api.perfLog) api.perfLog('编号互转XML', 0, name + '=' + result.count)
+            return result.count
+        } catch (e) {
+            if (e && e.fatal) throw e
+            if (api.perfLog) api.perfLog('编号互转XML回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        }
+    }
+
+    function bracketToCircledEdits(text) {
+        const regex = /[（(【\[](\d{1,2})[）)】\]]/g
+        const edits = []
+        let match
+        while ((match = regex.exec(text))) {
+            const value = Number(match[1])
+            if (value < 1 || value > 20) continue
+            edits.push({
+                start: match.index,
+                end: match.index + match[0].length,
+                text: CIRCLED_NUMBERS.charAt(value - 1)
+            })
+        }
+        return edits
+    }
+
+    function circledToBracketEdits(text) {
+        const regex = /[\u2460-\u2473]/g
+        const edits = []
+        let match
+        while ((match = regex.exec(text))) {
+            edits.push({
+                start: match.index,
+                end: match.index + 1,
+                text: '（' + (match[0].charCodeAt(0) - 0x2460 + 1) + '）'
+            })
+        }
+        return edits
+    }
+
     function insertDate() {
         api.withBulk('插入日期', function () {
             api.setFont(api.FONTS.body)
@@ -214,6 +270,12 @@
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('您未选定范围，将转换全文中的括号编号。\n继续执行？')) return
 
+        const xmlCount = tryBracketXml('括号转带圈编号', bracketToCircledEdits)
+        if (xmlCount !== null) {
+            if (!xmlCount) api.notify('未找到可转换的括号编号')
+            return
+        }
+
         const doc = api.getDocument()
         const target = selectionOnly ? selection.Range : doc.Content
         const scopeStart = target.Start
@@ -253,6 +315,12 @@
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('您未选定范围，将转换全文中的圆圈编号。\n继续执行？')) return
+
+        const xmlCount = tryBracketXml('圆圈转括号编号', circledToBracketEdits)
+        if (xmlCount !== null) {
+            if (!xmlCount) api.notify('未找到可转换的圆圈编号')
+            return
+        }
 
         const doc = api.getDocument()
         const target = selectionOnly ? selection.Range : doc.Content
