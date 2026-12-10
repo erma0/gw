@@ -957,8 +957,45 @@ test('清理向导：空段落承载分节符时不删除、不写回', () => {
     assert.equal(writes.length, 0)
 })
 
-test('标点英转中：单项走 XML 并写回', () => {
+test('清理向导：只含符号的空段落不删除', () => {
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:sym w:font="Wingdings" w:char="F0A8"/></w:r></w:p>' +
+        '<w:p><w:r><w:t>正文</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '正文\r',
+            InsertXML(xml) { writes.push(xml) }
+        },
+        Paragraphs: { Count: 200, Item(i) { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeEmptyLines'])
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+})
+
+test('标点英转中：单项走 XML 并写回', () => {    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
         '<w:p><w:r><w:t>中文,Test.测试</w:t></w:r></w:p>' +
         '</w:body></w:document>'

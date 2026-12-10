@@ -150,7 +150,7 @@
     }
 
     const PROTECTED_PARAGRAPH_NODES = [
-        'sectPr', 'drawing', 'pict', 'object', 'bookmarkStart', 'bookmarkEnd',
+        'sectPr', 'drawing', 'pict', 'object', 'sym', 'bookmarkStart', 'bookmarkEnd',
         'commentRangeStart', 'commentRangeEnd', 'commentReference',
         'footnoteReference', 'endnoteReference'
     ]
