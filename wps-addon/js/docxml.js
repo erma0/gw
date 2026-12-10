@@ -255,6 +255,60 @@
         return null
     }
 
+    function escapeRegExp(text) {
+        return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    }
+
+    // 从 Flat OPC 原始字符串里切出 /word/document.xml，不解析整包。
+    // 只做实验路径；切取失败时 open() 会回退整包解析。
+    function extractDocumentPart(raw) {
+        const nameMatch = /(?:[A-Za-z_][\w.-]*:)?name\s*=\s*["']\/word\/document\.xml["']/.exec(raw)
+        if (!nameMatch) return null
+        let partStart = raw.lastIndexOf('<', nameMatch.index)
+        if (partStart < 0) return null
+        const partOpenEnd = raw.indexOf('>', partStart)
+        if (partOpenEnd < 0) return null
+        const partOpen = raw.slice(partStart, partOpenEnd + 1)
+        const partTag = /^<([A-Za-z_][\w.-]*:)?part\b/.exec(partOpen)
+        if (!partTag) return null
+        const partPrefix = partTag[1] || ''
+        const partClose = raw.indexOf('</' + partPrefix + 'part>', partOpenEnd)
+        if (partClose < 0) return null
+
+        const xmlDataOpen = new RegExp('<' + escapeRegExp(partPrefix) + 'xmlData\\b')
+        const xmlDataMatch = xmlDataOpen.exec(raw.slice(partOpenEnd, partClose))
+        if (!xmlDataMatch) return null
+        const xmlDataStart = partOpenEnd + xmlDataMatch.index
+        const xmlDataOpenEnd = raw.indexOf('>', xmlDataStart)
+        if (xmlDataOpenEnd < 0) return null
+        const xmlDataClose = raw.indexOf('</' + partPrefix + 'xmlData>', xmlDataOpenEnd)
+        if (xmlDataClose < 0) return null
+
+        const docOpen = /<([A-Za-z_][\w.-]*:)?document\b/g
+        docOpen.lastIndex = xmlDataOpenEnd
+        const docMatch = docOpen.exec(raw)
+        if (!docMatch || docMatch.index >= xmlDataClose) return null
+        const docPrefix = docMatch[1] || ''
+        const docOpenEnd = raw.indexOf('>', docMatch.index)
+        if (docOpenEnd < 0) return null
+        const docCloseTag = '</' + docPrefix + 'document>'
+        const docClose = raw.indexOf(docCloseTag, docOpenEnd)
+        if (docClose < 0 || docClose >= xmlDataClose) return null
+
+        const xml = raw.slice(docMatch.index, docClose + docCloseTag.length)
+        return {
+            start: docMatch.index,
+            end: docClose + docCloseTag.length,
+            xml: xml,
+            prefix: docPrefix
+        }
+    }
+
+    function replaceDocumentPart(raw, part, documentXml) {
+        if (!part || part.start < 0 || part.end < part.start) return null
+        return raw.slice(0, part.start) + documentXml + raw.slice(part.end)
+    }
+
     function parseXml(text) {
         if (!text || typeof text !== 'string') throw new Error('文档 XML 为空')
         if (text.length > MAX_XML_BYTES) throw new Error('文档 XML 超过快路径上限')
@@ -266,7 +320,8 @@
         return doc
     }
 
-    function open() {
+    function open(options) {
+        const opts = options || {}
         const api = global.GwApi
         const doc = api.getDocument()
         const content = doc.Content
@@ -276,19 +331,41 @@
             try { raw = doc.WordOpenXML } catch (e) { }
         }
         if (!raw) throw new Error('当前 WPS 版本不支持 WordOpenXML')
-        const pkgDoc = parseXml(raw)
-        const root = pkgDoc.documentElement
+        if (raw.length > MAX_XML_BYTES) throw new Error('文档 XML 超过快路径上限')
+        // P1.1 实验开关：默认走整包；控制台置 GW_XML_DOCUMENT_ONLY=true 可做 A/B。
+        const documentOnlyRequested = opts.documentOnly === true || global.GW_XML_DOCUMENT_ONLY === true
+        let pkgDoc = null
         let documentNode = null
         let packageMode = false
-        if (localName(root) === 'document') {
-            documentNode = root
-        } else {
-            const part = findPackagePart(pkgDoc)
-            if (!part) throw new Error('未找到 /word/document.xml')
-            const xmlData = directChild(part, 'xmlData')
-            const children = elementChildren(xmlData)
-            documentNode = children[0] || null
-            packageMode = true
+        let documentOnly = false
+        let documentPart = null
+        if (documentOnlyRequested) {
+            const part = extractDocumentPart(raw)
+            if (part) {
+                try {
+                    const partDoc = parseXml(part.xml)
+                    if (partDoc && localName(partDoc.documentElement) === 'document') {
+                        documentNode = partDoc.documentElement
+                        packageMode = true
+                        documentOnly = true
+                        documentPart = part
+                    }
+                } catch (e) { }
+            }
+        }
+        if (!documentNode) {
+            pkgDoc = parseXml(raw)
+            const root = pkgDoc.documentElement
+            if (localName(root) === 'document') {
+                documentNode = root
+            } else {
+                const part = findPackagePart(pkgDoc)
+                if (!part) throw new Error('未找到 /word/document.xml')
+                const xmlData = directChild(part, 'xmlData')
+                const children = elementChildren(xmlData)
+                documentNode = children[0] || null
+                packageMode = true
+            }
         }
         if (!documentNode || localName(documentNode) !== 'document') {
             throw new Error('文档 XML 根节点异常')
@@ -297,6 +374,9 @@
             pkgDoc: pkgDoc,
             documentNode: documentNode,
             packageMode: packageMode,
+            documentOnly: documentOnly,
+            documentPart: documentPart,
+            parseMode: documentOnly ? 'document' : (packageMode ? 'package' : 'document'),
             raw: raw,
             textBefore: fullText(documentNode),
             paragraphsBefore: countParagraphs(documentNode),
@@ -307,7 +387,15 @@
     function serialize(session) {
         if (!session) throw new Error('文档 XML 会话为空')
         const serializer = new XMLSerializer()
-        if (session.packageMode) return serializer.serializeToString(session.pkgDoc)
+        if (session.packageMode) {
+            if (session.documentOnly) {
+                const documentXml = serializer.serializeToString(session.documentNode)
+                const replaced = replaceDocumentPart(session.raw, session.documentPart, documentXml)
+                if (!replaced) throw new Error('document.xml 部件替换失败')
+                return replaced
+            }
+            return serializer.serializeToString(session.pkgDoc)
+        }
         return serializer.serializeToString(session.documentNode)
     }
 
@@ -717,6 +805,7 @@
                     ' snap=' + (snapshotBeforeMs + snapshotAfterMs) +
                     ' count=' + countMs + ' text=' + textMs +
                     ' format=' + (formatBeforeMs + formatAfterMs) +
+                    ' parse=' + (session.parseMode || 'package') +
                     ' paras=' + beforeCount + '->' + afterCount + ' expected=' + expectedParagraphs +
                     ' textMatch=' + (paragraphMatched ? 'paragraph' : 'exact') +
                     ' track=' + (opts.allowTrackChanges ? 'keep' : trackBefore ? 'off' : 'on') +

@@ -172,6 +172,43 @@ test('回归矩阵：包模式下只改 document.xml，页眉部件保持原样'
     assert.match(serialized, /正文改/)
 })
 
+test('P1.1 包模式只解析 document 部件，序列化回填整包', () => {
+    const raw = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<pkg:package xmlns:pkg="' + PKG + '">' +
+        '<pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">' +
+        '<pkg:xmlData>' + documentXml(p('正文'), false) + '</pkg:xmlData></pkg:part>' +
+        '<pkg:part pkg:name="/word/header1.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml">' +
+        '<pkg:xmlData><w:hdr xmlns:w="' + W + '">' + p('页眉文字') + '</w:hdr></pkg:xmlData></pkg:part>' +
+        '</pkg:package>'
+    const doc = { Content: { WordOpenXML: raw, Text: '正文\r' } }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const xml = sandbox.GwDocXml
+    const session = xml.open({ documentOnly: true })
+
+    assert.equal(session.packageMode, true)
+    assert.equal(session.documentOnly, true)
+    assert.equal(session.parseMode, 'document')
+    assert.equal(session.pkgDoc, null)
+    assert.equal(xml.fullText(session.documentNode), '正文')
+    xml.transformText(session, function (text) {
+        return { text: text.replace('正文', '正文改'), count: 1 }
+    })
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /^<\?xml/)
+    assert.match(serialized, /pkg:package/)
+    assert.match(serialized, /正文改/)
+    assert.match(serialized, /页眉文字/)
+    assert.doesNotMatch(serialized, /<pkg:xmlData><w:document[^>]*><w:body><w:p><w:r><w:t>正文<\/w:t>/)
+})
+
 test('回归矩阵：分节符不触发风险，序列化保留 sectPr', () => {
     const raw = documentXml(
         p('第一节') +

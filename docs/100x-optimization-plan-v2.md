@@ -3,7 +3,7 @@
 > 日期：2026-12-10
 > 前版：`docs/100x-ui-performance-plan.md`（2026-12-09，下称 v1）。本版在 v1 基础上逐条复核，**冲突处以本版为准**。
 > 范围：`wps-addon/` 当前工作区（含未提交的 XML 快路径：`js/docxml.js` 等）。方案成稿时未改代码；后续执行状态见 §8、§9。数字来自本机真实日志、离线基准复跑（2026-12-10）与代码走查。
-> 复核基线：方案成稿时 `npm test` 82/82；当前 95/95（2026-12-10，含本轮补的写回安全用例）。
+> 复核基线：方案成稿时 `npm test` 82/82；当前 96/96（2026-12-10，含本轮补的写回安全与 P1.1 实验用例）。
 
 ## 0. 复核结论
 
@@ -204,14 +204,14 @@
 | 4 | `removeEmptyLinesXml` 会删承载 `sectPr`/图片/书签/批注锚点的空段落 | 删段前必须排除 `sectPr`、`drawing`、`pict`、`object`、`sym`、书签、批注锚点、脚注/尾注引用；`structureSnapshot` 增加 `sections` 计数兜底。否则删空行会静默丢分节符或批注 |
 | 5 | P0.3 的“等”范围过宽 | 只合并删空行与段首空格。删除所有空白（`^w` 与 XML 的 tab 处理未逐项等价）、删除超链接（XML 不处理 `fldSimple` HYPERLINK）、删除分页符（单次 Find 本就不慢）不并入 |
 | 6 | 小文档走 XML 可能比旧路径慢 | 旧路径约 5.7ms/段，100 段约 570ms；XML 有包解析/写回固定开销。**最初按 300 页整包 700ms 推成 120 段，后来改成 20 段，都是拿大文档固定成本误推小文档**：`perf-2026-12-10.log` 显示 22 段 XML 全程 28–46ms。**现已删掉段数阈值**：`docxml.open()` 不再按 `Paragraphs.Count` 分流，极小文档也直接走 XML；1–3 段最多差十几毫秒，不值得为它多维护一套分流。只有写回校验失败才回退旧路径。 |
-| 7 | P1.1“只解析 document 部件”若不同时改序列化，收益只落在读阶段 | `serialize()` 仍会序列化整个 package。P1.1 必须与“原始包字符串内替换 document 部件”一起做独立 A/B；只改 parse 不改 serialize 时，写回仍是 1.25MB 整包 |
+| 7 | P1.1“只解析 document 部件”若不同时改序列化，收益只落在读阶段 | `serialize()` 仍会序列化整个 package。P1.1 必须与“原始包字符串内替换 document 部件”一起做独立 A/B；只改 parse 不改 serialize 时，写回仍是 1.25MB 整包。本轮已按这个配对方式落地 `documentOnly` 实验开关，默认整包 |
 | 8 | P0.0 的文件清单少算未跟踪文件 | 除 31 个已跟踪改动与 `docxml.js`，还有 8 个新图标（`file-digit`、`file-spreadsheet`、`lock`、`lock-open`、`minus`、`omega`、`rotate-ccw`、`ruler`）和 3 个新测试；`docs/` 不混入基线提交 |
 
 本机离线复跑（`@xmldom/xmldom` + 300 页样本 `word/document.xml`，非 CEF）：2101 段首次 apply 182ms、二次 apply 20ms、二次序列化逐字节相同、`dirty=false`；首轮体积 180,854→872,023 字符（4.8x，规则集比 §0.1 的复跑少 lineSpacing/indent 项）。这证明零变化跳写在真实大样本上成立；CEF 下的绝对毫秒仍需 WPS 实机复测。
 
 ## 8. 执行进度（2026-12-10）
 
-- **已完成（本地，`npm run verify` 用例 87→95 全绿）**：
+- **已完成（本地，`npm run verify` 用例 87→96 全绿）**：
   - P0.0 基线提交，tag `perf-baseline-2026-12-10`（工作区既有 XML 快路径与 UI 整理一并入库）；
   - P0.1 段前/段后距按 1/20 磅写入 + 金样；
   - P0.2 setter 级 dirty、`applyParagraph` 返回 changed、`write()` 显式 `skipIfUnchanged`；离线 300 页二次 apply 20ms、序列化逐字节相同；
@@ -223,7 +223,8 @@
   - P0.7 小文档分流：**已撤销**。`docxml.open()` 不再接收 `minParagraphs`，排版/清理/编号/幽灵字符全部直接走 XML；仅写回校验失败才回退；
   - P0.8 写回安全边界：按 DOM 段落差校验 `expectedParagraphs`，只在 `expected+1` 且尾段无对象时删尾段；表格文档整篇文本不一致时按段落级兜底；`Undo` 不能恢复原文档时抛 `fatal`，各 XML 调用点停止回退；新增 `formatSample` 格式抽样接口，清理文本类单项、标题编号、幽灵字符已启用 5 段抽样；
   - P2 首项：标点英转中单项由 12 趟 `Find.Execute` 改为 XML 单趟。
-- **待 WPS 实机/后续**：P0.8 的段落数、表格写回、`Undo` 恢复、格式抽样需在 WPS 实机复验；P1 的 parse-only、有效值最小化、document-only 写回（go/no-go）；P2 的掩码选区、字体预设/西文改 Times、括号互转、中英空格、进度统一；P3 遥测与入口降级；P4 包体（视分发与启动实测）。
+  - P1.1 实验（默认关闭）：新增 `open({documentOnly:true})` 与 `GW_XML_DOCUMENT_ONLY` 开关；从 Flat OPC 原始字符串切 `/word/document.xml` 只解析该部件，`serialize()` 用原始包字符串回填 document 部件，不再序列化整包。默认仍走整包，等实机 A/B 后再决定是否切换。
+- **待 WPS 实机/后续**：P0.8 的段落数、表格写回、`Undo` 恢复、格式抽样需在 WPS 实机复验；P1.1 的 document-only A/B 需在 WPS 上跑通（默认整包不变）；P1.2 有效值最小化、P1.3 document-only 写回（go/no-go）；P2 的掩码选区、字体预设/西文改 Times、括号互转、中英空格、进度统一；P3 遥测与入口降级；P4 包体（视分发与启动实测）。
 
 ## 9. 第三次复核（2026-12-10，执行后）
 

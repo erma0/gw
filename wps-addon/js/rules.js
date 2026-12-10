@@ -818,6 +818,7 @@
                 const skippedMs = Date.now() - started
                 if (api.perfLog) api.perfLog('XML阶段', 0,
                     'read=' + readMs + ' apply=' + applyMs + ' write=0 skipped=1' +
+                    ' parse=' + (session.parseMode || 'package') +
                     ' paragraphs=' + paragraphs.length + ' done=' + done)
                 if (api.perfLog) api.perfLog('一键排版', skippedMs, 'skipped 已是最新格式 ' + done + '段')
                 return { skipped: true, summary: '', elapsed: skippedMs, total: done, viaXml: true }
@@ -842,6 +843,7 @@
             if (api.perfLog) {
                 api.perfLog('XML阶段', 0,
                     'read=' + readMs + ' apply=' + applyMs + ' write=' + writeMs +
+                    ' parse=' + (session.parseMode || 'package') +
                     ' paragraphs=' + paragraphs.length + ' done=' + done +
                     ' autoNumber=' + numberTargets.length + ' numbered=' + numbering.numbered)
                 api.perfLog('一键排版', elapsed, done + '段 XML')
@@ -1063,6 +1065,8 @@
                 fastPathClean: !xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true }),
                 complexFields: xml.complexFieldTypes ? xml.complexFieldTypes(session) : [],
                 packageMode: session.packageMode,
+                parseMode: session.parseMode,
+                documentOnly: session.documentOnly,
                 ms: Date.now() - started
             }
             if (api.perfLog) api.perfLog('诊断', result.ms, JSON.stringify(result))
