@@ -84,21 +84,17 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
-test('功能区：排版组前置一组 WPS 原生对齐与格式刷', () => {
+test('功能区：格式刷使用 WPS 原生 idMso 控件', () => {
     const { xml } = readControls()
     const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
-    const natives = ['AlignLeft', 'AlignCenter', 'AlignRight', 'AlignJustify', 'FormatPainter', 'IndentDecreaseWord'].map(function (id) {
-        return format.indexOf('idMso="' + id + '"')
-    })
 
-    natives.forEach(function (pos, index) {
-        assert.ok(pos >= 0, '缺少原生控件：' + index)
-        if (index > 0) assert.ok(natives[index - 1] < pos, '原生对齐按钮顺序不对')
-    })
-    assert.equal((format.match(/idMso="/g) || []).length, 6, '原生块放 6 个按钮，正好占两列')
-    assert.ok(natives[5] < format.indexOf('id="btnIndent"'), '原生块应位于自定义按钮之前')
+    assert.match(format, /<button idMso="FormatPainter"\s*\/>/)
+    assert.equal((format.match(/idMso="FormatPainter"/g) || []).length, 1)
+    assert.ok(format.indexOf('id="btnAlignRight"') < format.indexOf('idMso="FormatPainter"'),
+        '格式刷应位于右对齐之后')
+    assert.ok(format.indexOf('idMso="FormatPainter"') < format.indexOf('id="btnGongwenPage"'),
+        '格式刷应位于公文页面之前')
     assert.ok(!xml.includes('btnFormatPainter'), '不要用自绘按钮重复实现格式刷')
-    assert.match(format, /id="btnAlignRight"[^>]*label="落款右对齐"/, '自定义右对齐改名为落款右对齐')
 })
 
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
