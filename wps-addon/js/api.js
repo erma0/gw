@@ -601,6 +601,9 @@
     let perfLogDir = ''
     let perfLogFile = ''
     let perfLogDay = ''
+    let usageLogFile = ''
+    let usageLogDay = ''
+    let usageLogError = ''
     let perfLogError = ''
     let perfLogPruned = ''
 
@@ -677,8 +680,8 @@
         }
     }
 
-    function chooseLogFile(fs, day) {
-        const base = 'perf-' + day
+    function chooseLogFile(fs, day, prefix) {
+        const base = (prefix || 'perf') + '-' + day
         let index = 1
         let file = joinPath(perfLogDir, base + '.log')
         while (logFileSize(fs, file) >= PERF_LOG_MAX_BYTES && index < 50) {
@@ -697,7 +700,7 @@
         cutoff.setDate(cutoff.getDate() - PERF_LOG_KEEP_DAYS)
         const cutoffKey = localDayKey(cutoff)
         names.forEach(function (name) {
-            const match = /^perf-(\d{4}-\d{2}-\d{2})(?:-\d+)?\.log$/.exec(name)
+            const match = /^(?:perf|usage)-(\d{4}-\d{2}-\d{2})(?:-\d+)?\.log$/.exec(name)
             if (!match || match[1] >= cutoffKey) return
             try { fs.Remove(joinPath(perfLogDir, name)) } catch (e) { }
         })
@@ -734,6 +737,41 @@
             perfLogError = (e && e.message) ? e.message : String(e)
             try { console.warn('[GW Perf] 日志写入失败：' + perfLogError) } catch (err) { }
         }
+    }
+
+    // 全量点击埋点：每次功能区命令都记一行 JSON，用于统计真实入口分布（P3 前置）。
+    // 与 perfLog 分开存 usage-<日期>.log，便于直接汇总，不混进慢操作日志。
+    function usageLog(action, ms, status, extra) {
+        const record = {
+            t: new Date().toISOString(),
+            id: String(action || ''),
+            ms: Number(ms) || 0,
+            s: String(status || 'ok')
+        }
+        if (extra) record.x = String(extra)
+        const line = JSON.stringify(record)
+        try { console.log('[GW Usage] ' + line) } catch (e) { }
+        try {
+            const fs = getApp().FileSystem
+            const day = localDayKey(new Date())
+            const dir = ensureLogDir(fs)
+            if (!dir) throw new Error('日志目录不可用')
+            if (usageLogDay !== day) {
+                usageLogDay = day
+                pruneLogs(fs, day)
+            }
+            const file = chooseLogFile(fs, day, 'usage')
+            usageLogFile = file
+            if (!appendLogText(fs, file, line + '\r\n')) throw new Error('写入失败')
+            usageLogError = ''
+        } catch (e) {
+            usageLogError = (e && e.message) ? e.message : String(e)
+            try { console.warn('[GW Usage] 日志写入失败：' + usageLogError) } catch (err) { }
+        }
+    }
+
+    function getUsageLogStatus() {
+        return { dir: perfLogDir, file: usageLogFile, error: usageLogError }
     }
 
     function getPerfLogStatus() {
@@ -884,6 +922,8 @@
         cleanupTempFiles: cleanupTempFiles,
         perfLog: perfLog,
         getPerfLogStatus: getPerfLogStatus,
+        usageLog: usageLog,
+        getUsageLogStatus: getUsageLogStatus,
         getInstalledFonts: getInstalledFonts,
         invalidateRibbon: invalidateRibbon
     }

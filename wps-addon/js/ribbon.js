@@ -290,10 +290,17 @@
         }
         const started = Date.now()
         const slow = 200
-        function logIfSlow(extra) {
+        function logIfSlow(status) {
             const elapsed = Date.now() - started
-            if (api.perfLog && (extra || elapsed >= slow)) {
-                api.perfLog('Ribbon:' + control.Id, elapsed, extra)
+            const state = status || 'ok'
+            // 全量点击埋点，用于统计真实入口分布；慢操作再进 perf 日志
+            if (api.usageLog) {
+                let paragraphs = 0
+                try { paragraphs = Number(api.getDocument().Paragraphs.Count) || 0 } catch (e) { }
+                api.usageLog(control.Id, elapsed, state, 'paras=' + paragraphs)
+            }
+            if (api.perfLog && (state !== 'ok' || elapsed >= slow)) {
+                api.perfLog('Ribbon:' + control.Id, elapsed, state === 'ok' ? '' : state)
             }
         }
         try {

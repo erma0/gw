@@ -758,6 +758,15 @@
                 if (shouldCancel && (i === 0 || i % 200 === 0) && shouldCancel()) {
                     return { cancelled: true }
                 }
+                // 每 500 段让出一帧，长文档下进度窗不会冻住；让出期间文档被改动就放弃 XML 路径
+                if (i > 0 && i % 500 === 0) {
+                    await new Promise(function (resolve) { setTimeout(resolve, 0) })
+                    let liveText = ''
+                    try { liveText = global.GwDocXml.normalizeText(doc.Content.Text) } catch (e) { liveText = '' }
+                    if (liveText && liveText !== global.GwDocXml.normalizeText(session.textBefore)) {
+                        return fallback('edited-during-yield')
+                    }
+                }
                 const paragraph = paragraphs[i]
                 const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\a]/g, '').trim()
                 if (!text) continue
