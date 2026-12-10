@@ -90,7 +90,7 @@
                 'xml runs=' + changed.runs + ' fonts=' + changed.fonts +
                 ' paras=' + session.paragraphsBefore)
         }
-        return { changed: changed.runs + changed.fonts }
+        return { changed: changed.runs || changed.fonts }
     }
 
     function fontSwitch(oldFont, newFont, skipConfirm) {
