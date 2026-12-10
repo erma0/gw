@@ -28,8 +28,54 @@
         })
     }
 
+    function removeGhostCharsXml() {
+        if (!global.GwDocXml) return null
+        let session = null
+        try {
+            session = global.GwDocXml.open()
+            // 只改正文 w:t；图形仅意味着可能存在文本框，textNodes 已排除文本框内容
+            if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
+            const paragraphs = global.GwDocXml.paragraphs(session, true)
+            let count = 0
+            paragraphs.forEach(function (paragraph) {
+                const nodes = global.GwDocXml.textNodes(paragraph)
+                nodes.forEach(function (node) {
+                    const text = node.textContent || ''
+                    let cleaned = ''
+                    for (let i = 0; i < text.length; i++) {
+                        if (GHOST_CHARS.indexOf(text.charAt(i)) >= 0) count++
+                        else cleaned += text.charAt(i)
+                    }
+                    if (cleaned !== text) node.textContent = cleaned
+                })
+            })
+            if (!count) return 0
+            const expected = global.GwDocXml.fullText(session.documentNode)
+            global.GwDocXml.markDirty(session)
+            api.withUndo('删除幽灵字符', function () {
+                global.GwDocXml.write(session, expected)
+            })
+            return count
+        } catch (e) {
+            console.warn('XML 幽灵字符清理失败，回退逐段删除', e)
+            return null
+        }
+    }
+
     function removeGhostChars() {
         const doc = api.getDocument()
+        const xmlCount = removeGhostCharsXml()
+        if (xmlCount !== null) {
+            if (xmlCount) {
+                if (api.notifyQuick) api.notifyQuick('已删除 ' + xmlCount + ' 个幽灵字符')
+                else api.notify('已删除 ' + xmlCount + ' 个幽灵字符')
+            } else {
+                if (api.notifyQuick) api.notifyQuick('未发现幽灵字符')
+                else api.notify('未发现幽灵字符')
+            }
+            return { summary: '已删除 ' + xmlCount + ' 个幽灵字符' }
+        }
+
         const ranges = []
         let count = 0
         const total = doc.Paragraphs.Count || 0

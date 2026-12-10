@@ -84,6 +84,18 @@
         }
     }
 
+    async function withBulkAsync(name, action) {
+        const app = getApp()
+        let previous = true
+        try { previous = app.ScreenUpdating } catch (e) { }
+        try { app.ScreenUpdating = false } catch (e) { }
+        try {
+            return await withUndoAsync(name, action)
+        } finally {
+            try { app.ScreenUpdating = previous } catch (e) { }
+        }
+    }
+
     function setRangeFont(rangeFont, font) {
         if (!rangeFont || !font) return
         const general = getSettings().general || {}
@@ -162,10 +174,10 @@
         }
         try { app.Caption = message } catch (e) {
             notifyBaseCaption = null
-            return
+            return false
         }
         try { app.ScreenRefresh() } catch (e) { }
-        if (typeof setTimeout !== 'function') return
+        if (typeof setTimeout !== 'function') return true
         notifyTimer = setTimeout(function () {
             notifyTimer = null
             const base = notifyBaseCaption
@@ -173,6 +185,15 @@
             try { app.Caption = base } catch (e) { }
         }, typeof duration === 'number' ? duration : 2200)
         if (notifyTimer && typeof notifyTimer.unref === 'function') notifyTimer.unref()
+        return true
+    }
+
+    // 亚秒级操作不打开 HTML 提示窗，避免窗口首帧白屏；标题栏提示立即可见。
+    function notifyQuick(message, duration) {
+        if (!message) return
+        // WPS 的 Application.Caption 在主文档窗口不一定可见，优先用带标题的轻提示窗：
+        // 窗口标题在 HTML 加载前就能显示消息，正文随后补齐，不再是纯白框。
+        notify(message, duration, { showTitle: true })
     }
 
     const toastOpenedAt = {}
@@ -215,9 +236,11 @@
         }
     }
 
-    function notify(message, duration) {
+    function notify(message, duration, options) {
         if (!message) return
+        const opts = options || {}
         const ms = typeof duration === 'number' ? duration : 2200
+        const titleText = opts.showTitle ? String(message).slice(0, 60) : '提示'
         const storage = global.wps && global.wps.PluginStorage
         const docKey = getDocKey()
         if (!global.GW_MAIN_PAGE) {
@@ -246,8 +269,10 @@
                 }))
                 if (!open && now - (toastOpenedAt[docKey] || 0) > 600) {
                     toastOpenedAt[docKey] = now
-                    showDialog('/ui/toast.html?key=' + encodeURIComponent(docKey),
-                        '提示', 420, 72, { modal: false, hasCaption: false })
+                    showDialog('/ui/toast.html?key=' + encodeURIComponent(docKey) +
+                        '&text=' + encodeURIComponent(String(message).slice(0, 600)) +
+                        '&duration=' + ms,
+                        titleText, 420, 72, { modal: false, hasCaption: !!opts.showTitle })
                 }
                 return
             } catch (e) { }
@@ -308,7 +333,7 @@
                 showDialog('/ui/format-progress.html?job=' + encodeURIComponent(id) +
                     '&doc=' + encodeURIComponent(docKey) +
                     '&title=' + encodeURIComponent(title),
-                    title, 420, 180, { modal: opts.modal !== false, hasCaption: false })
+                    title, 420, 180, { modal: opts.modal !== false, hasCaption: true })
             } catch (e) {
                 opened = false
             }
@@ -332,7 +357,14 @@
         if (opts.delay === 0) update(0, lastTotal, lastText)
 
         try {
+            // 让进度窗先完成首帧绘制，再开始同步/半同步的文档操作
+            if (opened) {
+                const warmup = typeof opts.warmup === 'number' ? opts.warmup : 100
+                await new Promise(function (resolve) { setTimeout(resolve, warmup) })
+            }
+            const workStarted = Date.now()
             const result = await work({ update: update, isCancelled: isCancelled })
+            const workMs = Date.now() - workStarted
             if (isCancelled()) {
                 write('cancelled')
                 if (!opened) open()
@@ -340,6 +372,11 @@
                 return null
             }
             lastDone = lastTotal || lastDone
+            const totalMs = Date.now() - started
+            if (totalMs >= 200) {
+                perfLog('任务', totalMs,
+                    'name=' + title + ' work=' + workMs + ' wait=' + (totalMs - workMs))
+            }
             write('done', {
                 done: lastDone,
                 total: lastTotal,
@@ -556,34 +593,156 @@
         }
     }
 
-    const PERF_LOG_LINES = 200
-    const PERF_LOG_BYTES = 64 * 1024
+    const PERF_LOG_KEEP_DAYS = 7
+    const PERF_LOG_BUFFER_LINES = 200
+    const PERF_LOG_MAX_BYTES = 2 * 1024 * 1024
+    const PERF_LOG_BUFFER_KEY = 'gwPerfLogBuffer'
+    const perfBuffer = []
+    let perfLogDir = ''
+    let perfLogFile = ''
+    let perfLogDay = ''
+    let perfLogError = ''
+    let perfLogPruned = ''
+
+    function pad2(value) {
+        return value < 10 ? '0' + value : String(value)
+    }
+
+    function localDayKey(date) {
+        return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate())
+    }
+
+    function readLogText(fs, path) {
+        try {
+            if (typeof fs.readFileString === 'function') return fs.readFileString(path) || ''
+        } catch (e) { }
+        try {
+            if (typeof fs.readAsBinaryString === 'function') return fs.readAsBinaryString(path) || ''
+        } catch (e) { }
+        try {
+            if (typeof fs.ReadFile === 'function') return fs.ReadFile(path) || ''
+        } catch (e) { }
+        return ''
+    }
+
+    function ensureLogDir(fs) {
+        if (perfLogDir) return perfLogDir
+        const base = fs.tmpdir()
+        if (!base) return ''
+        const dir = joinPath(base, 'gw-addon-logs')
+        perfLogDir = dir
+        try {
+            if (typeof fs.Exists === 'function' && fs.Exists(dir)) return dir
+        } catch (e) { }
+        const names = ['Mkdir', 'mkdirSync', 'CreateFolder', 'CreateDirectory']
+        for (let i = 0; i < names.length; i++) {
+            const fn = fs[names[i]]
+            if (typeof fn !== 'function') continue
+            try {
+                fn.call(fs, dir)
+                return dir
+            } catch (e) { }
+        }
+        return dir
+    }
+
+    function appendLogText(fs, path, text) {
+        const appenders = ['AppendFile', 'appendFile', 'appendFileSync']
+        for (let i = 0; i < appenders.length; i++) {
+            const fn = fs[appenders[i]]
+            if (typeof fn !== 'function') continue
+            try {
+                if (fn.call(fs, path, text) !== false) return true
+            } catch (e) { }
+        }
+        const old = readLogText(fs, path)
+        const content = old + text
+        const writers = ['writeFileString', 'WriteFile', 'writeAsBinaryString']
+        for (let i = 0; i < writers.length; i++) {
+            const fn = fs[writers[i]]
+            if (typeof fn !== 'function') continue
+            try {
+                if (fn.call(fs, path, content) !== false) return true
+            } catch (e) { }
+        }
+        return false
+    }
+
+    function logFileSize(fs, path) {
+        try {
+            const stat = fs.stat(path)
+            return Number(stat && stat.size) || 0
+        } catch (e) {
+            return 0
+        }
+    }
+
+    function chooseLogFile(fs, day) {
+        const base = 'perf-' + day
+        let index = 1
+        let file = joinPath(perfLogDir, base + '.log')
+        while (logFileSize(fs, file) >= PERF_LOG_MAX_BYTES && index < 50) {
+            index++
+            file = joinPath(perfLogDir, base + '-' + index + '.log')
+        }
+        return file
+    }
+
+    function pruneLogs(fs, day) {
+        if (perfLogPruned === day) return
+        perfLogPruned = day
+        let names = []
+        try { names = fs.readdirSync(perfLogDir) || [] } catch (e) { return }
+        const cutoff = new Date()
+        cutoff.setDate(cutoff.getDate() - PERF_LOG_KEEP_DAYS)
+        const cutoffKey = localDayKey(cutoff)
+        names.forEach(function (name) {
+            const match = /^perf-(\d{4}-\d{2}-\d{2})(?:-\d+)?\.log$/.exec(name)
+            if (!match || match[1] >= cutoffKey) return
+            try { fs.Remove(joinPath(perfLogDir, name)) } catch (e) { }
+        })
+    }
+
+    function rememberPerfLine(line) {
+        perfBuffer.push(line)
+        if (perfBuffer.length > PERF_LOG_BUFFER_LINES) perfBuffer.shift()
+        try {
+            const storage = global.wps && global.wps.PluginStorage
+            if (storage) storage.setItem(PERF_LOG_BUFFER_KEY, perfBuffer.join('\r\n'))
+        } catch (e) { }
+    }
 
     function perfLog(name, ms, extra) {
         const line = new Date().toISOString() + ' ' + name + ' ' + ms + 'ms' +
             (extra ? ' ' + extra : '')
         try { console.log('[GW Perf] ' + line) } catch (e) { }
+        rememberPerfLine(line)
         try {
             const fs = getApp().FileSystem
-            const path = joinPath(fs.tmpdir(), 'gw-perf.log')
-            let old = ''
-            try {
-                old = (typeof fs.readFileString === 'function'
-                    ? fs.readFileString(path)
-                    : fs.readAsBinaryString(path)) || ''
-            } catch (e) { }
-            let lines = (old + '\r\n' + line).split(/\r?\n/).filter(function (item) {
-                return !!item
-            })
-            if (lines.length > PERF_LOG_LINES) lines = lines.slice(-PERF_LOG_LINES)
-            let content = lines.join('\r\n') + '\r\n'
-            while (content.length > PERF_LOG_BYTES && lines.length > 1) {
-                lines.shift()
-                content = lines.join('\r\n') + '\r\n'
+            const day = localDayKey(new Date())
+            const dir = ensureLogDir(fs)
+            if (!dir) throw new Error('日志目录不可用')
+            if (perfLogDay !== day) {
+                perfLogDay = day
+                pruneLogs(fs, day)
             }
-            if (typeof fs.writeFileString === 'function') fs.writeFileString(path, content)
-            else fs.writeAsBinaryString(path, content)
-        } catch (e) { }
+            const file = chooseLogFile(fs, day)
+            perfLogFile = file
+            if (!appendLogText(fs, file, line + '\r\n')) throw new Error('写入失败')
+            perfLogError = ''
+        } catch (e) {
+            perfLogError = (e && e.message) ? e.message : String(e)
+            try { console.warn('[GW Perf] 日志写入失败：' + perfLogError) } catch (err) { }
+        }
+    }
+
+    function getPerfLogStatus() {
+        return {
+            dir: perfLogDir,
+            file: perfLogFile,
+            error: perfLogError,
+            lines: perfBuffer.slice()
+        }
     }
 
     function cleanupTempFiles(maxAgeMs) {
@@ -600,7 +759,7 @@
 
         names.forEach(function (name) {
             const isTemp = /^(gw-pdf-|gw-image-|gw-export-).+\.(pdf|png|jpg)$/i.test(name)
-            if (!isTemp && name !== 'gw-perf.log') return
+            if (!isTemp) return
             const path = joinPath(dir, name)
             try {
                 if (maxAgeMs && typeof fs.stat === 'function') {
@@ -702,6 +861,7 @@
         withUndo: withUndo,
         withBulk: withBulk,
         withUndoAsync: withUndoAsync,
+        withBulkAsync: withBulkAsync,
         setFont: setFont,
         setRangeFont: setRangeFont,
         mmToPoints: mmToPoints,
@@ -712,6 +872,7 @@
         getDocKey: getDocKey,
         showError: showError,
         notify: notify,
+        notifyQuick: notifyQuick,
         runTask: runTask,
         flushPendingNotices: flushPendingNotices,
         openUrl: openUrl,
@@ -722,6 +883,7 @@
         showDialog: showDialog,
         cleanupTempFiles: cleanupTempFiles,
         perfLog: perfLog,
+        getPerfLogStatus: getPerfLogStatus,
         getInstalledFonts: getInstalledFonts,
         invalidateRibbon: invalidateRibbon
     }
@@ -734,6 +896,8 @@
     })
 
     global.GwApi = api
+    perfLog('插件加载', 0)
     startPendingPump()
     startDialogHeartbeat()
+
 })(window)

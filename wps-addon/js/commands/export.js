@@ -47,22 +47,26 @@
             Math.random().toString(36).slice(2, 8) + ext)
     }
 
-    function runExportTask(title, action) {
+    function runExportTask(title, action, options) {
         if (typeof api.runTask === 'function') {
-            return api.runTask({
+            return api.runTask(Object.assign({
                 title: title,
                 delay: 0,
+                warmup: 800,
                 cancelable: false,
-                doneText: title + '完成',
-                work: action
-            })
+                doneText: title + '完成'
+            }, options || {}, { work: action }))
         }
         try {
-            return action()
+            return action({ update: function () { }, isCancelled: function () { return false } })
         } catch (e) {
             api.showError(e, title + '失败')
             return null
         }
+    }
+
+    function nextFrame() {
+        return new Promise(function (resolve) { setTimeout(resolve, 0) })
     }
 
     function savePdfCopy() {
@@ -79,7 +83,10 @@
             return
         }
 
-        return runExportTask('PDF 副本', function () {
+        return runExportTask('PDF 副本', async function (ctx) {
+            const report = ctx && ctx.update ? ctx.update : function () { }
+            report(0, 0, 'WPS 正在生成 PDF，暂时无法取消')
+            await nextFrame()
             api.cleanupTempFiles(24 * 60 * 60 * 1000)
             const temp = tempPath('gw-export-', '.pdf')
             let exported = false
@@ -106,6 +113,7 @@
                 throw new Error('未能生成 PDF 副本，请确认文档已保存且当前 WPS 版本支持导出 PDF。')
             }
 
+            report(0, 0, '正在写入 PDF 副本…')
             const copied = copyFile(temp, output)
             remove(temp)
             if (!copied) {
@@ -113,7 +121,7 @@
             }
 
             return { summary: '已生成：' + output }
-        })
+        }, { total: 0, text: 'WPS 正在生成 PDF，暂时无法取消' })
     }
 
     function saveDocCopy() {
@@ -191,21 +199,25 @@
         const first = api.joinPath(dir, base + '_1.png')
         if (exists(first) && !confirm('同名图片已存在，是否覆盖？\n' + first + ' …')) return
 
-        return runExportTask('图片副本', function () {
+        return runExportTask('图片副本', async function (ctx) {
+            const report = ctx && ctx.update ? ctx.update : function () { }
             let failed = 0
             for (let i = 1; i <= total; i++) {
+                report(i, total, '正在导出第 ' + i + ' / ' + total + ' 页')
                 try {
                     pages.Item(i).SaveAsPNG(api.joinPath(dir, base + '_' + i + '.png'))
                 } catch (e) {
                     failed++
                     console.warn('导出第 ' + i + ' 页失败', e)
                 }
+                // 每 10 页让出一次事件循环，既能让进度窗重绘，也不明显拖慢导出
+                if (i % 10 === 0) await nextFrame()
             }
             if (failed) {
                 throw new Error('有 ' + failed + ' 页导出失败，请检查文档目录写入权限。')
             }
             return { summary: '已生成 ' + total + ' 张 PNG 图片：' + first + ' …' }
-        })
+        }, { total: total, text: '正在准备导出图片…' })
     }
 
     function saveCurrentPageImage() {
@@ -224,7 +236,8 @@
 
         try {
             getPages().Item(page).SaveAsPNG(output)
-            api.notify('已导出第 ' + page + ' 页：' + output)
+            if (api.notifyQuick) api.notifyQuick('已导出第 ' + page + ' 页：' + output)
+            else api.notify('已导出第 ' + page + ' 页：' + output)
             return
         } catch (e) {
             console.warn('原生当前页导出失败，改用当前页 PDF 导出', e)
@@ -262,30 +275,35 @@
             return
         }
 
-        api.cleanupTempFiles(24 * 60 * 60 * 1000)
-        const temp = tempPath('gw-image-', '.pdf')
-        let exported = false
-        try {
-            doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
-            exported = exists(temp)
-        } catch (e) {
-            console.warn('导出临时 PDF 失败', e)
-        }
+        return runExportTask('图片副本', async function (ctx) {
+            const report = ctx && ctx.update ? ctx.update : function () { }
+            report(0, 0, 'WPS 正在生成临时 PDF，暂时无法取消')
+            await nextFrame()
+            api.cleanupTempFiles(24 * 60 * 60 * 1000)
+            const temp = tempPath('gw-image-', '.pdf')
+            let exported = false
+            try {
+                doc.ExportAsFixedFormat(temp, api.ENUM.exportFormatPdf, false)
+                exported = exists(temp)
+            } catch (e) {
+                console.warn('导出临时 PDF 失败', e)
+            }
 
-        if (!exported) {
-            remove(temp)
-            api.showError(new Error('未能生成临时 PDF，请确认当前 WPS 版本支持导出 PDF。'), '图片副本生成失败')
-            return
-        }
+            if (!exported) {
+                remove(temp)
+                throw new Error('未能生成临时 PDF，请确认当前 WPS 版本支持导出 PDF。')
+            }
 
-        try {
-            api.showDialog('/ui/image-export.html?pdf=' + encodeURIComponent(temp) +
-                '&dir=' + encodeURIComponent(dir) + '&base=' + encodeURIComponent(base) + '&format=' + ext,
-                '图片副本', 420, 260)
-        } catch (e) {
-            remove(temp)
-            api.showError(e, '图片副本生成失败')
-        }
+            try {
+                api.showDialog('/ui/image-export.html?pdf=' + encodeURIComponent(temp) +
+                    '&dir=' + encodeURIComponent(dir) + '&base=' + encodeURIComponent(base) + '&format=' + ext,
+                    '图片副本', 420, 260)
+            } catch (e) {
+                remove(temp)
+                throw e
+            }
+            return { summary: 'PDF 已生成，正在转换为 ' + ext.toUpperCase() + ' 图片' }
+        }, { total: 0, text: 'WPS 正在生成临时 PDF，暂时无法取消' })
     }
 
     function ensureDir(dir) {

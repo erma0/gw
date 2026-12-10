@@ -26,10 +26,11 @@
         btnAlignRight: 'align-right',
         btnNumToText: 'arrow-right-left',
         btnDate: 'calendar-days',
-        btnBracket: 'brackets',
-        btnCheckbox: 'square',
         btnPdfImport: 'file-pdf',
         btnWordImport: 'file-plus',
+        btnExcelImport: 'file-spreadsheet',
+        btnIntervalLine: 'minus',
+        btnBindLine: 'ruler',
         btnFootSingle: 'rows-2',
         btnFootDouble: 'rows-3',
         btnRedHeaderSingle: 'flag',
@@ -50,6 +51,7 @@
         btnRemoveTrailingBlank: 'file-minus',
         btnRemoveGhost: 'ghost',
         btnAutoReplace: 'replace',
+        btnRestoreReplaceRules: 'rotate-ccw',
         btnGeneralSettings: 'sparkles',
         btnReplaceRules: 'replace',
         mnuCopy: 'file-text',
@@ -59,13 +61,19 @@
         btnFeedback: 'message-square',
         mnuFontPreset: 'replace',
         mnuNumberConvert: 'replace',
-        mnuFoot: 'rows-2',
-        mnuRedHeader: 'flag',
+        mnuInsertFile: 'file-plus',
+        mnuGongwenParts: 'flag',
+        mnuSymbols: 'omega',
+        mnuPageNumber: 'file-digit',
+        mnuAutoReplace: 'replace',
         mnuChineseLatin: 'languages',
         mnuClean: 'sparkles',
         btnCleanGuide: 'wand-sparkles',
         mnuSecurity: 'shield-check',
         mnuHelp: 'circle-help',
+        'clean.bracketsToSix': 'brackets',
+        'clean.bracketsToSquare': 'brackets',
+        'clean.bracketsToAscii': 'brackets',
         'clean.removeAllSpaces': 'eraser',
         'clean.removeSelectionSpaces': 'eraser',
         'clean.reflowParagraphs': 'wrap-text',
@@ -88,10 +96,10 @@
         'clean.removeFooters': 'panel-bottom-close',
         'security.protectDocument': 'shield-check',
         'security.unprotectDocument': 'shield-off',
-        'security.setOpenPassword': 'key-round',
-        'security.clearOpenPassword': 'key-round',
-        'security.setWritePassword': 'key',
-        'security.clearWritePassword': 'key'
+        'security.setOpenPassword': 'lock',
+        'security.clearOpenPassword': 'lock-open',
+        'security.setWritePassword': 'lock',
+        'security.clearWritePassword': 'lock-open'
     }
 
     const ACTIONS = {
@@ -104,6 +112,7 @@
         btnDlgPage: function () { global.GwLayout.openSettings('page') },
         btnGeneralSettings: function () { global.GwLayout.openGeneralSettings() },
         btnReplaceRules: function () { global.GwLayout.openReplaceSettings() },
+        btnRestoreReplaceRules: function () { global.GwClean.resetReplaceRules() },
 
         btnH1: function () { global.GwHeading.setLevel(1) },
         btnH2: function () { global.GwHeading.setLevel(2) },
@@ -132,8 +141,12 @@
         btnDate: function () { global.GwInsert.insertDate() },
         btnBracket: function () { global.GwInsert.insertBracketPair() },
         btnCheckbox: function () { global.GwInsert.insertCheckbox() },
+        btnNoteMark: function () { global.GwInsert.insertNoteMark() },
         btnPdfImport: function () { global.GwObjects.openPdfImport() },
         btnWordImport: function () { global.GwInsert.insertWordFiles() },
+        btnExcelImport: function () { global.GwInsert.insertExcelFile() },
+        btnIntervalLine: function () { global.GwInsert.insertIntervalLine() },
+        btnBindLine: function () { global.GwInsert.insertBindLine() },
         btnFootSingle: function () { global.GwInsert.insertSingleFootTable() },
         btnFootDouble: function () { global.GwInsert.insertDoubleFootTable() },
         btnRedHeaderSingle: function () { global.GwInsert.insertRedHeaderSingle() },
@@ -156,14 +169,7 @@
 
         btnRemoveTrailingBlank: function () { global.GwQuick.removeTrailingBlankPage() },
         btnRemoveGhost: function () { global.GwQuick.removeGhostChars() },
-        btnAutoReplace: function () {
-            const saved = global.GwSettings.get().replaceRules || []
-            if (!saved.length) {
-                global.GwLayout.openReplaceSettings()
-                return
-            }
-            global.GwClean.autoReplace()
-        },
+        btnAutoReplace: function () { global.GwClean.autoReplace() },
 
         btnPdf: function () { global.GwExport.savePdfCopy() },
         btnDoc: function () { global.GwExport.saveDocCopy() },
@@ -195,6 +201,9 @@
         removeChineseLatinSpace: 'removeSpaceBetweenChineseAndLatin',
         punctuationToChinese: 'punctuationToChinese',
         punctuationToEnglish: 'punctuationToEnglish',
+        bracketsToSix: 'convertBracketsToSix',
+        bracketsToSquare: 'convertBracketsToSquare',
+        bracketsToAscii: 'convertBracketsToAscii',
         removeHeaders: 'clearHeaders',
         removeFooters: 'clearFooters'
     }

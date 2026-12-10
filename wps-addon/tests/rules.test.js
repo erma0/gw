@@ -52,9 +52,31 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.body.paragraph.spaceAfter, 0)
 })
 
+test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
+    const { rules } = loadRules()
+    const xml = [{}, { numbered: true }, {}]
+    const doc = {
+        Paragraphs: {
+            Count: 3,
+            Item(index) {
+                return { Range: { ListFormat: { ListString: index === 2 ? '一、' : '' } } }
+            }
+        }
+    }
+    const result = rules.readNumberingListStrings(doc, xml, function (paragraph) {
+        return !!paragraph.numbered
+    })
+    assert.equal(result.error, '')
+    assert.equal(result.numbered, 1)
+    assert.equal(result.map[1], '一、')
+
+    const shortDoc = { Paragraphs: { Count: 2, Item() { return { Range: { ListFormat: { ListString: '' } } } } } }
+    const mismatch = rules.readNumberingListStrings(shortDoc, xml, function () { return true })
+    assert.match(mismatch.error, /numbering-count-mismatch:3\/2/)
+})
+
 test('段落信息：清理控制符并读取自动编号', () => {
     const { rules } = loadRules()
-
     const info = rules.getParagraphInfo({
         Range: { Text: '总体要求\r\a', ListFormat: { ListString: '一、' } }
     })

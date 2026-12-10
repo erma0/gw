@@ -1,0 +1,363 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { DOMParser, XMLSerializer } = require('@xmldom/xmldom')
+const { createSandbox, loadScript } = require('./helpers/load-addon')
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml'
+const PKG = 'http://schemas.microsoft.com/office/2006/xmlPackage'
+
+function documentXml(body, withDeclaration) {
+    return (withDeclaration === false ? '' : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>') +
+        '<w:document xmlns:w="' + W + '" xmlns:w14="' + W14 + '">' +
+        '<w:body>' + body + '</w:body></w:document>'
+}
+
+function loadDoc(raw) {
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() {
+                return { Content: { WordOpenXML: raw, Text: '' } }
+            },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    return { xml: sandbox.GwDocXml, session: sandbox.GwDocXml.open() }
+}
+
+function p(text, attrs) {
+    return '<w:p' + (attrs || '') + '><w:r><w:t>' + text + '</w:t></w:r></w:p>'
+}
+
+test('回归矩阵：纯文本段落走快路径且文本可往返', () => {
+    const raw = documentXml(p('第一段') + p('第二段'))
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    assert.equal(xml.fullText(session.documentNode), '第一段\n第二段')
+    const result = xml.transformText(session, function (text) {
+        return { text: text.replace('第一段', '已替换'), count: 1 }
+    })
+    assert.equal(result.changes, 1)
+    assert.equal(xml.fullText(session.documentNode), '已替换\n第二段')
+})
+
+test('回归矩阵：w14:paraId/textId 不触发风险且序列化保留', () => {
+    const raw = documentXml(
+        p('第一段', ' w14:paraId="12345678" w14:textId="9ABCDEF0"') +
+        p('第二段', ' w14:paraId="87654321" w14:textId="0FEDCBA9"')
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /w14:paraId="12345678"/)
+    assert.match(serialized, /w14:textId="9ABCDEF0"/)
+    xml.transformText(session, function (text) {
+        return { text: text.replace('第二段', '第二段改'), count: 1 }
+    })
+    assert.match(xml.serialize(session), /w14:paraId="12345678"/)
+})
+
+test('回归矩阵：表格段落只在 includeTables 时进入段落列表', () => {
+    const raw = documentXml(
+        '<w:tbl><w:tblPr/><w:tblGrid/>' +
+        '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + p('合并单元格') + '</w:tc></w:tr>' +
+        '<w:tr><w:tc>' + p('普通单元格') + '</w:tc></w:tr>' +
+        '</w:tbl>' + p('表格后正文')
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    assert.equal(xml.paragraphs(session, false).length, 1)
+    assert.equal(xml.paragraphs(session, true).length, 3)
+    assert.match(xml.serialize(session), /gridSpan w:val="2"/)
+    xml.transformText(session, function (text) {
+        return { text: text.replace('合并单元格', '合并单元格改'), count: 1 }
+    })
+    assert.equal(xml.fullText(session.documentNode).indexOf('合并单元格改') >= 0, true)
+})
+
+test('回归矩阵：内容控件不触发风险且文本可变换', () => {
+    const raw = documentXml(
+        '<w:sdt><w:sdtPr/><w:sdtContent>' + p('控件内文字') + '</w:sdtContent></w:sdt>' +
+        p('正文')
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    const result = xml.transformText(session, function (text) {
+        return { text: text.replace('控件内文字', '控件内文字改'), count: 1 }
+    })
+    assert.equal(result.changes, 1)
+    assert.equal(xml.fullText(session.documentNode).indexOf('控件内文字改') >= 0, true)
+})
+
+test('回归矩阵：批注范围触发风险并回退', () => {
+    const raw = documentXml(
+        '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>批注文字</w:t></w:r>' +
+        '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+})
+
+test('回归矩阵：修订标记触发风险并回退', () => {
+    const raw = documentXml(
+        '<w:p><w:ins w:id="1" w:author="测试"><w:r><w:t>插入的文字</w:t></w:r></w:ins>' +
+        '<w:del w:id="2" w:author="测试"><w:r><w:delText>删除的文字</w:delText></w:r></w:del></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+})
+
+test('回归矩阵：域代码触发风险并回退', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+        '<w:r><w:instrText> PAGE </w:instrText></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+        '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+})
+
+test('回归矩阵：图形/图片触发风险并回退', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        '<wp:extent cx="100" cy="100"/></wp:inline></w:drawing></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+})
+
+test('回归矩阵：文本框内部段落不进入列表，也不参与全文文本', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        '<w:txbxContent>' + p('框内文字') + '</w:txbxContent>' +
+        '</wp:inline></w:drawing></w:r><w:r><w:t>框外文字</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+    const paras = xml.paragraphs(session, true)
+    assert.equal(paras.length, 1)
+    assert.equal(xml.fullText(session.documentNode).indexOf('框内文字'), -1)
+})
+
+test('回归矩阵：标题自动编号被识别，普通段落不误判', () => {
+    const numbered = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
+        '<w:r><w:t>自动编号标题</w:t></w:r></w:p>'
+    const raw = documentXml(numbered + p('普通段落'))
+    const { xml, session } = loadDoc(raw)
+    const paragraphs = xml.paragraphs(session, true)
+    assert.equal(xml.hasNumbering(paragraphs[0]), true)
+    assert.equal(xml.hasNumbering(paragraphs[1]), false)
+})
+
+test('回归矩阵：包模式下只改 document.xml，页眉部件保持原样', () => {
+    const raw = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<pkg:package xmlns:pkg="' + PKG + '">' +
+        '<pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">' +
+        '<pkg:xmlData>' + documentXml(p('正文'), false) + '</pkg:xmlData></pkg:part>' +
+        '<pkg:part pkg:name="/word/header1.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml">' +
+        '<pkg:xmlData><w:hdr xmlns:w="' + W + '">' + p('页眉文字') + '</w:hdr></pkg:xmlData></pkg:part>' +
+        '</pkg:package>'
+    const { xml, session } = loadDoc(raw)
+    assert.equal(session.packageMode, true)
+    assert.equal(xml.fullText(session.documentNode), '正文')
+    xml.transformText(session, function (text) {
+        return { text: text.replace('正文', '正文改'), count: 1 }
+    })
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /页眉文字/)
+    assert.match(serialized, /正文改/)
+})
+
+test('回归矩阵：分节符不触发风险，序列化保留 sectPr', () => {
+    const raw = documentXml(
+        p('第一节') +
+        '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>' +
+        p('第二节')
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    assert.match(xml.serialize(session), /sectPr/)
+    assert.equal(xml.paragraphs(session, true).length, 3)
+})
+
+test('回归矩阵：书签不触发风险，文本变换后书签仍在', () => {
+    const raw = documentXml(
+        '<w:p><w:bookmarkStart w:id="0" w:name="锚点"/><w:r><w:t>书签文字</w:t></w:r>' +
+        '<w:bookmarkEnd w:id="0"/></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    xml.transformText(session, function (text) {
+        return { text: text.replace('书签文字', '书签文字改'), count: 1 }
+    })
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /bookmarkStart/)
+    assert.match(serialized, /书签文字改/)
+})
+
+test('回归矩阵：超链接节点不触发风险，文本变换保留链接容器', () => {
+    const raw = documentXml(
+        '<w:p><w:hyperlink w:anchor="目标"><w:r><w:t>链接文字</w:t></w:r></w:hyperlink></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), false)
+    xml.transformText(session, function (text) {
+        return { text: text.replace('链接文字', '链接文字改'), count: 1 }
+    })
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /w:hyperlink/)
+    assert.match(serialized, /链接文字改/)
+})
+
+test('回归矩阵：批注、修订、域、图形混合时整体回退', () => {
+    const raw = documentXml(
+        '<w:p><w:commentRangeStart w:id="0"/><w:ins w:id="1" w:author="测试"><w:r><w:t>修订</w:t></w:r></w:ins>' +
+        '<w:r><w:instrText> PAGE </w:instrText></w:r>' +
+        '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        '<wp:extent cx="100" cy="100"/></wp:inline></w:drawing></w:r>' +
+        '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+})
+
+test('回归矩阵：图片与批注可以放行，修订和域仍需显式选项', () => {
+    const raw = documentXml(
+        '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>批注文字</w:t></w:r>' +
+        '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        '<wp:extent cx="100" cy="100"/></wp:inline></w:drawing></w:r>' +
+        '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true }), false)
+    assert.equal(xml.hasRiskyMarkup(session, { allowComments: true }), true)
+})
+
+test('回归矩阵：修订、域、图形、批注全部放行时不再触发风险', () => {
+    const raw = documentXml(
+        '<w:p><w:commentRangeStart w:id="0"/><w:ins w:id="1" w:author="测试"><w:r><w:t>修订</w:t></w:r></w:ins>' +
+        '<w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:r>' +
+        '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        '<wp:extent cx="100" cy="100"/></wp:inline></w:drawing></w:r>' +
+        '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session, {
+        allowRevisions: true,
+        allowComments: true,
+        allowFields: true,
+        allowDrawings: true
+    }), false)
+})
+
+test('回归矩阵：文本变换跳过修订、简单域和文本框内文字', () => {
+    const raw = documentXml(
+        '<w:p><w:ins w:id="1" w:author="测试"><w:r><w:t>修订文字</w:t></w:r></w:ins>' +
+        '<w:fldSimple w:instr=" PAGE "><w:r><w:t>域结果</w:t></w:r></w:fldSimple>' +
+        '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        '<w:txbxContent>' + p('框内文字') + '</w:txbxContent></wp:inline></w:drawing></w:r>' +
+        '<w:r><w:t>正文文字</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const result = xml.transformText(session, function (text) {
+        return { text: text.replace('文字', '文字改'), count: 1 }
+    })
+    assert.equal(result.changes, 1)
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /修订文字/)
+    assert.match(serialized, /域结果/)
+    assert.match(serialized, /框内文字/)
+    assert.match(serialized, /正文文字改/)
+})
+
+test('回归矩阵：OLE 对象默认不放行，需显式 allowObjects', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:object><w:embedSysData/></w:object></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.hasRiskyMarkup(session), true)
+    assert.equal(xml.hasRiskyMarkup(session, { allowObjects: true }), false)
+})
+
+test('回归矩阵：识别目录/交叉引用/题注域，普通 PAGE 域不算复杂域', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:instrText> TOC \\o "1-3" \\h </w:instrText></w:r>' +
+        '<w:r><w:instrText> PAGE </w:instrText></w:r>' +
+        '<w:r><w:instrText> PAGEREF _Ref123 \\h </w:instrText></w:r>' +
+        '<w:fldSimple w:instr=" REF _Ref123 \\h "><w:r><w:t>引用结果</w:t></w:r></w:fldSimple>' +
+        '<w:r><w:instrText> SEQ 图 </w:instrText></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.complexFieldTypes(session).sort().join(','), 'PAGEREF,REF,SEQ,TOC')
+})
+
+test('段前段后距：规则磅值按 1/20 磅写入 XML', () => {
+    const raw = documentXml(p('正文'))
+    const { xml, session } = loadDoc(raw)
+    const paragraph = xml.paragraphs(session, true)[0]
+    xml.applyParagraph(paragraph, {
+        paragraph: { spaceBefore: 6, spaceAfter: 3 }
+    }, null, true, '', false)
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /<w:spacing[^>]*w:before="120"/)
+    assert.match(serialized, /<w:spacing[^>]*w:after="60"/)
+})
+
+test('零变化：同一规则二次施加不改 DOM、返回 false', () => {
+    const raw = documentXml(p('正文') + p('第二段'))
+    const { xml, session } = loadDoc(raw)
+    const rule = {
+        paragraph: { alignment: 3, firstLineIndent: 2, spaceBefore: 0, spaceAfter: 0, outlineLevel: 10 }
+    }
+    const font = { name: '仿宋_GB2312', size: 16, bold: false, italic: false }
+    const paragraphs = xml.paragraphs(session, true)
+    const first = xml.applyParagraph(paragraphs[0], rule, font, false, '', false)
+    assert.equal(first, true)
+    const afterFirst = xml.serialize(session)
+    const second = xml.applyParagraph(paragraphs[0], rule, font, false, '', false)
+    assert.equal(second, false)
+    assert.equal(xml.serialize(session), afterFirst)
+})
+
+test('写回文本口径：表格单元格、软换行、分页符与 COM 文本归一', () => {
+    const { xml } = loadDoc(documentXml(p('正文')))
+    assert.equal(
+        xml.normalizeText('第一段\r第二段\r\a单元格\r\v换行\f分页\u2011连字符\r'),
+        '第一段\n第二段\n单元格\n\n换行\n分页-连字符'
+    )
+})
+
+test('零变化跳写回：dirty=false 且显式要求时不再调用 InsertXML', () => {
+    const raw = documentXml(p('正文'))
+    const calls = []
+    const doc = {
+        Paragraphs: { Count: 1, Item() { return { Range: { Text: '正文\r' } } } },
+        Content: {
+            Text: '正文\r',
+            WordOpenXML: raw,
+            InsertXML(xml) { calls.push(xml) }
+        },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    const result = sandbox.GwDocXml.write(session, '正文', { skipIfUnchanged: true })
+    assert.equal(result.skipped, true)
+    assert.equal(calls.length, 0)
+})

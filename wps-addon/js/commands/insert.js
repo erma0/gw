@@ -18,6 +18,22 @@
         insertText('□')
     }
 
+    function insertNoteMark() {
+        insertText('※')
+    }
+
+    function insertIntervalLine() {
+        api.withBulk('插入间隔线', function () {
+            const selection = api.getSelection()
+            selection.TypeText('\r')
+            const paragraph = selection.Paragraphs.Item(1)
+            const border = paragraph.Format.Borders.Item(-3)
+            border.LineStyle = api.ENUM.lineStyleSingle
+            border.LineWidth = api.ENUM.lineWidth225pt
+            border.Color = api.ENUM.colorRed
+        })
+    }
+
     function insertFootTable(rows) {
         api.withBulk(rows > 1 ? '插入双行版记' : '插入单行版记', function () {
             const doc = api.getDocument()
@@ -125,6 +141,65 @@
         }
         work()
         if (failed) api.notify('有 ' + failed + ' 个 Word 文件插入失败')
+    }
+
+    function baseName(path) {
+        return String(path).replace(/^.*[\\\/]/, '').replace(/\.[^.]+$/, '')
+    }
+
+    function fitShapeWidth(shape, selection) {
+        try {
+            const page = selection.PageSetup
+            const maxWidth = page.PageWidth - page.LeftMargin - page.RightMargin
+            if (shape.Width > maxWidth) {
+                const ratio = maxWidth / shape.Width
+                shape.Width = maxWidth
+                shape.Height = shape.Height * ratio
+            }
+        } catch (e) { }
+    }
+
+    function insertExcelFile() {
+        const files = pickFiles('选择 Excel 文件', 'Excel 工作簿', '*.xlsx;*.xls')
+        if (!files.length) return
+
+        let failed = 0
+        api.withBulk('插入 Excel 文件', function () {
+            const selection = api.getSelection()
+            for (let i = 0; i < files.length; i++) {
+                try {
+                    if (i > 0) {
+                        try { selection.Collapse(0) } catch (e) { }
+                        selection.TypeText('\r')
+                    }
+                    const classType = /\.xls$/i.test(files[i]) ? 'Excel.Sheet.8' : 'Excel.Sheet.12'
+                    const label = baseName(files[i])
+                    let shape = null
+                    try {
+                        if (selection.InlineShapes && typeof selection.InlineShapes.AddOLEObject === 'function') {
+                            shape = selection.InlineShapes.AddOLEObject(classType, files[i], false, false, '', 0, label)
+                        }
+                    } catch (e) {
+                        console.warn('InlineShapes 嵌入 Excel 失败，改用浮动对象', e)
+                    }
+                    if (!shape) {
+                        shape = api.getDocument().Shapes.AddOLEObject(classType, files[i], false, false, '', 0, label)
+                    }
+                    if (!shape) {
+                        // 最后回退为普通插入：部分 WPS 版本不支持 Excel OLE，会退化成表格
+                        selection.Range.InsertFile(files[i], undefined, false, false, false)
+                    } else {
+                        fitShapeWidth(shape, selection)
+                    }
+                } catch (e) {
+                    failed++
+                    console.warn('插入 Excel 文件失败：' + files[i], e)
+                }
+            }
+        })
+        if (failed) {
+            api.notify('有 ' + failed + ' 个 Excel 文件嵌入失败，可用“插入 → 对象”手动插入')
+        }
     }
 
     function insertText(text) {
@@ -282,15 +357,97 @@
         insertRedHeader(true)
     }
 
+    const REL_H_PAGE = 1
+    const REL_H_COLUMN = 2
+    const REL_V_PAGE = 1
+    const REL_V_PARAGRAPH = 2
+
+    function addShapeLine(left, top, width, height, weight, color, dash, hPos, vPos) {
+        const selection = api.getSelection()
+        const shapes = api.getDocument().Shapes
+        const line = shapes.AddLine(0, 0, width, height, selection.Range)
+        try { line.RelativeHorizontalPosition = hPos } catch (e) { }
+        try { line.RelativeVerticalPosition = vPos } catch (e) { }
+        try { line.Left = left } catch (e) { }
+        try { line.Top = top } catch (e) { }
+        try { line.Line.Weight = weight } catch (e) { }
+        try { line.Line.ForeColor.RGB = color } catch (e) { }
+        try { line.Line.DashStyle = dash } catch (e) { }
+        return line
+    }
+
+    function groupShapeLines(lines) {
+        if (!lines || lines.length < 2) return null
+        try {
+            const shapes = api.getDocument().Shapes
+            const names = lines.map(function (line) { return line.Name }).join(',')
+            const range = shapes.Range(names)
+            if (range && typeof range.Group === 'function') return range.Group()
+        } catch (e) {
+            console.warn('函线组合失败，保留独立线条', e)
+        }
+        return null
+    }
+
+    function deleteShapeLines(lines) {
+        ;(lines || []).forEach(function (line) {
+            try { line.Delete() } catch (e) { }
+        })
+    }
+
+    function insertBindLine() {
+        api.withBulk('插入装订线', function () {
+            // 原版：页面左边缘 5mm，两段各 10mm，上段 70–80mm、下段 215–225mm
+            const x = 14.17
+            const y1 = 198.43
+            const y2 = 609.45
+            const length = 28.35
+            const lines = []
+            try {
+                lines.push(addShapeLine(x, y1, 0, length, 0.5, 0, 5, REL_H_PAGE, REL_V_PAGE))
+                lines.push(addShapeLine(x, y2, 0, length, 0.5, 0, 5, REL_H_PAGE, REL_V_PAGE))
+                groupShapeLines(lines)
+            } catch (e) {
+                deleteShapeLines(lines)
+                throw e
+            }
+        })
+    }
+
+    function insertLetterLineBorder(isTop) {
+        const selection = api.getSelection()
+        selection.TypeText('\r')
+        const paragraph = selection.Paragraphs.Item(1)
+        const border = paragraph.Format.Borders.Item(isTop ? -1 : -3)
+        border.LineStyle = api.ENUM.lineStyleSingle
+        border.LineWidth = api.ENUM.lineWidth225pt
+        border.Color = api.ENUM.colorRed
+    }
+
     function insertLetterLine(isTop) {
-        api.withBulk(isTop ? '插入上函线' : '插入下函线', function () {
-            const selection = api.getSelection()
-            selection.TypeText('\r')
-            const paragraph = selection.Paragraphs.Item(1)
-            const border = paragraph.Format.Borders.Item(isTop ? -1 : -3)
-            border.LineStyle = api.ENUM.lineStyleSingle
-            border.LineWidth = api.ENUM.lineWidth225pt
-            border.Color = api.ENUM.colorRed
+        const name = isTop ? '插入函线（上沿）' : '插入函线（下沿）'
+        api.withBulk(name, function () {
+            const width = 481.9
+            const gap = 2.6
+            const lines = []
+            try {
+                // 原版：170mm 宽，粗 2pt + 细 0.75pt，间隔 2.6pt
+                if (isTop) {
+                    // 上沿锚定栏、段落；水平 -2.27pt，垂直 9.41pt
+                    lines.push(addShapeLine(-2.27, 9.41, width, 0, 2, api.ENUM.colorRed, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
+                    lines.push(addShapeLine(-2.27, 9.41 + gap, width, 0, 0.75, api.ENUM.colorRed, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
+                } else {
+                    // 下沿锚定页面；水平 2mm、垂直 270mm
+                    lines.push(addShapeLine(5.67, 765.35, width, 0, 2, api.ENUM.colorRed, 1, REL_H_PAGE, REL_V_PAGE))
+                    lines.push(addShapeLine(5.67, 765.35 + gap, width, 0, 0.75, api.ENUM.colorRed, 1, REL_H_PAGE, REL_V_PAGE))
+                }
+                groupShapeLines(lines)
+            } catch (e) {
+                deleteShapeLines(lines)
+                console.warn('图形函线失败，退化为段落边框', e)
+                insertLetterLineBorder(isTop)
+                api.notify('当前 WPS 不支持图形函线，已退化为段落边框')
+            }
         })
     }
 
@@ -341,7 +498,11 @@
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
         insertCheckbox: insertCheckbox,
+        insertNoteMark: insertNoteMark,
+        insertIntervalLine: insertIntervalLine,
+        insertBindLine: insertBindLine,
         insertWordFiles: insertWordFiles,
+        insertExcelFile: insertExcelFile,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
         insertText: insertText,

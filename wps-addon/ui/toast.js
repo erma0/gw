@@ -1,6 +1,8 @@
 (function (global) {
     const params = new URLSearchParams(global.location.search)
     const docKey = params.get('key') || 'default'
+    const initialText = params.get('text') || ''
+    const initialDuration = Number(params.get('duration')) || 2200
     const KEY = 'gwToast:' + docKey
     const OPEN_KEY = 'gwToastOpen:' + docKey
     const SEEN_KEY = 'gwToastSeen:' + docKey
@@ -61,6 +63,10 @@
         heartbeat(false)
         const payload = readPayload()
         if (!payload) {
+            if (initialText && Date.now() < displayUntil) {
+                setTimeout(tick, 100)
+                return
+            }
             close()
             return
         }
@@ -86,5 +92,13 @@
             }
         } catch (e) { }
     })
+    if (initialText) {
+        render({
+            id: 'initial',
+            text: initialText,
+            duration: initialDuration,
+            expire: Date.now() + initialDuration
+        })
+    }
     tick()
 })(window)

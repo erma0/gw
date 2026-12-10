@@ -60,7 +60,8 @@
             $('status').textContent = doneText + summary + (seconds ? '，耗时 ' + seconds + ' 秒' : '')
             setTimeout(closeWindow, 1600)
         } else if (state === 'skipped') {
-            closeWindow()
+            $('status').textContent = job.text || '文档已是目标格式，未写回'
+            setTimeout(closeWindow, 1200)
         } else if (state === 'cancelled') {
             $('status').textContent = job.cancelText || '已取消'
             setTimeout(closeWindow, 700)

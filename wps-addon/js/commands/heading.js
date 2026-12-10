@@ -269,6 +269,70 @@
         api.getDocument().Range(start, start + length).Text = text
     }
 
+    function replacePrefixInXml(paragraph, length, text) {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.textNodes !== 'function') return false
+        const nodes = xml.textNodes(paragraph)
+        if (!nodes.length) return false
+        const firstText = nodes[0].textContent || ''
+        // 前缀跨越制表符或拆到多个 run 时，不强行拼，交给旧路径
+        const original = xml.paragraphText(paragraph)
+        if (!original.slice(0, length) || firstText.indexOf(original.slice(0, length)) !== 0) return false
+        let remaining = length
+        let first = true
+        for (let i = 0; i < nodes.length && remaining > 0; i++) {
+            const nodeText = nodes[i].textContent || ''
+            if (remaining >= nodeText.length) {
+                nodes[i].textContent = first ? text : ''
+                remaining -= nodeText.length
+                first = false
+            } else {
+                nodes[i].textContent = (first ? text : '') + nodeText.slice(remaining)
+                remaining = 0
+                first = false
+            }
+        }
+        return remaining === 0
+    }
+
+    function correctNumbersXml() {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function') return null
+        const started = Date.now()
+        try {
+            const session = xml.open()
+            if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
+                api.perfLog('标题编号修正', 0, 'XML跳过 risky')
+                return null
+            }
+            const paragraphs = xml.paragraphs(session, true)
+            let changed = 0
+            let autoSkipped = 0
+            for (let i = 0; i < paragraphs.length; i++) {
+                const paragraph = paragraphs[i]
+                if (xml.hasNumbering(paragraph)) {
+                    autoSkipped++
+                    continue
+                }
+                const text = xml.paragraphText(paragraph)
+                const fixed = normalizeManualNumber(text)
+                if (!fixed || fixed.text === text.slice(0, fixed.length)) continue
+                if (!replacePrefixInXml(paragraph, fixed.length, fixed.text)) return null
+                changed++
+            }
+            if (!changed) return { changed: 0, autoSkipped: autoSkipped }
+            const expected = xml.fullText(session.documentNode)
+            xml.markDirty(session)
+            xml.write(session, expected)
+            api.perfLog('标题编号修正', Date.now() - started,
+                'XML changed=' + changed + ' auto=' + autoSkipped)
+            return { changed: changed, autoSkipped: autoSkipped }
+        } catch (e) {
+            api.perfLog('标题编号修正回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        }
+    }
+
     function chineseToNumber(text) {
         if (/^\d+$/.test(text)) return Number(text)
         const digits = { '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
@@ -351,6 +415,19 @@
 
     function correctNumbers() {
         if (!confirm('将检查并修正全文中的手工标题编号，是否继续？')) return
+
+        const xmlResult = correctNumbersXml()
+        if (xmlResult) {
+            if (!xmlResult.changed) {
+                api.notify(xmlResult.autoSkipped
+                    ? '未发现需要修正的手工编号，自动编号由列表模板控制'
+                    : '未发现需要修正的编号')
+            } else {
+                api.notify('已修正 ' + xmlResult.changed + ' 处标题编号')
+            }
+            return
+        }
+
         const doc = api.getDocument()
         let changed = 0
         let autoSkipped = 0

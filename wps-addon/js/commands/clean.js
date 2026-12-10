@@ -20,21 +20,30 @@
         api.notify(message)
     }
 
-    function runLongTask(title, action) {
-        if (batchDepth > 0 || typeof api.runTask !== 'function') return action()
-        return api.runTask({
+    // 1–3 秒内的操作不弹 HTML 窗，标题栏提示不会白屏
+    function notifyQuick(message) {
+        if (batchDepth > 0) return
+        if (api.notifyQuick) api.notifyQuick(message)
+        else api.notify(message)
+    }
+
+    function runLongTask(title, action, options) {
+        if (batchDepth > 0 || typeof api.runTask !== 'function') return action({ update: function () { } })
+        return api.runTask(Object.assign({
             title: title,
             delay: 0,
             cancelable: false,
             doneText: title + '完成',
             work: action
-        })
+        }, options || {}))
     }
 
     function runBatch(actions) {
         if (!actions || !actions.length) {
             return { done: 0, failed: 0, errors: [], timings: [], totalMs: 0 }
         }
+        const xmlResult = runBatchXml(actions)
+        if (xmlResult) return xmlResult
         batchDepth++
         suppressConfirm = true
         let done = 0
@@ -69,16 +78,286 @@
         const totalMs = Date.now() - started
         if (api.perfLog) {
             api.perfLog('清理向导', totalMs, done + '项成功/' + errors.length + '项失败')
+            if (timings.length) {
+                api.perfLog('清理向导明细', totalMs, timings.map(function (item) {
+                    return item.name + '=' + item.ms + (item.failed ? '!' : '')
+                }).join(' '))
+            }
         }
         return { done: done, failed: errors.length, errors: errors, timings: timings, totalMs: totalMs }
     }
 
-    const DEFAULT_RULES = [
-        { wildcard: true, find: '\\[([0-9]{1,4})\\]', replace: '〔\\1〕' },
-        { wildcard: true, find: '【([0-9]{1,4})】', replace: '〔\\1〕' },
-        { wildcard: false, find: '...', replace: '……' },
-        { wildcard: false, find: '---', replace: '——' }
+    const XML_BATCH_ACTIONS = {
+        removeAllSpaces: true,
+        removeParagraphLeadingSpaces: true,
+        removeEmptyLines: true,
+        removePageBreaks: true,
+        removeHyperlinks: true,
+        punctuationToChinese: true,
+        punctuationToEnglish: true
+    }
+
+    const PUNCTUATION_EN = /[，。；：？！（）【】［］“”‘’—～、…]/
+
+    function removeXmlNode(node) {
+        try {
+            if (node && node.parentNode) node.parentNode.removeChild(node)
+        } catch (e) { }
+    }
+
+    function removeAllSpacesXml(session) {
+        const xml = global.GwDocXml
+        let count = 0
+        const nodes = xml.textNodes(session.documentNode)
+        for (let i = 0; i < nodes.length; i++) {
+            const oldText = nodes[i].textContent || ''
+            const nextText = oldText.replace(/[ \t\u3000\u00a0]/g, '')
+            if (nextText !== oldText) {
+                count += oldText.length - nextText.length
+                nodes[i].textContent = nextText
+            }
+        }
+        const tabs = xml.descendants(session.documentNode, 'tab')
+        for (let i = tabs.length - 1; i >= 0; i--) {
+            removeXmlNode(tabs[i])
+            count++
+        }
+        return count
+    }
+
+    function removeParagraphLeadingSpacesXml(session) {
+        const xml = global.GwDocXml
+        const paragraphs = xml.paragraphs(session, true)
+        let count = 0
+        for (let i = 0; i < paragraphs.length; i++) {
+            const paragraph = paragraphs[i]
+            const text = xml.paragraphText(paragraph)
+            const match = text.match(/^[ \t\u3000]+/)
+            if (!match) continue
+            // 段首制表符在 XML 里是独立节点，交给旧路径，避免少删/错删
+            if (match[0].indexOf('\t') >= 0) return null
+            const nodes = xml.textNodes(paragraph)
+            if (!nodes.length) return null
+            const firstText = nodes[0].textContent || ''
+            if (firstText.indexOf(match[0]) !== 0) return null
+            nodes[0].textContent = firstText.slice(match[0].length)
+            count++
+        }
+        return count
+    }
+
+    const PROTECTED_PARAGRAPH_NODES = [
+        'sectPr', 'drawing', 'pict', 'object', 'bookmarkStart', 'bookmarkEnd',
+        'commentRangeStart', 'commentRangeEnd', 'commentReference',
+        'footnoteReference', 'endnoteReference'
     ]
+
+    function paragraphHasProtectedContent(xml, paragraph) {
+        for (let i = 0; i < PROTECTED_PARAGRAPH_NODES.length; i++) {
+            if (xml.descendants(paragraph, PROTECTED_PARAGRAPH_NODES[i]).length) return true
+        }
+        return false
+    }
+
+    function removeEmptyLinesXml(session) {
+        const xml = global.GwDocXml
+        const paragraphs = xml.paragraphs(session, true)
+        const last = paragraphs.length ? paragraphs[paragraphs.length - 1] : null
+        let count = 0
+        for (let i = paragraphs.length - 1; i >= 0; i--) {
+            const paragraph = paragraphs[i]
+            if (paragraph === last || xml.isInTable(paragraph)) continue
+            const text = xml.paragraphText(paragraph).replace(/[\s\u3000\r\a]/g, '')
+            if (text) continue
+            const breaks = xml.descendants(paragraph, 'br')
+            const tabs = xml.descendants(paragraph, 'tab')
+            if (breaks.length || tabs.length) continue
+            // 空段落可能承载分节符、图片、书签、批注锚点等，删段前必须排除
+            if (paragraphHasProtectedContent(xml, paragraph)) continue
+            removeXmlNode(paragraph)
+            count++
+        }
+        return count
+    }
+
+    function removePageBreaksXml(session) {
+        const xml = global.GwDocXml
+        const breaks = xml.descendants(session.documentNode, 'br')
+        let count = 0
+        for (let i = breaks.length - 1; i >= 0; i--) {
+            if (xml.getAttr(breaks[i], 'type') !== 'page') continue
+            removeXmlNode(breaks[i])
+            count++
+        }
+        return count
+    }
+
+    function removeHyperlinksXml(session) {
+        const xml = global.GwDocXml
+        const links = xml.descendants(session.documentNode, 'hyperlink')
+        let count = 0
+        for (let i = links.length - 1; i >= 0; i--) {
+            const link = links[i]
+            const parent = link.parentNode
+            if (!parent) continue
+            while (link.firstChild) parent.insertBefore(link.firstChild, link)
+            parent.removeChild(link)
+            count++
+        }
+        return count
+    }
+
+    function punctuationToChineseXml(session) {
+        const xml = global.GwDocXml
+        const pairs = [
+            [',', '，'], [';', '；'], [':', '：'], ['?', '？'], ['!', '！'],
+            ['~', '～'], ['(', '（'], [')', '）'], ['[', '［'], [']', '］']
+        ]
+        const result = xml.transformText(session, function (text) {
+            let next = text
+            let count = 0
+            for (let pass = 0; pass < 2; pass++) {
+                next = next.replace(/([^0-9])\.([^0-9])/g, function (all, before, after) {
+                    count++
+                    return before + '。' + after
+                })
+            }
+            for (let i = 0; i < pairs.length; i++) {
+                const pair = pairs[i]
+                if (next.indexOf(pair[0]) < 0) continue
+                const parts = next.split(pair[0])
+                count += parts.length - 1
+                next = parts.join(pair[1])
+            }
+            return { text: next, count: count }
+        })
+        return result.changes ? result.count : 0
+    }
+
+    function punctuationToEnglishXmlBatch(session) {
+        const xml = global.GwDocXml
+        const pairs = [
+            ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
+            ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
+            ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"],
+            ['——', '--'], ['—', '-'], ['……', '...'], ['～', '~'], ['、', ',']
+        ]
+        const result = xml.transformText(session, function (text) {
+            let next = text
+            let count = 0
+            pairs.forEach(function (pair) {
+                if (next.indexOf(pair[0]) < 0) return
+                const parts = next.split(pair[0])
+                count += parts.length - 1
+                next = parts.join(pair[1])
+            })
+            return { text: next, count: count }
+        })
+        return result.changes ? result.count : 0
+    }
+
+    function applyXmlCleanAction(session, name) {
+        if (name === 'removeAllSpaces') return removeAllSpacesXml(session)
+        if (name === 'removeParagraphLeadingSpaces') return removeParagraphLeadingSpacesXml(session)
+        if (name === 'removeEmptyLines') return removeEmptyLinesXml(session)
+        if (name === 'removePageBreaks') return removePageBreaksXml(session)
+        if (name === 'removeHyperlinks') return removeHyperlinksXml(session)
+        if (name === 'punctuationToChinese') return punctuationToChineseXml(session)
+        if (name === 'punctuationToEnglish') return punctuationToEnglishXmlBatch(session)
+        return null
+    }
+
+    // 单项清理走 XML：未选中、无风险标记且动作可无损实现时生效；否则返回 null 交给旧路径
+    function runXmlSingle(actionName, undoName) {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function') return null
+        if (api.hasSelection(api.getSelection())) return null
+        try {
+            const session = xml.open()
+            if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
+                if (api.perfLog) api.perfLog('单项清理XML', 0, '跳过 risky ' + actionName)
+                return null
+            }
+            const count = applyXmlCleanAction(session, actionName)
+            if (count === null) return null
+            if (!count) return 0
+            const expected = xml.fullText(session.documentNode)
+            xml.markDirty(session)
+            api.withUndo(undoName, function () {
+                xml.write(session, expected)
+            })
+            if (api.perfLog) api.perfLog('单项清理XML', 0, actionName + '=' + count)
+            return count
+        } catch (e) {
+            if (api.perfLog) api.perfLog('单项清理XML回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        }
+    }
+
+    function runBatchXml(actions) {
+        if (!actions || !actions.length) return null
+        for (let i = 0; i < actions.length; i++) {
+            if (!XML_BATCH_ACTIONS[actions[i]]) return null
+        }
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function') return null
+        try {
+            if (api.hasSelection(api.getSelection())) return null
+            const started = Date.now()
+            const session = xml.open()
+            if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
+                if (api.perfLog) api.perfLog('清理向导XML', 0, '跳过 risky')
+                return null
+            }
+            const timings = []
+            let changed = 0
+            for (let i = 0; i < actions.length; i++) {
+                const itemStart = Date.now()
+                const count = applyXmlCleanAction(session, actions[i])
+                if (count === null) {
+                    if (api.perfLog) api.perfLog('清理向导XML', 0, '回退 ' + actions[i])
+                    return null
+                }
+                changed += count
+                timings.push({ name: actions[i], ms: Date.now() - itemStart })
+            }
+            if (!changed) {
+                return { done: actions.length, failed: 0, errors: [], timings: timings,
+                    totalMs: Date.now() - started, viaXml: true }
+            }
+            const expected = xml.fullText(session.documentNode)
+            xml.markDirty(session)
+            api.withUndo('批量清理', function () {
+                xml.write(session, expected)
+            })
+            const totalMs = Date.now() - started
+            if (api.perfLog) api.perfLog('清理向导', totalMs, actions.length + '项 XML')
+            return { done: actions.length, failed: 0, errors: [], timings: timings,
+                totalMs: totalMs, viaXml: true }
+        } catch (e) {
+            if (api.perfLog) api.perfLog('清理向导XML回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        }
+    }
+
+    function parseCustomRules(text) {
+        return String(text || '')
+            .split(/\r?\n/)
+            .map(function (line) { return line.trim() })
+            .filter(function (line) { return line && line.indexOf('=>') > 0 })
+            .map(function (line) {
+                const index = line.indexOf('=>')
+                let find = line.substring(0, index).trim()
+                const wildcard = find.charAt(0) === '*'
+                if (wildcard) find = find.substring(1).trim()
+                return {
+                    wildcard: wildcard,
+                    find: find,
+                    replace: line.substring(index + 2).trim()
+                }
+            })
+            .filter(function (rule) { return rule.find.length > 0 })
+    }
 
     function hasSelectionOrConfirm(title) {
         const selection = api.getSelection()
@@ -107,6 +386,11 @@
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirmIf('您未选定范围，将删除全文空行。\n继续执行？')) return
+
+        if (!selectionOnly) {
+            const xmlCount = runXmlSingle('removeEmptyLines', '删除空行')
+            if (xmlCount !== null) return
+        }
 
         bulk('删除空行', function () {
             const paragraphs = selectionOnly ? selection.Paragraphs : api.getDocument().Paragraphs
@@ -166,6 +450,7 @@
 
     function punctuationToChinese() {
         if (!hasSelectionOrConfirm('标点符号英转中')) return
+        const started = Date.now()
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         const target = selectionOnly ? selection.Range : api.getDocument().Content
@@ -187,22 +472,84 @@
                 wordReplace(false, pair[0], pair[1], selectionOnly)
             })
         })
+        if (api.perfLog) api.perfLog('标点符号英转中', Date.now() - started, selectionOnly ? '选区' : '全文')
     }
 
-    function parseCustomRules(text) {
-        return String(text || '')
-            .split(/\r?\n/)
-            .map(function (line) { return line.trim() })
-            .filter(function (line) { return line && line.indexOf('=>') > 0 })
-            .map(function (line) {
-                const index = line.indexOf('=>')
-                return {
-                    wildcard: false,
-                    find: line.substring(0, index).trim(),
-                    replace: line.substring(index + 2).trim()
+    const BRACKET_TARGETS = {
+        six: { open: '〔', close: '〕', label: '〔〕' },
+        square: { open: '【', close: '】', label: '【】' },
+        ascii: { open: '[', close: ']', label: '[]' }
+    }
+
+    function convertBrackets(target) {
+        const spec = BRACKET_TARGETS[target]
+        if (!spec) return
+        const selection = api.getSelection()
+        const selectionOnly = api.hasSelection(selection)
+        if (!selectionOnly && !confirmIf('您未选定范围，将转换全文中的括号（仅数字、年份或日期）。\n继续执行？')) return
+
+        const doc = api.getDocument()
+        const scope = selectionOnly ? selection.Range : doc.Content
+        const scopeStart = scope.Start
+        const scopeEnd = scope.End
+        const paragraphs = scope.Paragraphs
+        const regex = /[\[【〔]((?:[0-9]{1,8})|(?:[0-9]{4}[.\-/年][0-9]{1,2}(?:[.\-/月](?:[0-9]{1,2}日?)?)?))[\]】〕]/g
+        let count = 0
+
+        bulk('括号转换', function () {
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                const start = paragraph.Range.Start
+                const text = paragraph.Range.Text
+                const matches = []
+                regex.lastIndex = 0
+                let match
+                while ((match = regex.exec(text))) {
+                    matches.push({ start: match.index, length: match[0].length, content: match[1] })
                 }
-            })
-            .filter(function (rule) { return rule.find.length > 0 })
+
+                for (let j = matches.length - 1; j >= 0; j--) {
+                    const item = matches[j]
+                    const from = start + item.start
+                    if (from < scopeStart || from + item.length > scopeEnd) continue
+                    const replacement = spec.open + item.content + spec.close
+                    if (text.substr(item.start, item.length) === replacement) continue
+                    doc.Range(from, from + item.length).Text = replacement
+                    count++
+                }
+            }
+        })
+
+        if (count) notify('已转换 ' + count + ' 处括号为' + spec.label)
+        else notify('未找到可转换的括号')
+    }
+
+    function convertBracketsToSix() {
+        convertBrackets('six')
+    }
+
+    function convertBracketsToSquare() {
+        convertBrackets('square')
+    }
+
+    function convertBracketsToAscii() {
+        convertBrackets('ascii')
+    }
+
+    function resetReplaceRules() {
+        if (!confirmIf('将替换规则恢复为内置规则，现有自定义规则会被覆盖。\n继续执行？')) return
+        const builtin = (global.GwSettings && global.GwSettings.BUILTIN_REPLACE_RULES) || []
+        if (!builtin.length) {
+            notify('内置替换规则不可用')
+            return
+        }
+        const settings = api.getSettings()
+        settings.replaceRules = builtin.slice()
+        settings.replaceRulesMigrated = true
+        if (global.GwSettings && typeof global.GwSettings.save === 'function') {
+            global.GwSettings.save(settings)
+        }
+        notify('已恢复内置替换规则')
     }
 
     function removePageBreaks() {
@@ -237,6 +584,9 @@
     }
 
     function removeParagraphLeadingSpaces() {
+        const xmlCount = runXmlSingle('removeParagraphLeadingSpaces', '删除段前空格')
+        if (xmlCount !== null) return
+
         const doc = api.getDocument()
 
         bulk('删除段前空格', function () {
@@ -376,21 +726,22 @@
             }
         }
         if (!positions.length) {
-            notify('未发现需要加空格的中英文边界')
+            notifyQuick('未发现需要加空格的中英文边界')
             return
         }
 
-        function replace() {
+        function replace(ctx) {
             bulk('中英文之间加空格', function () {
                 for (let i = positions.length - 1; i >= 0; i--) {
                     doc.Range(start + positions[i], start + positions[i]).Text = ' '
                 }
             })
+            notifyQuick('已添加 ' + positions.length + ' 处空格')
             return { summary: '已添加 ' + positions.length + ' 处空格' }
         }
 
-        if (positions.length > 50) return runLongTask('中英文之间加空格', replace)
-        replace()
+        // 1–2s 的操作直接执行，不再为它弹模态进度窗
+        return replace()
     }
 
     function removeSpaceBetweenChineseAndLatin() {
@@ -426,25 +777,68 @@
             i = end - 1
         }
         if (!ranges.length) {
-            notify('未发现中英文之间的空格')
+            notifyQuick('未发现中英文之间的空格')
             return
         }
 
-        function replace() {
+        function replace(ctx) {
             bulk('中英文之间去空格', function () {
                 for (let i = ranges.length - 1; i >= 0; i--) {
                     doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
                 }
             })
+            notifyQuick('已删除 ' + ranges.length + ' 处空格')
             return { summary: '已删除 ' + ranges.length + ' 处空格' }
         }
 
-        if (ranges.length > 50) return runLongTask('中英文之间去空格', replace)
-        replace()
+        // 1–3s 的操作直接执行，不再为它弹模态进度窗
+        return replace()
+    }
+
+    function punctuationToEnglishXml() {
+        if (!global.GwDocXml || api.hasSelection(api.getSelection())) return null
+        let session = null
+        try {
+            session = global.GwDocXml.open()
+            if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
+            const pairs = [
+                ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
+                ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
+                ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"],
+                ['——', '--'], ['—', '-'], ['……', '...'], ['～', '~'], ['、', ',']
+            ]
+            const result = global.GwDocXml.transformText(session, function (text) {
+                let next = text
+                let count = 0
+                pairs.forEach(function (pair) {
+                    if (next.indexOf(pair[0]) < 0) return
+                    const parts = next.split(pair[0])
+                    count += parts.length - 1
+                    next = parts.join(pair[1])
+                })
+                return { text: next, count: count }
+            })
+            if (!result.count) {
+                // XML 只处理正文 w:t；若全文文本（不含文本框）也没有中文标点，才算真的没有，
+                // 否则可能是域结果/修订等被跳过节点里有标点，必须回退旧路径处理
+                const outside = global.GwDocXml.fullText(session.documentNode)
+                return PUNCTUATION_EN.test(outside) ? null : 0
+            }
+            const expected = global.GwDocXml.fullText(session.documentNode)
+            global.GwDocXml.markDirty(session)
+            api.withUndo('标点符号中转英', function () {
+                global.GwDocXml.write(session, expected)
+            })
+            return result.count
+        } catch (e) {
+            console.warn('XML 标点转换失败，回退逐项替换', e)
+            return null
+        }
     }
 
     function punctuationToEnglish() {
         if (!hasSelectionOrConfirm('标点符号中转英')) return
+        const started = Date.now()
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         const target = selectionOnly ? selection.Range : api.getDocument().Content
@@ -455,27 +849,55 @@
             return
         }
 
-        bulk('标点符号中转英', function () {
-            wordReplace(true, '([0-9])。([0-9])', '\\1.\\2', selectionOnly)
-            const pairs = [
-                ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
-                ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
-                ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"],
-                ['——', '--'], ['—', '-'], ['……', '...'], ['～', '~'], ['、', ',']
-            ]
-            pairs.forEach(function (pair) {
-                wordReplace(false, pair[0], pair[1], selectionOnly)
+        const xmlCount = punctuationToEnglishXml()
+        if (xmlCount !== null) {
+            if (api.perfLog) api.perfLog('标点符号中转英', Date.now() - started,
+                'XML ' + xmlCount + '处')
+            if (xmlCount) {
+                notifyQuick('已转换 ' + xmlCount + ' 处标点')
+                return { summary: '标点符号已转换为英文' }
+            }
+            notifyQuick('未发现需要转换为英文的标点')
+            return
+        }
+
+        function work() {
+            bulk('标点符号中转英', function () {
+                wordReplace(true, '([0-9])。([0-9])', '\\1.\\2', selectionOnly)
+                const pairs = [
+                    ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
+                    ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
+                    ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"],
+                    ['——', '--'], ['—', '-'], ['……', '...'], ['～', '~'], ['、', ',']
+                ]
+                pairs.forEach(function (pair) {
+                    wordReplace(false, pair[0], pair[1], selectionOnly)
+                })
             })
+            if (api.perfLog) api.perfLog('标点符号中转英', Date.now() - started,
+                '旧路径 ' + (selectionOnly ? '选区' : '全文'))
+            return { summary: '标点符号已转换为英文' }
+        }
+
+        return runLongTask('标点符号中转英', work, {
+            modal: false,
+            total: 0,
+            text: '正在转换标点…'
         })
     }
 
     function autoReplace() {
+        const settings = api.getSettings()
+        const rules = parseCustomRules((settings.replaceRules || []).join('\n'))
+        if (!rules.length) {
+            notify('没有可执行的替换规则，请在「编辑替换规则」中添加或恢复内置规则')
+            return
+        }
+
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirmIf('您未选定范围，将对全文执行自动替换。\n继续执行？')) return
 
-        const customRules = parseCustomRules((api.getSettings().replaceRules || []).join('\n'))
-        const rules = DEFAULT_RULES.concat(customRules)
         const target = selectionOnly ? selection.Range : api.getDocument().Content
         let text = ''
         try { text = target.Text } catch (e) { }
@@ -545,6 +967,10 @@
         removeSpaceBetweenChineseAndLatin: removeSpaceBetweenChineseAndLatin,
         punctuationToChinese: punctuationToChinese,
         punctuationToEnglish: punctuationToEnglish,
+        convertBracketsToSix: convertBracketsToSix,
+        convertBracketsToSquare: convertBracketsToSquare,
+        convertBracketsToAscii: convertBracketsToAscii,
+        resetReplaceRules: resetReplaceRules,
         autoReplace: autoReplace,
         runBatch: runBatch,
         openCleanGuide: openCleanGuide

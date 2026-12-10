@@ -73,11 +73,12 @@
         return true
     }
 
-    function replaceAsciiFont(findText, fontName, undoName) {
+    function replaceAsciiFont(findText, fontName, undoName, skipConfirm) {
         if (!fontName) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
-        if (!selectionOnly && !confirm('未选定范围，将对全文执行“' + undoName + '”。\n继续执行？')) return false
+        if (!selectionOnly && !skipConfirm &&
+            !confirm('未选定范围，将对全文执行“' + undoName + '”。\n继续执行？')) return false
         const target = selectionOnly ? selection : api.getDocument().Content
 
         api.withBulk(undoName, function () {
@@ -86,12 +87,12 @@
         return true
     }
 
-    function replaceNumberFont(fontName) {
-        return replaceAsciiFont('[0-9]', fontName, '数字字体替换')
+    function replaceNumberFont(fontName, skipConfirm) {
+        return replaceAsciiFont('[0-9]', fontName, '数字字体替换', skipConfirm)
     }
 
-    function replaceLetterFont(fontName) {
-        return replaceAsciiFont('[a-zA-Z]', fontName, '字母字体替换')
+    function replaceLetterFont(fontName, skipConfirm) {
+        return replaceAsciiFont('[a-zA-Z]', fontName, '字母字体替换', skipConfirm)
     }
 
     const FONT_PRESETS = {
@@ -114,26 +115,34 @@
     function applyFontPreset(key) {
         const pairs = FONT_PRESETS[key]
         if (!pairs) return
-        const batch = pairs.length > 1
-        if (batch && !api.hasSelection(api.getSelection()) &&
+        const started = Date.now()
+        const selectionOnly = api.hasSelection(api.getSelection())
+        if (!selectionOnly &&
             !confirm('未选定范围，将替换全文中的相关字体。\n继续执行？')) return
-        function work() {
-            pairs.forEach(function (pair) {
-                fontSwitch(pair[0], pair[1], batch)
+        function work(ctx) {
+            const update = ctx && ctx.update ? ctx.update : function () { }
+            pairs.forEach(function (pair, index) {
+                update(index, pairs.length, '正在替换 ' + pair[0] + ' → ' + pair[1])
+                fontSwitch(pair[0], pair[1], true)
             })
+            if (api.perfLog) api.perfLog('字体预设', Date.now() - started,
+                key + ' ' + (selectionOnly ? '选区' : '全文'))
             return { summary: '已处理 ' + pairs.length + ' 组字体' }
         }
 
         if (typeof api.runTask === 'function') {
             return api.runTask({
                 title: '字体预设替换',
-                delay: 0,
+                delay: 300,
+                modal: false,
+                total: pairs.length,
                 cancelable: false,
                 doneText: '字体替换完成',
                 work: work
             })
         }
-        work()
+        work({ update: function () { } })
+        api.notify('已处理 ' + pairs.length + ' 组字体')
     }
 
     function applyWesternFont(fontName) {

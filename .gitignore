@@ -1,6 +1,6 @@
 .cache/
 .trae-html-share-packages/
-/测试文件.docx
+/samples/
 
 legacy/src/**/bin/
 legacy/src/**/obj/

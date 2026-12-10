@@ -2,6 +2,14 @@
     const KEY = 'xkl-gw-settings-v1'
     const REV_KEY = KEY + ':rev'
 
+    // 行首 * 表示 Word 通配符，替换文本可用 \1、\2 引用
+    const BUILTIN_REPLACE_RULES = [
+        '* \\[([0-9]{1,8})\\] => 〔\\1〕',
+        '* 【([0-9]{1,8})】 => 〔\\1〕',
+        '... => ……',
+        '--- => ——'
+    ]
+
     const DEFAULTS = {
         page: {
             top: 37,
@@ -48,7 +56,8 @@
         rulesVersion: 1,
         rulesAutoNumber: false,
         rulesIncludeTables: false,
-        replaceRules: []
+        replaceRules: BUILTIN_REPLACE_RULES.slice(),
+        replaceRulesMigrated: true
     }
 
     let cache = null
@@ -85,7 +94,23 @@
         try {
             const raw = localStorage.getItem(KEY)
             if (!raw) return clone(DEFAULTS)
-            const data = normalizeByType(DEFAULTS, JSON.parse(raw))
+            const parsed = JSON.parse(raw)
+            if (!parsed || typeof parsed !== 'object') return clone(DEFAULTS)
+
+            // 旧版内置 4 条是硬编码的；迁移成可编辑列表，保留旧自定义规则
+            const builtinEnabled = parsed.replaceBuiltinEnabled !== false
+            delete parsed.replaceBuiltinEnabled
+            if (parsed.replaceRulesMigrated !== true) {
+                const existing = Array.isArray(parsed.replaceRules) ? parsed.replaceRules : []
+                const custom = existing.filter(function (line) {
+                    return typeof line === 'string' && line.trim() &&
+                        BUILTIN_REPLACE_RULES.indexOf(line.trim()) < 0
+                }).map(function (line) { return line.trim() })
+                parsed.replaceRules = (builtinEnabled ? BUILTIN_REPLACE_RULES : []).concat(custom)
+                parsed.replaceRulesMigrated = true
+            }
+
+            const data = normalizeByType(DEFAULTS, parsed)
             if (data.page) delete data.page.pageNumberStart
             if (data.general) delete data.general.dpi
             return data
@@ -125,6 +150,7 @@
 
     const api = {
         DEFAULTS: DEFAULTS,
+        BUILTIN_REPLACE_RULES: BUILTIN_REPLACE_RULES,
         get: get,
         save: save,
         revision: revision

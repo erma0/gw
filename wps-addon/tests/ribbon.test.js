@@ -60,10 +60,10 @@ function loadRibbon(overrides) {
     return { sandbox: sandbox, warnings: warnings, errors: errors }
 }
 
-test('功能区：10 个分组、控件 id 唯一且全部已注册', () => {
+test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     const { xml, controls } = readControls()
 
-    assert.equal((xml.match(/<group\b/g) || []).length, 10)
+    assert.equal((xml.match(/<group\b/g) || []).length, 9)
     assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 3)
     assert.ok(controls.length > 100)
     assert.ok(!xml.includes('<splitButton'), 'WPS 下 splitButton 图标失效，保持三行普通按钮布局')
@@ -100,10 +100,10 @@ test('功能区：排版组三行小按钮位于一键排版左侧', () => {
         '中英排版应位于创建样式之前')
 })
 
-test('功能区：标题按钮归组、编号修正与转换拆开、页码只保留三个常用入口', () => {
+test('功能区：标题按钮归组、编号修正与转换拆开、页码收进插入菜单', () => {
     const { xml } = readControls()
     const heading = xml.match(/<group id="grpHeading"[\s\S]*?<\/group>/)[0]
-    const pages = xml.match(/<group id="grpPageNumber"[\s\S]*?<\/group>/)[0]
+    const insert = xml.match(/<group id="grpInsert"[\s\S]*?<\/group>/)[0]
 
     assert.match(heading, /id="btnTitleFormat"/)
     assert.match(heading, /id="btnBodyFormat"/)
@@ -115,28 +115,67 @@ test('功能区：标题按钮归组、编号修正与转换拆开、页码只�
     const convertMenu = heading.match(/<menu id="mnuNumberConvert"[\s\S]*?<\/menu>/)[0]
     assert.match(convertMenu, /id="quick.bracketToCircle"/)
     assert.ok(!xml.includes('mnuNumberTools'))
-    assert.equal((pages.match(/<button\b/g) || []).length, 3)
+    assert.ok(!xml.includes('grpPageNumber'))
+    assert.match(insert, /id="mnuPageNumber"/)
+    const pageMenu = insert.match(/<menu id="mnuPageNumber"[\s\S]*?<\/menu>/)[0]
+    assert.equal((pageMenu.match(/<button\b/g) || []).length, 4)
     assert.ok(!xml.includes('mnuPageMore'))
     assert.ok(!xml.includes('btnPageStart'))
     assert.ok(!xml.includes('btnPageHere'))
 })
 
-test('功能区：插入组保留日期、六角括号、选择框和插入 PDF', () => {
+test('功能区：插入组用插入文件、公文部件、符号、页码四个菜单', () => {
     const { xml } = readControls()
     const text = xml.match(/<group id="grpText"[\s\S]*?<\/group>/)[0]
     const insert = xml.match(/<group id="grpInsert"[\s\S]*?<\/group>/)[0]
 
     assert.ok(!text.includes('id="btnBracket"'))
+    assert.match(insert, /id="mnuInsertFile"[^>]*label="插入文件"/)
+    assert.match(insert, /id="btnWordImport"[^>]*label="插入 Word"/)
+    assert.match(insert, /id="btnPdfImport"[^>]*label="插入 PDF"/)
+    assert.match(insert, /id="btnExcelImport"[^>]*label="插入 Excel"/)
+    assert.match(insert, /id="mnuGongwenParts"[^>]*label="公文部件"/)
+    assert.match(insert, /id="btnIntervalLine"/)
+    assert.match(insert, /id="btnBindLine"/)
+    assert.match(insert, /id="mnuSymbols"[^>]*label="符号"/)
     assert.match(insert, /id="btnBracket"/)
     assert.match(insert, /id="btnCheckbox"/)
-    assert.match(insert, /id="btnPdfImport"[^>]*label="插入 PDF"/)
-    assert.match(insert, /id="btnWordImport"[^>]*label="插入 Word"/)
+    assert.match(insert, /id="btnNoteMark"/)
+    const symbolMenu = insert.match(/<menu id="mnuSymbols"[\s\S]*?<\/menu>/)[0]
+    assert.match(symbolMenu, /label="〔〕 六角括号"/)
+    assert.match(symbolMenu, /label="□ 选择框"/)
+    assert.match(symbolMenu, /label="※ 特殊符号"/)
+    const symbolButtons = symbolMenu.match(/<button\b[^>]*>/g) || []
+    assert.ok(symbolButtons.every(function (attrs) { return !attrs.includes('getImage') }), '符号二级项不应配图标')
+    assert.match(insert, /id="mnuPageNumber"[^>]*label="页码"/)
     assert.ok(!xml.includes('btnBracketToYear'))
-    assert.ok(!xml.includes('mnuSymbols'))
     assert.ok(!xml.includes('<checkBox'))
     assert.ok(!xml.includes('btnInsertSymbols'))
     assert.ok(!xml.includes('btnSymbolPanel'))
     assert.ok(!insert.includes('quick.bracketToYear'))
+})
+
+test('功能区：选中当前页归辅助、删除浮动图形归批量清理', () => {
+    const { xml } = readControls()
+    const objects = xml.match(/<group id="grpObjects"[\s\S]*?<\/group>/)[0]
+    const help = xml.match(/<group id="grpHelp"[\s\S]*?<\/group>/)[0]
+    const clean = xml.match(/<group id="grpClean"[\s\S]*?<\/group>/)[0]
+    const cleanMenu = clean.match(/<menu id="mnuClean"[\s\S]*?<\/menu>/)[0]
+
+    assert.equal((objects.match(/<button\b/g) || []).length, 3)
+    assert.ok(!objects.includes('id="btnSelectPage"'))
+    assert.ok(!objects.includes('id="btnDeleteShapes"'))
+    assert.match(help, /id="btnSelectPage"/)
+    assert.match(cleanMenu, /id="btnDeleteShapes"/)
+    assert.ok(cleanMenu.indexOf('id="btnDeleteShapes"') > cleanMenu.indexOf('id="clean.removeGraphics"'),
+        '删除浮动图形应紧挨删除嵌入图片')
+    assert.ok(!cleanMenu.includes('id="btnPageRemove"'), '删除页码应移到页码菜单')
+
+    assert.match(clean, /id="mnuAutoReplace"[^>]*label="自动替换"/)
+    const autoMenu = clean.match(/<menu id="mnuAutoReplace"[\s\S]*?<\/menu>/)[0]
+    assert.equal((autoMenu.match(/<button\b/g) || []).length, 3)
+    assert.match(autoMenu, /id="btnAutoReplace"[^>]*label="执行自动替换"/)
+    assert.match(autoMenu, /id="btnRestoreReplaceRules"/)
 })
 
 test('功能区：导出组用副本菜单统一 PDF、DOC 和图片副本', () => {
@@ -182,7 +221,7 @@ test('功能区：清理菜单动作都指向已导出的 GwClean 方法', () =>
     loadScript(sandbox, 'js/ribbon.js')
 
     ids.forEach(function (id) { sandbox.OnAction({ Id: id }) })
-    assert.equal(ids.length, 20)
+    assert.equal(ids.length, 23)
     assert.equal(calls.length, ids.length)
     assert.deepEqual(errors, [])
 })

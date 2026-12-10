@@ -1,5 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const { DOMParser, XMLSerializer } = require('@xmldom/xmldom')
 const { createSandbox, loadScript } = require('./helpers/load-addon')
 
 test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
@@ -160,6 +161,109 @@ test('清理命令：删除空格按选区或全文选择查找范围', () => {
     assert.equal(calls[1][7], 1)
 })
 
+test('清理命令：三种数字括号互转，非数字括号不动', () => {
+    function run(method, text) {
+        const replaced = []
+        const messages = []
+        const paragraph = { Range: { Text: text, Start: 10 } }
+        const paragraphs = { Count: 1, Item() { return paragraph } }
+        const doc = {
+            Paragraphs: paragraphs,
+            Content: { Start: 0, End: 100, Paragraphs: paragraphs },
+            Range(start, end) {
+                return {
+                    set Text(value) { replaced.push([start, end, value]) }
+                }
+            }
+        }
+        const sandbox = createSandbox({
+            GwApi: {
+                getSelection() { return { Characters: { Count: 0 } } },
+                getDocument() { return doc },
+                hasSelection() { return false },
+                withBulk(name, action) { action() },
+                notify(message) { messages.push(message) }
+            },
+            confirm() { return true }
+        })
+        loadScript(sandbox, 'js/commands/clean.js')
+        sandbox.GwClean[method]()
+        return { replaced: replaced, messages: messages }
+    }
+
+    const six = run('convertBracketsToSix', '[2026]、【1】和[注]')
+    assert.deepEqual(six.replaced, [
+        [17, 20, '〔1〕'],
+        [10, 16, '〔2026〕']
+    ])
+    assert.equal(six.messages.length, 1)
+
+    const square = run('convertBracketsToSquare', '〔2026〕、[1]和[注]')
+    assert.deepEqual(square.replaced, [
+        [17, 20, '【1】'],
+        [10, 16, '【2026】']
+    ])
+
+    const ascii = run('convertBracketsToAscii', '〔2026〕、【1】和[注]')
+    assert.deepEqual(ascii.replaced, [
+        [17, 20, '[1]'],
+        [10, 16, '[2026]']
+    ])
+
+    const date = run('convertBracketsToSix', '[2026.12.09]')
+    assert.equal(date.replaced.length, 1)
+    assert.equal(date.replaced[0][2], '〔2026.12.09〕')
+
+    const cnDate = run('convertBracketsToSix', '[2026年12月9日]')
+    assert.equal(cnDate.replaced.length, 1)
+    assert.equal(cnDate.replaced[0][2], '〔2026年12月9日〕')
+
+    const longNumber = run('convertBracketsToSix', '[123456789]')
+    assert.equal(longNumber.replaced.length, 0)
+})
+
+test('自动替换：规则列表可为空，通配符规则可执行', () => {
+    function run(settings) {
+        const calls = []
+        const messages = []
+        const find = {
+            ClearFormatting() { },
+            Replacement: { ClearFormatting() { } },
+            Execute() { calls.push(Array.prototype.slice.call(arguments)) }
+        }
+        const doc = { Content: { Text: '[2026]...', Find: find } }
+        const sandbox = createSandbox({
+            GwApi: {
+                getSelection() { return { Characters: { Count: 0 } } },
+                getDocument() { return doc },
+                getSettings() { return settings },
+                hasSelection() { return false },
+                withBulk(name, action) { action() },
+                notify(message) { messages.push(message) }
+            },
+            confirm() { return true }
+        })
+        loadScript(sandbox, 'js/commands/clean.js')
+        sandbox.GwClean.autoReplace()
+        return { calls: calls, messages: messages }
+    }
+
+    const empty = run({ replaceRules: [] })
+    assert.equal(empty.calls.length, 0)
+    assert.match(empty.messages[0], /没有可执行的替换规则/)
+
+    const custom = run({ replaceRules: ['[2026] => 〔2026〕'] })
+    assert.equal(custom.calls.length, 1)
+    assert.equal(custom.calls[0][0], '[2026]')
+    assert.equal(custom.calls[0][9], '〔2026〕')
+
+    const wildcard = run({ replaceRules: ['* \\[([0-9]{1,8})\\] => 〔\\1〕'] })
+    assert.equal(wildcard.calls.length, 1)
+    assert.equal(wildcard.calls[0][0], '\\[([0-9]{1,8})\\]')
+    assert.equal(wildcard.calls[0][3], true)
+    assert.equal(wildcard.calls[0][9], '〔\\1〕')
+})
+
 test('清理命令：幽灵字符按连续区间批量删除', () => {
     const deletes = []
     const paragraph = { Range: { Text: 'a\u200B\u200Bb', Start: 10 } }
@@ -215,7 +319,7 @@ test('中英文去空格：连续空格按整段删除', () => {
     sandbox.GwClean.removeSpaceBetweenChineseAndLatin()
 
     assert.deepEqual(deleted, [[2, 5, '']])
-    assert.equal(app.StatusBar, '')
+    assert.equal(app.StatusBar, '已删除 1 处空格')
 })
 
 
@@ -812,4 +916,43 @@ test('对象转换：图片转浮动统计失败数量', () => {
     sandbox.GwObjects.imagesToFloating()
 
     assert.match(app.StatusBar, /已转换 1 张，1 张失败/)
+})
+
+test('清理向导：空段落承载分节符时不删除、不写回', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>第一节</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>' +
+        '<w:p><w:r><w:t>第二节</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '第一节\r第二节\r',
+            InsertXML(xml) { writes.push(xml) }
+        },
+        Paragraphs: { Count: 3, Item(i) { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 2 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeEmptyLines'])
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
 })

@@ -56,14 +56,34 @@
         applyFont(footer.Range)
     }
 
+    function footerTypes(section, doc) {
+        const types = [1]
+        let firstPage = false
+        let oddEven = false
+        try { firstPage = !!section.PageSetup.DifferentFirstPageHeaderFooter } catch (e) { }
+        try { oddEven = !!section.PageSetup.OddAndEvenPagesHeaderFooter } catch (e) { }
+        // 某些 WPS 版本节对象不暴露页眉页脚开关，回退到文档级 PageSetup
+        if (!firstPage && doc && doc.PageSetup) {
+            try { firstPage = !!doc.PageSetup.DifferentFirstPageHeaderFooter } catch (e) { }
+        }
+        if (!oddEven && doc && doc.PageSetup) {
+            try { oddEven = !!doc.PageSetup.OddAndEvenPagesHeaderFooter } catch (e) { }
+        }
+        if (firstPage) types.push(2)
+        if (oddEven) types.push(3)
+        return types
+    }
+
     function ensureSectionPageNumbers(doc, mode) {
-        const types = [1, 2, 3]
         const sections = doc.Sections
 
         for (let i = 1; i <= sections.Count; i++) {
+            const section = sections.Item(i)
+            // 外侧页码需要显式处理首页页脚；居中/居右只处理实际启用的页脚类型
+            const types = mode === 'outside' ? [1, 2, 3] : footerTypes(section, doc)
             for (let j = 0; j < types.length; j++) {
                 let footer
-                try { footer = sections.Item(i).Footers.Item(types[j]) } catch (e) { continue }
+                try { footer = section.Footers.Item(types[j]) } catch (e) { continue }
 
                 let linked = false
                 try { linked = footer.LinkToPrevious } catch (e) { }
@@ -187,6 +207,7 @@
     }
 
     function applyCenter() {
+        const started = Date.now()
         const doc = api.getDocument()
 
         api.withUndo('设置居中页码', function () {
@@ -196,9 +217,10 @@
             for (let i = 1; i <= sections.Count; i++) {
                 const section = sections.Item(i)
                 try { section.PageSetup.OddAndEvenPagesHeaderFooter = false } catch (e) { }
-                for (let f = 1; f <= 3; f++) {
+                const types = footerTypes(section, doc)
+                for (let j = 0; j < types.length; j++) {
                     try {
-                        section.Footers.Item(f).Range.ParagraphFormat.Alignment = 1
+                        section.Footers.Item(types[j]).Range.ParagraphFormat.Alignment = 1
                     } catch (e) { }
                 }
             }
@@ -208,9 +230,11 @@
 
         if (!verifyPageNumbers('居中页码设置失败')) return
         saveMode('center')
+        if (api.perfLog) api.perfLog('页码居中', Date.now() - started)
     }
 
     function applyOutside() {
+        const started = Date.now()
         const doc = api.getDocument()
         let pages = 1
         try { pages = doc.ComputeStatistics(2) } catch (e) { }
@@ -228,9 +252,11 @@
 
         if (!verifyPageNumbers('外侧页码设置失败')) return
         saveMode('outside')
+        if (api.perfLog) api.perfLog('页码外侧', Date.now() - started)
     }
 
     function applyRight() {
+        const started = Date.now()
         const doc = api.getDocument()
 
         api.withUndo('设置居右页码', function () {
@@ -240,9 +266,10 @@
             for (let i = 1; i <= sections.Count; i++) {
                 const section = sections.Item(i)
                 try { section.PageSetup.OddAndEvenPagesHeaderFooter = false } catch (e) { }
-                for (let f = 1; f <= 3; f++) {
+                const types = footerTypes(section, doc)
+                for (let j = 0; j < types.length; j++) {
                     try {
-                        section.Footers.Item(f).Range.ParagraphFormat.Alignment = 2
+                        section.Footers.Item(types[j]).Range.ParagraphFormat.Alignment = 2
                     } catch (e) { }
                 }
             }
@@ -252,6 +279,7 @@
 
         if (!verifyPageNumbers('居右页码设置失败')) return
         saveMode('right')
+        if (api.perfLog) api.perfLog('页码居右', Date.now() - started)
     }
 
     function saveMode(mode) {

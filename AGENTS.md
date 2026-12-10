@@ -8,7 +8,7 @@
 - `legacy/src/`：原 VSTO 工程，只读，用于对照行为，不参与构建。
 - `legacy/VBA Script/`、`legacy/VBA指南.md`、`legacy/img/`：原版 VBA 资料；WPS 版不支持 VBA，仅作历史参考。
 - `scripts/wps-api-lookup.ps1`：WPS 旧版文档目录查询工具。
-- `测试文件.docx`：本地回归样本，已忽略，不提交。
+- `samples/测试文件.docx`：本地回归样本，已忽略，不提交。
 
 功能现状以 `README.md` 为准，不再单独维护功能矩阵文档。
 
@@ -146,14 +146,14 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 2. `npm test` 通过（规则识别、命令层、Ribbon 控件与图标一致性）。
 3. `npm run build` 通过。
    - 也可以直接运行 `npm run verify`。
-4. WPS 实机加载，「公文助手」选项卡的 10 个分组和 3 个组启动器正常。
+4. WPS 实机加载，「公文助手」选项卡的 9 个分组和 3 个组启动器正常。
 5. 涉及的操作在选区/全文两种场景下各测一次。
 6. 撤销可用，无控制台报错。
 7. 功能有增减时同步更新 `README.md`。
-8. 涉及排版识别时，用本地 `测试文件.docx` 做回归对比。
+8. 涉及排版识别时，用本地 `samples/测试文件.docx` 做回归对比。
 
 ## 提交
 
 - 提交信息用 `feat(wps): ...` 或 `fix(wps): ...`。
 - 一个独立功能或修复一个 commit，完成后推送。
-- 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`测试文件.docx`。
+- 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`。

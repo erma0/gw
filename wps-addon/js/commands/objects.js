@@ -6,8 +6,13 @@
     const WD_GO_TO_ABSOLUTE = 1
     const WD_WRAP_SQUARE = 0
 
+    function nextTick() {
+        return new Promise(function (resolve) { setTimeout(resolve, 0) })
+    }
+
     function runSyncTask(title, total, action) {
-        if (typeof api.runTask !== 'function' || total < 20) return action()
+        const ctx = { update: function () { }, isCancelled: function () { return false } }
+        if (typeof api.runTask !== 'function' || total < 20) return action(ctx)
         return api.runTask({
             title: title,
             total: total,
@@ -16,6 +21,11 @@
             doneText: title + '完成',
             work: action
         })
+    }
+
+    function runBulkAsync(name, action) {
+        if (typeof api.withBulkAsync === 'function') return api.withBulkAsync(name, action)
+        return Promise.resolve(api.withBulk(name, action))
     }
 
     function selectCurrentPage() {
@@ -56,9 +66,11 @@
 
         let count = 0
         let failed = 0
-        runSyncTask('图片转浮动', inlineShapes.Count, function () {
-            api.withBulk('图片转浮动', function () {
-                for (let i = inlineShapes.Count; i >= 1; i--) {
+        return runSyncTask('图片转浮动', inlineShapes.Count, async function (ctx) {
+            const update = ctx && ctx.update ? ctx.update : function () { }
+            await runBulkAsync('图片转浮动', async function () {
+                const total = inlineShapes.Count
+                for (let i = total; i >= 1; i--) {
                     try {
                         const shape = inlineShapes.Item(i).ConvertToShape()
                         try { shape.WrapFormat.Type = WD_WRAP_SQUARE } catch (e) { }
@@ -67,13 +79,16 @@
                         failed++
                         console.warn('图片转浮动失败', e)
                     }
+                    const done = total - i + 1
+                    if (done % 20 === 0 || (i === 1 && total >= 20)) {
+                        update(done, total, '正在转换第 ' + done + ' / ' + total + ' 张')
+                        await nextTick()
+                    }
                 }
+                if (failed) api.notify('已转换 ' + count + ' 张，' + failed + ' 张失败')
             })
             return { summary: '转换 ' + count + ' 张' + (failed ? '，失败 ' + failed + ' 张' : '') }
         })
-        if (failed) {
-            api.notify('已转换 ' + count + ' 张，' + failed + ' 张失败')
-        }
     }
 
     function imagesToInline() {
@@ -86,9 +101,11 @@
         let count = 0
         let failed = 0
 
-        runSyncTask('图片转嵌入', shapes.Count, function () {
-            api.withBulk('图片转嵌入', function () {
-                for (let i = shapes.Count; i >= 1; i--) {
+        return runSyncTask('图片转嵌入', shapes.Count, async function (ctx) {
+            const update = ctx && ctx.update ? ctx.update : function () { }
+            await runBulkAsync('图片转嵌入', async function () {
+                const total = shapes.Count
+                for (let i = total; i >= 1; i--) {
                     try {
                         shapes.Item(i).ConvertToInlineShape()
                         count++
@@ -96,15 +113,20 @@
                         failed++
                         console.warn('图形转嵌入失败', e)
                     }
+                    const done = total - i + 1
+                    if (done % 20 === 0 || (i === 1 && total >= 20)) {
+                        update(done, total, '正在转换第 ' + done + ' / ' + total + ' 个')
+                        await nextTick()
+                    }
+                }
+                if (failed) {
+                    api.notify('已转换 ' + count + ' 个，' + failed + ' 个失败')
+                } else if (!count) {
+                    api.notify('没有可转换的浮动图片')
                 }
             })
             return { summary: '转换 ' + count + ' 个' + (failed ? '，失败 ' + failed + ' 个' : '') }
         })
-        if (failed) {
-            api.notify('已转换 ' + count + ' 个，' + failed + ' 个失败')
-        } else if (!count) {
-            api.notify('没有可转换的浮动图片')
-        }
     }
 
     function deleteShapes() {
@@ -116,20 +138,25 @@
         if (!confirm('将删除文档中的 ' + shapes.Count + ' 个浮动图形（文本框、图片、线条等）。是否继续？')) return
 
         let failed = 0
-        runSyncTask('删除浮动图形', shapes.Count, function () {
-            api.withBulk('删除浮动图形', function () {
-                for (let i = shapes.Count; i >= 1; i--) {
+        return runSyncTask('删除浮动图形', shapes.Count, async function (ctx) {
+            const update = ctx && ctx.update ? ctx.update : function () { }
+            await runBulkAsync('删除浮动图形', async function () {
+                const total = shapes.Count
+                for (let i = total; i >= 1; i--) {
                     try { shapes.Item(i).Delete() } catch (e) {
                         failed++
                         console.warn('删除浮动图形失败', e)
                     }
+                    const done = total - i + 1
+                    if (done % 20 === 0 || (i === 1 && total >= 20)) {
+                        update(done, total, '正在删除第 ' + done + ' / ' + total + ' 个')
+                        await nextTick()
+                    }
                 }
+                if (failed) api.notify('浮动图形已删除，' + failed + ' 个删除失败')
             })
             return { summary: (failed ? failed + ' 个删除失败' : '已全部删除') }
         })
-        if (failed) {
-            api.notify('浮动图形已删除，' + failed + ' 个删除失败')
-        }
     }
 
     function pickPdfFiles() {

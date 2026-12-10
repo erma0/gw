@@ -168,15 +168,22 @@
         }
 
         try {
-            if (doChinese && GwFormat.fontSwitch(oldFont, newFont) === false) return
-            if (doNumber && GwFormat.replaceNumberFont(numberFont) === false) return
-            if (doLetter && GwFormat.replaceLetterFont(letterFont) === false) return
+            const selectionOnly = GwApi.hasSelection(GwApi.getSelection())
+            if (!selectionOnly &&
+                !confirm('未选定范围，将对全文执行字体替换。\n继续执行？')) return
+
+            GwApi.withBulk('字体替换', function () {
+                if (doChinese) GwFormat.fontSwitch(oldFont, newFont, true)
+                if (doNumber) GwFormat.replaceNumberFont(numberFont, true)
+                if (doLetter) GwFormat.replaceLetterFont(letterFont, true)
+            })
 
             const settings = GwSettings.get()
             if (doNumber) settings.general.numberFont = numberFont
             if (doLetter) settings.general.latinFont = letterFont
             GwSettings.save(settings)
 
+            GwApi.notify('字体替换完成')
             window.close()
         } catch (e) {
             GwApi.showError(e, '替换字体失败')

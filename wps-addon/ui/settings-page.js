@@ -290,5 +290,13 @@
     bind()
 
     const initialTab = new URLSearchParams(location.search).get('tab')
-    if (initialTab && document.getElementById(initialTab)) showTab(initialTab)
+    if (initialTab && document.getElementById(initialTab)) {
+        showTab(initialTab)
+        const tabs = document.querySelector('.tabs')
+        if (tabs) {
+            tabs.hidden = true
+            tabs.style.display = 'none'
+        }
+        document.body.classList.add('single-panel')
+    }
 })(window)
