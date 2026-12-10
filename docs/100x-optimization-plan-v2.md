@@ -201,9 +201,9 @@
 | 1 | §0.2 对 `objects.js` 的“v1 错”判断不完整 | `runSyncTask` 传了 `delay:0`，`api.runTask` 先开窗并暖机 100ms，work 尚未执行；调用方随后读 `failed/count` 恒为 0，失败提示和“没有可转换”提示实际被吞掉。修复必须把提示移入 work 并返回 Promise，不能只补 `update()`（已按此执行） |
 | 2 | §3 P0.2 声称“字体预设已有 count 机制” | **错**。`applyFontPreset` 仍是逐组 `Find.Execute`，没有 XML 路径和 count；P0.2 只覆盖已有 XML 实现的路径（排版/编号/幽灵字符/标点/清理），字体预设归 P2 |
 | 3 | `write()` 的文本校验只归一 `\r` | 含表格（`\r\a`）、软换行（`\v`）、手动分页（`\f`）的文档会与 `fullText` 不一致，每次写回都 Undo 后回退。必须先把 COM 文本归一为 `\n`（含 U+2011→`-`），否则 P0.2 的“零变化”与 P0.3 的 XML 单项都跑不起来 |
-| 4 | `removeEmptyLinesXml` 会删承载 `sectPr`/图片/书签/批注锚点的空段落 | 删段前必须排除 `sectPr`、`drawing`、`pict`、`object`、书签、批注锚点、脚注/尾注引用；`structureSnapshot` 增加 `sections` 计数兜底。否则删空行会静默丢分节符或批注 |
+| 4 | `removeEmptyLinesXml` 会删承载 `sectPr`/图片/书签/批注锚点的空段落 | 删段前必须排除 `sectPr`、`drawing`、`pict`、`object`、`sym`、书签、批注锚点、脚注/尾注引用；`structureSnapshot` 增加 `sections` 计数兜底。否则删空行会静默丢分节符或批注 |
 | 5 | P0.3 的“等”范围过宽 | 只合并删空行与段首空格。删除所有空白（`^w` 与 XML 的 tab 处理未逐项等价）、删除超链接（XML 不处理 `fldSimple` HYPERLINK）、删除分页符（单次 Find 本就不慢）不并入 |
-| 6 | 小文档走 XML 可能比旧路径慢 | 旧路径约 5.7ms/段，100 段约 570ms；XML 有 WordOpenXML 包解析/写回固定开销。当前方案没有小文档阈值。若 §4 的“<50 段不慢于旧路径 20%”门禁不过，在 `fullFormatAsync`/`runBatchXml` 加 120–150 段阈值直接走旧路径；先实测再定，不预设 |
+| 6 | 小文档走 XML 可能比旧路径慢 | 旧路径约 5.7ms/段，100 段约 570ms；XML 有 WordOpenXML 包解析/写回固定开销。当前方案没有小文档阈值。若 §4 的“<50 段不慢于旧路径 20%”门禁不过，在 `fullFormatAsync`/`runBatchXml` 加 120–150 段阈值直接走旧路径；先实测再定，不预设。**已按 120 段落地**：`docxml.open({minParagraphs})` 在解析前用 `Paragraphs.Count` 分流，全文排版、单项清理、清理向导、标题编号、幽灵字符共用；小文档不再为几百毫秒的固定写回买单，见 §8 |
 | 7 | P1.1“只解析 document 部件”若不同时改序列化，收益只落在读阶段 | `serialize()` 仍会序列化整个 package。P1.1 必须与“原始包字符串内替换 document 部件”一起做独立 A/B；只改 parse 不改 serialize 时，写回仍是 1.25MB 整包 |
 | 8 | P0.0 的文件清单少算未跟踪文件 | 除 31 个已跟踪改动与 `docxml.js`，还有 8 个新图标（`file-digit`、`file-spreadsheet`、`lock`、`lock-open`、`minus`、`omega`、`rotate-ccw`、`ruler`）和 3 个新测试；`docs/` 不混入基线提交 |
 
@@ -211,14 +211,15 @@
 
 ## 8. 执行进度（2026-12-10）
 
-- **已完成（本地，`npm run verify` 87→88 用例全绿）**：
+- **已完成（本地，`npm run verify` 87→90 用例全绿）**：
   - P0.0 基线提交，tag `perf-baseline-2026-12-10`（工作区既有 XML 快路径与 UI 整理一并入库）；
   - P0.1 段前/段后距按 1/20 磅写入 + 金样；
   - P0.2 setter 级 dirty、`applyParagraph` 返回 changed、`write()` 显式 `skipIfUnchanged`；离线 300 页二次 apply 20ms、序列化逐字节相同；
   - P0.2b 写回文本归一（`\r\a`/`\v`/`\f`/`\a`/U+2011），并新增 `sections` 结构计数；
-  - P0.3 删空行、段首空格单项走 XML；空段落承载 `sectPr`/图片/书签/批注锚点时跳过；
+  - P0.3 删空行、段首空格单项走 XML；空段落承载 `sectPr`/图片/符号/书签/批注锚点时跳过；
   - P0.4 标点转英 count=0 按“跳过节点是否仍有标点”分流；
   - P0.5 三个对象批量操作补 `update()`、分块让出，提示移入 work 并返回 Promise；
   - P0.6 `XML写回` 合并为一行并补 `serialize/insert/snap/count/text/total` 子计时；`runTask` 记录 `work/wait`；热路径写回日志由 2 条收敛为 1 条；
+  - P0.7 小文档阈值：`docxml.open({minParagraphs:120})` 在解析整包前按 `Paragraphs.Count` 分流；全文排版、单项清理、清理向导、标题编号、幽灵字符在 <120 段时直接走旧路径，避免几百毫秒的固定写回比旧路径还慢；
   - P2 首项：标点英转中单项由 12 趟 `Find.Execute` 改为 XML 单趟，含跳过节点标点时回退。
 - **待 WPS 实机/后续**：P1 的 parse-only、有效值最小化、document-only 写回（go/no-go）；P2 的掩码选区、字体预设/西文改 Times、括号互转、中英空格、进度统一；P3 遥测与入口降级；P4 包体（视分发与启动实测）。
