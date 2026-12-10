@@ -2,9 +2,8 @@
     const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const PKG_NS = 'http://schemas.microsoft.com/office/2006/xmlPackage'
     const MAX_XML_BYTES = 20 * 1024 * 1024
-    // 小文档阈值：22 段实测 XML 28–46ms，旧路径约 5.7ms/段；
-    // 原来按 300 页整包的 700ms 固定成本定 120 段，会误伤 20–119 段的常见公文。
-    const SMALL_DOC_THRESHOLD = 20
+    // 不再按段数分流：22 段实测 XML 28–46ms，和旧路径的几十毫秒差对单击体验没有影响。
+    // 极小文档直接走 XML，只有写回校验失败时才回退旧路径。
 
     // 记录一次 apply/transform 内是否真的改动了 DOM，供“零变化跳写回”使用
     let changeDepth = 0
@@ -267,15 +266,9 @@
         return doc
     }
 
-    function open(options) {
-        const opts = options || {}
+    function open() {
         const api = global.GwApi
         const doc = api.getDocument()
-        if (opts.minParagraphs) {
-            let count = 0
-            try { count = Number(doc.Paragraphs && doc.Paragraphs.Count) || 0 } catch (e) { }
-            if (count && count < opts.minParagraphs) return null
-        }
         const content = doc.Content
         let raw = ''
         try { raw = content.WordOpenXML } catch (e) { }
@@ -780,7 +773,6 @@
         markDirty: function (session) { if (session) session.dirty = true },
         isDirty: function (session) { return !!(session && session.dirty) },
         isFatalError: function (e) { return !!(e && e.fatal) },
-        SMALL_DOC_THRESHOLD: SMALL_DOC_THRESHOLD,
         W_NS: W_NS
     }
     try {

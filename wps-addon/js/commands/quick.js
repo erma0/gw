@@ -1,7 +1,5 @@
 (function (global) {
     const api = global.GwApi
-    // 与 docxml 共用小文档阈值，避免三处常量漂移
-    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
 
     const GHOST_CHARS = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\uFEFF', '\u00AD', '\u2060', '\u180E']
 
@@ -34,8 +32,7 @@
         if (!global.GwDocXml) return null
         let session = null
         try {
-            session = global.GwDocXml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
-            if (!session) return null
+            session = global.GwDocXml.open()
             // 只改正文 w:t；图形仅意味着可能存在文本框，textNodes 已排除文本框内容
             if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
             const paragraphs = global.GwDocXml.paragraphs(session, true)

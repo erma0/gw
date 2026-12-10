@@ -1,7 +1,5 @@
 (function (global) {
     const api = global.GwApi
-    // 与 docxml 共用小文档阈值，避免三处常量漂移
-    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
     let batchDepth = 0
     let suppressConfirm = false
 
@@ -279,11 +277,7 @@
         if (!xml || typeof xml.open !== 'function') return null
         if (api.hasSelection(api.getSelection())) return null
         try {
-            const session = xml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
-            if (!session) {
-                if (api.perfLog) api.perfLog('单项清理XML', 0, '跳过 small-doc')
-                return null
-            }
+            const session = xml.open()
             if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
                 if (api.perfLog) api.perfLog('单项清理XML', 0, '跳过 risky ' + actionName)
                 return null
@@ -317,11 +311,7 @@
         try {
             if (api.hasSelection(api.getSelection())) return null
             const started = Date.now()
-            const session = xml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
-            if (!session) {
-                if (api.perfLog) api.perfLog('清理向导XML', 0, '跳过 small-doc')
-                return null
-            }
+            const session = xml.open()
             if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
                 if (api.perfLog) api.perfLog('清理向导XML', 0, '跳过 risky')
                 return null
@@ -827,8 +817,7 @@
         if (!global.GwDocXml || api.hasSelection(api.getSelection())) return null
         let session = null
         try {
-            session = global.GwDocXml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
-            if (!session) return null
+            session = global.GwDocXml.open()
             if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
             const pairs = [
                 ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],

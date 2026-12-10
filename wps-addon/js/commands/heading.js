@@ -1,8 +1,6 @@
 (function (global) {
     const api = global.GwApi
     const TEMPLATE_PREFIX = 'XKL_GW_HEADING_L'
-    // 与 docxml 共用小文档阈值，避免三处常量漂移
-    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
 
     const LEVEL_SPECS = {
         1: { style: 39, format: '%1、' },
@@ -302,8 +300,7 @@
         if (!xml || typeof xml.open !== 'function') return null
         const started = Date.now()
         try {
-            const session = xml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
-            if (!session) return null
+            const session = xml.open()
             if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
                 api.perfLog('标题编号修正', 0, 'XML跳过 risky')
                 return null

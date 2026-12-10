@@ -1,7 +1,5 @@
 (function (global) {
     const api = global.GwApi
-    // 小文档阈值：22 段实测 XML 28–46ms，旧路径约 5.7ms/段；按 300 页整包定 120 段会误伤常见公文
-    const XML_MIN_PARAGRAPHS = (global.GwDocXml && global.GwDocXml.SMALL_DOC_THRESHOLD) || 20
 
     const DEFAULT_RULES = [
         {
@@ -688,11 +686,7 @@
         let session = null
         const openStarted = Date.now()
         try {
-            session = global.GwDocXml.open({ minParagraphs: XML_MIN_PARAGRAPHS })
-            if (!session) {
-                if (api.perfLog) api.perfLog('XML排版回退', 0, 'small-doc')
-                return null
-            }
+            session = global.GwDocXml.open()
         } catch (e) {
             console.warn('XML 快路径不可用，回退逐段排版', e)
             if (api.perfLog) api.perfLog('XML排版回退', 0, 'open:' + ((e && e.message) || e))

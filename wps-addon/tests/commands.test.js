@@ -1034,14 +1034,14 @@ test('标点英转中：单项走 XML 并写回', () => {    const W = 'http://s
     assert.ok(messages.some(function (message) { return /已转换/.test(message) }))
 })
 
-test('XML 小文档阈值：不足 20 段不解析整包', () => {
+test('XML 快路径不再按段数分流：单段文档也解析', () => {
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
         '<w:p><w:r><w:t>小文档</w:t></w:r></w:p>' +
         '</w:body></w:document>'
     const doc = {
         Content: { WordOpenXML: raw, Text: '小文档\r' },
-        Paragraphs: { Count: 10 },
+        Paragraphs: { Count: 1 },
         Sections: { Count: 1 }
     }
     const sandbox = createSandbox({
@@ -1054,9 +1054,8 @@ test('XML 小文档阈值：不足 20 段不解析整包', () => {
     })
     loadScript(sandbox, 'js/docxml.js')
 
-    assert.equal(sandbox.GwDocXml.open({ minParagraphs: 20 }), null)
     assert.ok(sandbox.GwDocXml.open())
-    assert.equal(sandbox.GwDocXml.SMALL_DOC_THRESHOLD, 20)
+    assert.equal(sandbox.GwDocXml.SMALL_DOC_THRESHOLD, undefined)
 })
 
 test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () => {
