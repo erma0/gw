@@ -56,7 +56,6 @@
         btnGeneralSettings: 'sparkles',
         btnReplaceRules: 'replace',
         mnuCopy: 'file-text',
-        btnSimilar: 'paintbrush',
         btnSpeak: 'volume-2',
         btnHelp: 'circle-help',
         btnFeedback: 'message-square',
@@ -179,7 +178,6 @@
         'imagecopy.png': function () { global.GwExport.saveImageCopy() },
         btnCurrentPageImage: function () { global.GwExport.saveCurrentPageImage() },
 
-        btnSimilar: function () { global.GwQuick.selectSimilarFormatting() },
         btnSpeak: function () { global.GwQuick.speakSelection() },
         btnHelp: function () { global.GwQuick.openHelp() },
         btnFeedback: function () { global.GwQuick.openFeedback() }

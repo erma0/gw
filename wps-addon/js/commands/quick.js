@@ -124,52 +124,6 @@
         if (count) api.notify('已删除 ' + count + ' 个幽灵字符')
     }
 
-    function selectSimilarFormatting() {
-        const app = api.getApp()
-        const selection = api.getSelection()
-
-        if (typeof selection.SelectSimilarFormatting === 'function') {
-            selection.SelectSimilarFormatting()
-            return
-        }
-
-        try {
-            const bars = app.CommandBars
-            const enabled = !bars || typeof bars.GetEnabledMso !== 'function' ||
-                bars.GetEnabledMso('SelectSimilarFormatting')
-            if (bars && typeof bars.ExecuteMso === 'function' && enabled) {
-                const before = selection.End - selection.Start
-                bars.ExecuteMso('SelectSimilarFormatting')
-                if (selection.End - selection.Start > before) {
-                    return
-                }
-            }
-        } catch (e) { }
-
-        if (!api.hasSelection(selection)) {
-            selection.Words.Item(1).Select()
-        }
-
-        const find = selection.Find
-        find.ClearFormatting()
-        find.Replacement.ClearFormatting()
-        find.Text = ''
-        find.Font.Name = selection.Font.Name
-        find.Font.NameFarEast = selection.Font.NameFarEast
-        find.Font.Size = selection.Font.Size
-        find.Font.Bold = selection.Font.Bold
-        find.Font.Italic = selection.Font.Italic
-        try { find.Style = selection.Style } catch (e) { }
-        find.Format = true
-        find.Forward = true
-        find.Wrap = 1
-
-        const found = find.Execute('', false, false, false, false, false, true, 1, true, '', 0)
-        api.notify(found
-            ? '当前 WPS 不支持多选，已定位到下一处同格式文本'
-            : '未找到同格式文本')
-    }
-
     function speakSelection() {
         const synth = global.speechSynthesis
         if (!synth || typeof global.SpeechSynthesisUtterance !== 'function') {
@@ -223,7 +177,6 @@
     global.GwQuick = {
         removeTrailingBlankPage: removeTrailingBlankPage,
         removeGhostChars: removeGhostChars,
-        selectSimilarFormatting: selectSimilarFormatting,
         speakSelection: speakSelection,
         openHelp: openHelp,
         openFeedback: openFeedback

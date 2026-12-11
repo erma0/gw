@@ -131,7 +131,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 ## 已知限制
 
 - `VBProject` 不可用，原 VBA 注入无法迁移。
-- 没有可靠的 `SelectSimilarFormatting` 多区域选择，已退化为查找下一个同格式文本。
+- 没有可靠的 `SelectSimilarFormatting` 多区域选择，插件不再自绘入口，统一使用 WPS 原生「选择」菜单（排版组，紧挨格式刷）。
 - 图片副本默认用临时 PDF + 本地 PDF.js 渲染；标准清晰度改用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI，类型声明和 COM 实测可用，官方在线文档未单列）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页图片同样用原生 `SaveAsPNG`，不可用时回退高清图片副本。JS 无法解码 EMF。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
 - WPS 文字不支持 `Application.StatusBar`（官方文档标注"不再支持此属性"），状态栏提示不会显示；主页面操作反馈统一走 `GwApi.notify()`（无边框 toast 窗口 `ui/toast.html`，按文档隔离并带心跳），对话框页面写入待处理提示，关闭后由宿主补发 toast，无 `PluginStorage` 时才回退窗口标题。批量任务（含一键排版）统一走 `GwApi.runTask` 驱动 `ui/format-progress.html`（可取消，关窗即取消）。

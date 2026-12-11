@@ -109,16 +109,28 @@ test('功能区：居中为自绘按钮，与段落操作排在一起', () => {
         '居中应位于右对齐之前')
 })
 
-test('功能区：选择使用 WPS 原生 idMso 控件', () => {
+test('功能区：选择使用 WPS 原生 idMso 菜单，紧挨格式刷', () => {
     const { xml } = readControls()
+    const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
     const objects = xml.match(/<group id="grpObjects"[\s\S]*?<\/group>/)[0]
 
-    assert.match(objects, /<menu idMso="SelectMenu"\s*\/>/)
-    assert.equal((objects.match(/idMso="SelectMenu"/g) || []).length, 1)
-    assert.ok(objects.indexOf('idMso="SelectMenu"') < objects.indexOf('id="btnSelectShapes"'),
-        '原生选择菜单应位于选择所有图形之前')
+    assert.match(format, /<menu idMso="SelectMenu"\s*\/>/)
+    assert.equal((format.match(/idMso="SelectMenu"/g) || []).length, 1)
+    assert.ok(format.indexOf('idMso="FormatPainter"') < format.indexOf('idMso="SelectMenu"'),
+        '选择菜单应紧跟格式刷')
+    assert.ok(format.indexOf('idMso="SelectMenu"') < format.indexOf('id="btnGongwenPage"'),
+        '原生块应位于公文页面之前')
+    assert.ok(!objects.includes('idMso="SelectMenu"'), '选择不再占用选择与图片组')
     assert.ok(!xml.includes('btnSelectAll'), '全选交给原生选择菜单')
     assert.ok(!xml.includes('mnuSelect'), '不要用自绘菜单重复实现选择')
+})
+
+test('功能区：辅助菜单不再重复提供同格式文本', () => {
+    const { xml } = readControls()
+    const help = xml.match(/<group id="grpHelp"[\s\S]*?<\/group>/)[0]
+
+    assert.ok(!help.includes('btnSimilar'), '同格式文本交给原生选择菜单')
+    assert.ok(!help.includes('同格式文本'), '辅助菜单不再出现同格式文本')
 })
 
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {

@@ -9,6 +9,7 @@
                     <button id="btnAlignCenter" label="居中" getImage="GetImage" onAction="OnAction" screentip="段落居中" supertip="清除缩进并居中。" />
                     <button id="btnAlignRight" label="右对齐" getImage="GetImage" onAction="OnAction" screentip="段落右对齐" supertip="清除缩进并右对齐，适合落款。" />
                     <button idMso="FormatPainter" />
+                    <menu idMso="SelectMenu" />
                     <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、固定行距和页脚距离，参数可在页面设置中修改。" />
                     <menu id="mnuChineseLatin" label="文字规范" getImage="GetImage" screentip="中英文空格、标点与括号规范" supertip="处理中英文空格、中英文标点互转，以及三种括号互转，不做翻译。" >
                         <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文与英文之间插入空格" supertip="只在汉字与英文字母相邻时加空格。" />
@@ -123,7 +124,6 @@
 
                 <group id="grpObjects" label="选择与图片">
                     <separator id="sepGroup5" />
-                    <menu idMso="SelectMenu" />
                     <button id="btnSelectShapes" label="选择所有图形" getImage="GetImage" onAction="OnAction" screentip="选择所有浮动图形" supertip="包括文本框、图片和形状。" />
                     <button id="btnImageFloat" label="图片转浮动" getImage="GetImage" onAction="OnAction" screentip="嵌入图片转为浮动" supertip="转换后可自由拖动位置。" />
                     <button id="btnImageInline" label="图片转嵌入" getImage="GetImage" onAction="OnAction" screentip="浮动图片转为嵌入" supertip="转换后随文字排版。" />
@@ -186,8 +186,7 @@
 
                 <group id="grpHelp" label="辅助">
                     <separator id="sepGroup9" />
-                    <menu id="mnuHelp" label="辅助工具" size="large" getImage="GetImage" screentip="同格式文本、朗读、选中当前页与帮助" supertip="辅助类小工具和信息入口。" >
-                        <button id="btnSimilar" label="同格式文本" getImage="GetImage" onAction="OnAction" screentip="选择格式相似的文本" supertip="不支持时退化为查找下一个同格式文本。" />
+                    <menu id="mnuHelp" label="辅助工具" size="large" getImage="GetImage" screentip="朗读、选中当前页与帮助" supertip="辅助类小工具和信息入口。" >
                         <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" screentip="朗读所选文字或全文" supertip="再次点击可停止。" />
                         <button id="btnSelectPage" label="选中当前页" getImage="GetImage" onAction="OnAction" screentip="选中当前页内容" supertip="便于对整页执行格式或清理操作。" />
                         <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" screentip="打开在线帮助" supertip="访问项目帮助页面。" />
