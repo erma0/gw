@@ -204,7 +204,7 @@
         for (let i = paragraphs.length - 1; i >= 0; i--) {
             const paragraph = paragraphs[i]
             if (paragraph === last || xml.isInTable(paragraph)) continue
-            const text = xml.paragraphText(paragraph).replace(/[\s\u3000\r\a]/g, '')
+            const text = xml.paragraphText(paragraph).replace(/[\s\u3000\r\u0007]/g, '')
             if (text) continue
             const breaks = xml.descendants(paragraph, 'br')
             const tabs = xml.descendants(paragraph, 'tab')
@@ -424,8 +424,11 @@
         if (!hasSelectionOrConfirm('删除所有空白')) return
         const selectionOnly = api.hasSelection(api.getSelection())
         bulk('删除所有空白', function () {
-            wordReplace(false, '^w', '', selectionOnly)
+            // WPS 的 ^w 在查找替换里不生效，改为逐类删除普通空格、制表符和全角空格
+            wordReplace(false, ' ', '', selectionOnly)
+            wordReplace(false, '^t', '', selectionOnly)
             wordReplace(false, '　', '', selectionOnly)
+            wordReplace(false, '\u00a0', '', selectionOnly)
         })
     }
 
@@ -654,7 +657,7 @@
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count - 1; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
-                if (paragraph.Range.Text.replace(/[\s\r\a\u3000]/g, '')) break
+                if (paragraph.Range.Text.replace(/[\s\r\u0007\u3000]/g, '')) break
                 if (paragraph.Range.InlineShapes.Count > 0) break
                 paragraph.Range.Delete()
             }
@@ -672,7 +675,7 @@
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 const text = paragraph.Range.Text
-                if (!text.replace(/[\s\u3000\r\a]/g, '')) continue
+                if (!text.replace(/[\s\u3000\r\u0007]/g, '')) continue
                 const match = text.match(/^[ \t\u3000]+/)
                 if (!match) continue
                 doc.Range(paragraph.Range.Start, paragraph.Range.Start + match[0].length).Delete()
@@ -695,7 +698,7 @@
                         const row = rows.Item(r)
                         let empty = true
                         for (let c = 1; c <= row.Cells.Count; c++) {
-                            if (row.Cells.Item(c).Range.Text.replace(/[\s\r\a\u3000]/g, '')) {
+                            if (row.Cells.Item(c).Range.Text.replace(/[\s\r\u0007\u3000]/g, '')) {
                                 empty = false
                                 break
                             }
@@ -716,19 +719,63 @@
         }
     }
 
+    // WPS 的 Header.Shapes 真机返回空集合，页眉图形实际挂在 Document.Shapes。
+    // 从整包 WordOpenXML 的 headerN.xml 中取图形 id，再按 Shape.ID 精准删除。
+    function headerShapeIds(doc) {
+        const ids = {}
+        let xml = ''
+        try { xml = String(doc.Content.WordOpenXML || '') } catch (e) { return ids }
+        const partRe = /pkg:name="\/word\/(header\d+\.xml)"[\s\S]*?<\/pkg:part>/g
+        let part
+        while ((part = partRe.exec(xml))) {
+            const idRe = /<wp:docPr[^>]*\sid="(\d+)"/g
+            let match
+            while ((match = idRe.exec(part[0]))) ids[match[1]] = true
+        }
+        return ids
+    }
+
     function removeHeaderWatermark() {
         if (!confirmIf('将删除所有节页眉中的图形（含水印、Logo 等），是否继续？')) return
         const doc = api.getDocument()
         let count = 0
 
         bulk('删除页眉水印', function () {
+            const ids = headerShapeIds(doc)
+            const shapes = doc.Shapes
+            for (let s = shapes.Count; s >= 1; s--) {
+                try {
+                    const shape = shapes.Item(s)
+                    // WPS 把 Header.Shapes.AddPicture 的图形写进正文 XML，
+                    // 且 COM 不暴露页眉归属（header.Shapes 恒为 0）。这里只兜底
+                    // “首段锚点 + 图片 + 左上角 0,0”的组合，尽量缩小误删范围；
+                    // 该组合仍无法与正文首段左上角图片完全区分，属 WPS 接口限制。
+                    let anchorStart = -1
+                    let anchorEnd = -1
+                    try {
+                        anchorStart = shape.Anchor.Start
+                        anchorEnd = shape.Anchor.End
+                    } catch (e) { }
+                    const headerLike = shape.Type === 13 &&
+                        shape.Top === 0 && shape.Left === 0 &&
+                        anchorStart === 0 && anchorEnd <= 1
+                    if (ids[String(shape.ID)] || headerLike) {
+                        shape.Delete()
+                        count++
+                    }
+                } catch (e) {
+                    console.warn('删除页眉水印失败', e)
+                }
+            }
+
+            // 兼容能正常暴露 Header.Shapes 的版本
             const sections = doc.Sections
             for (let i = 1; i <= sections.Count; i++) {
                 for (let j = 1; j <= 3; j++) {
                     try {
-                        const shapes = sections.Item(i).Headers.Item(j).Shapes
-                        for (let s = shapes.Count; s >= 1; s--) {
-                            shapes.Item(s).Delete()
+                        const headerShapes = sections.Item(i).Headers.Item(j).Shapes
+                        for (let s = headerShapes.Count; s >= 1; s--) {
+                            headerShapes.Item(s).Delete()
                             count++
                         }
                     } catch (e) {

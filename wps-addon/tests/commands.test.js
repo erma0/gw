@@ -147,18 +147,23 @@ test('清理命令：删除空格按选区或全文选择查找范围', () => {
     loadScript(sandbox, 'js/commands/clean.js')
 
     sandbox.GwClean.removeAllSpaces()
-    assert.equal(calls.length, 2)
-    assert.equal(calls[0][0], '^w')
+    assert.equal(calls.length, 4)
+    assert.equal(calls[0][0], ' ')
     assert.equal(calls[0][7], 0)
-    assert.equal(calls[1][0], '　')
+    assert.equal(calls[1][0], '^t')
     assert.equal(calls[1][7], 0)
+    assert.equal(calls[2][0], '　')
+    assert.equal(calls[2][7], 0)
+    assert.equal(calls[3][0], '\u00a0')
+    assert.equal(calls[3][7], 0)
 
     calls.length = 0
     selection.Characters.Count = 0
     sandbox.GwClean.removeAllSpaces()
-    assert.equal(calls.length, 2)
-    assert.equal(calls[0][7], 1)
-    assert.equal(calls[1][7], 1)
+    assert.equal(calls.length, 4)
+    calls.forEach(function (call) {
+        assert.equal(call[7], 1)
+    })
 })
 
 test('清理命令：三种数字括号互转，非数字括号不动', () => {
