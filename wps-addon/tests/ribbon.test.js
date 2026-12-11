@@ -97,6 +97,27 @@ test('功能区：格式刷使用 WPS 原生 idMso 控件', () => {
     assert.ok(!xml.includes('btnFormatPainter'), '不要用自绘按钮重复实现格式刷')
 })
 
+test('功能区：居中与选择使用 WPS 原生 idMso 控件', () => {
+    const { xml } = readControls()
+    const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
+    const objects = xml.match(/<group id="grpObjects"[\s\S]*?<\/group>/)[0]
+
+    assert.match(format, /<button idMso="AlignCenter"\s*\/>/)
+    assert.equal((format.match(/idMso="AlignCenter"/g) || []).length, 1)
+    assert.ok(format.indexOf('id="btnAlignTop"') < format.indexOf('idMso="AlignCenter"'),
+        '居中应紧跟段落顶格')
+    assert.ok(format.indexOf('idMso="AlignCenter"') < format.indexOf('id="btnAlignRight"'),
+        '居中应位于右对齐之前')
+    assert.ok(!xml.includes('btnAlignCenter'), '不要用自绘按钮重复实现居中')
+
+    assert.match(objects, /<menu idMso="SelectMenu"\s*\/>/)
+    assert.equal((objects.match(/idMso="SelectMenu"/g) || []).length, 1)
+    assert.ok(objects.indexOf('idMso="SelectMenu"') < objects.indexOf('id="btnSelectShapes"'),
+        '原生选择菜单应位于选择所有图形之前')
+    assert.ok(!xml.includes('btnSelectAll'), '全选交给原生选择菜单')
+    assert.ok(!xml.includes('mnuSelect'), '不要用自绘菜单重复实现选择')
+})
+
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
     const { xml } = readControls()
     const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
@@ -289,7 +310,8 @@ test('功能区：图标映射无历史残留，图标文件无未使用', () =>
 
 test('功能区：同一菜单内的图标策略一致', () => {
     const { xml } = readControls()
-    const menuRe = /<menu\b([^>]*)>([\s\S]*?)<\/menu>/g
+    // 原生菜单是自闭合标签，不能让它吞掉后面菜单的内容
+    const menuRe = /<menu\b([^>]*[^/\s])\s*>([\s\S]*?)<\/menu>/g
     let menu
     while ((menu = menuRe.exec(xml))) {
         const id = /\bid="([^"]+)"/.exec(menu[1])
