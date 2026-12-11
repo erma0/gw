@@ -166,6 +166,44 @@ test('清理命令：删除空格按选区或全文选择查找范围', () => {
     })
 })
 
+test('清理页眉水印：按锚点故事长度区分页眉图片与正文左上角图片', () => {
+    const deleted = []
+    function makeShape(id, storyLength) {
+        return {
+            ID: id,
+            Type: 13,
+            Top: 0,
+            Left: 0,
+            WrapFormat: { Type: 3 },
+            Anchor: { Start: 0, End: 1, StoryLength: storyLength },
+            Delete() { deleted.push(id) }
+        }
+    }
+    const items = [makeShape(1, 2), makeShape(2, 6)]
+    const doc = {
+        Content: { WordOpenXML: '' },
+        Shapes: { Count: items.length, Item(index) { return items[index - 1] } },
+        Sections: {
+            Count: 1,
+            Item() {
+                return { Headers: { Item() { return { Shapes: { Count: 0 } } } } }
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return {} },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeHeaderWatermark()
+    assert.deepEqual(deleted, [1])
+})
+
 test('清理命令：三种数字括号互转，非数字括号不动', () => {
     function run(method, text) {
         const replaced = []

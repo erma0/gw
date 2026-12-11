@@ -748,17 +748,19 @@
                     const shape = shapes.Item(s)
                     // WPS 把 Header.Shapes.AddPicture 的图形写进正文 XML，
                     // 且 COM 不暴露页眉归属（header.Shapes 恒为 0）。这里只兜底
-                    // “首段锚点 + 图片 + 左上角 0,0”的组合，尽量缩小误删范围；
-                    // 该组合仍无法与正文首段左上角图片完全区分，属 WPS 接口限制。
+                    // “首段锚点 + 图片 + 左上角 0,0 + 锚点故事长度≤2”的组合：
+                    // 页眉图形的锚点只覆盖一个段落标记，正文首段图片会带上段落文字。
                     let anchorStart = -1
                     let anchorEnd = -1
+                    let anchorLength = -1
                     try {
                         anchorStart = shape.Anchor.Start
                         anchorEnd = shape.Anchor.End
+                        anchorLength = shape.Anchor.StoryLength
                     } catch (e) { }
                     const headerLike = shape.Type === 13 &&
                         shape.Top === 0 && shape.Left === 0 &&
-                        anchorStart === 0 && anchorEnd <= 1
+                        anchorStart === 0 && anchorEnd <= 1 && anchorLength <= 2
                     if (ids[String(shape.ID)] || headerLike) {
                         shape.Delete()
                         count++
