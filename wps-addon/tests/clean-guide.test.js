@@ -12,7 +12,6 @@ test('清理向导：互斥与包含项在页面声明，冲突提示有落点',
 
     const pairs = [
         ['removeAllSpaces', 'removeParagraphLeadingSpaces'],
-        ['removeBlankPages', 'removePageBreaks'],
         ['punctuationToChinese', 'punctuationToEnglish'],
         ['punctuationToEnglish', 'punctuationToChinese']
     ]

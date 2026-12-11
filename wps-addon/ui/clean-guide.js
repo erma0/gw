@@ -8,7 +8,6 @@
     // 包含关系或互斥关系，写在 clean-guide.html 的 data-excludes 上
     const CONFLICT_NOTES = {
         'removeAllSpaces>removeParagraphLeadingSpaces': '「删除所有空格」已包含「删除段首空格」',
-        'removeBlankPages>removePageBreaks': '「删除空白页」已包含「删除分页符」',
         'punctuationToChinese>punctuationToEnglish': '「标点转中文」与「标点转英文」互斥',
         'punctuationToEnglish>punctuationToChinese': '「标点转英文」与「标点转中文」互斥'
     }
