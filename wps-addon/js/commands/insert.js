@@ -408,19 +408,25 @@
         safe(function () { paragraph.CharacterUnitFirstLineIndent = 0 })
     }
 
+    // 版头要插在光标之前：直接往当前段落打字会套用 28pt 行距，把用户正文的
+    // 段落格式改掉。这里改为在当前段落前插入 3 个空段 + 1 个锚点段，正文段落
+    // 原样保留在下面。
     function insertHeaderBlankLines(selection) {
-        formatHeaderGap(selection.Paragraphs.Item(1))
-        selection.TypeText('\r')
-        formatHeaderGap(selection.Paragraphs.Item(1))
-        selection.TypeText('\r')
-        formatHeaderGap(selection.Paragraphs.Item(1))
-        selection.TypeText('\r')
+        const doc = api.getDocument()
+        const start = selection.Start
+        for (let i = 0; i < 4; i++) {
+            doc.Range(start, start).InsertParagraphBefore()
+        }
+        for (let i = 0; i < 3; i++) {
+            formatHeaderGap(doc.Range(start + i, start + i).Paragraphs.Item(1))
+        }
         // 锚点段承载浮动图形，必须回到单倍行距，否则 28pt 固定行距会压住图形
-        const anchor = selection.Paragraphs.Item(1)
+        const anchor = doc.Range(start + 3, start + 3).Paragraphs.Item(1)
         anchor.LineSpacingRule = 0
         anchor.SpaceBefore = 0
         anchor.SpaceAfter = 0
         safe(function () { anchor.CharacterUnitFirstLineIndent = 0 })
+        doc.Range(start + 3, start + 3).Select()
     }
 
     function appendHeaderBlankLines(selection, count) {
@@ -449,23 +455,9 @@
     }
 
     // 原版文字是 36pt 分散对齐（铺满 155mm）。WPS 的分散对齐在文字超出框宽时
-    // 不会像 Word 那样自动压缩字距，而是折行后被文本框裁掉，所以超出时按字数
-    // 横向缩放（Word 的“字符缩放”），保证一行放得下。
-    function headerScaling(text, width, size) {
-        const lines = String(text).split(/[\r\n]/)
-        let widest = 0
-        lines.forEach(function (line) {
-            let em = 0
-            for (let i = 0; i < line.length; i++) {
-                em += line.charCodeAt(i) >= 0x2e80 ? 1 : 0.5
-            }
-            if (em > widest) widest = em
-        })
-        if (!width || widest * size <= width) return 100
-        // 留 2% 余量，避免字号估算误差导致最后一个字被挤到下一行
-        return Math.max(10, Math.floor((width / (widest * size)) * 98))
-    }
-
+    // 不会像 Word 那样自动压缩字距，而是折行后被文本框裁掉；这里改用 WPS 自带的
+    // 「调整宽度」（Range.FitTextWidth，单位磅）：给定宽度由 WPS 自己排版，
+    // 短名称撑满、长名称自动压缩，不用按字数估算。
     function styleHeaderText(range, width) {
         const titleFont = api.getSettings().fonts.title
         range.Font.Name = titleFont.name
@@ -473,7 +465,8 @@
         range.Font.Size = 36
         range.Font.Bold = 0
         range.Font.Color = api.ENUM.colorRed
-        safe(function () { range.Font.Scaling = headerScaling(range.Text, width, 36) })
+        // Single 类型但只接受整数磅，向下取整留一点余量，避免压线
+        safe(function () { range.FitTextWidth = Math.floor(width) })
         range.ParagraphFormat.Alignment = api.ENUM.alignDistribute
         range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
         range.ParagraphFormat.LineSpacingRule = 0
@@ -485,6 +478,7 @@
     // 勾选后（默认）在版头空段之后补一行发文字号占位和红色间隔线。
     function appendDocNumber(selection) {
         if (api.getSettings().general.redHeaderNumber === false) return
+        const doc = api.getDocument()
         const bodyFont = api.getSettings().fonts.body
         selection.TypeText('\r')
         const paragraph = selection.Paragraphs.Item(1)
@@ -500,11 +494,19 @@
         border.LineStyle = api.ENUM.lineStyleSingle
         border.LineWidth = api.ENUM.lineWidth225pt
         border.Color = api.ENUM.colorRed
-        // 正文另起一段，且不继承红线
-        selection.TypeText('\r')
-        const body = selection.Paragraphs.Item(1)
-        formatHeaderGap(body)
-        body.Format.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone
+        // 正文直接用下面那一段（插入前光标所在的原段落），不再多插一个空段：
+        // 原段落有内容就原样保留，是空段才补上正文的行距。
+        const nextStart = paragraph.Range.End
+        if (nextStart < doc.Content.End) {
+            const next = doc.Range(nextStart, nextStart).Paragraphs.Item(1)
+            if (!String(next.Range.Text).replace(/[\r\u0007]/g, '').trim()) formatHeaderGap(next)
+            doc.Range(nextStart, nextStart).Select()
+        } else {
+            selection.TypeText('\r')
+            const body = selection.Paragraphs.Item(1)
+            formatHeaderGap(body)
+            body.Format.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone
+        }
     }
 
     // 选中文字直接套用：单行取第一行，联合最多取两行
@@ -588,11 +590,15 @@
             safe(function () { mark.Shading.BackgroundPatternColor = 0xFFFFFF })
             styleHeaderText(mark.Range, HEADER_DOCUMENT_COLUMN)
 
-            // 表格后原版另有 3 个空段，表格自身会留下表后第一段
+            // 表格后原版另有 3 个空段；同样插在原段落之前，段落格式留在原处
             const end = table.Range.End
-            doc.Range(end, end).Select()
-            formatHeaderGap(selection.Paragraphs.Item(1))
-            appendHeaderBlankLines(selection, 2)
+            for (let i = 0; i < 3; i++) {
+                doc.Range(end, end).InsertParagraphBefore()
+            }
+            for (let i = 0; i < 3; i++) {
+                formatHeaderGap(doc.Range(end + i, end + i).Paragraphs.Item(1))
+            }
+            doc.Range(end + 2, end + 2).Select()
             appendDocNumber(selection)
         })
     }

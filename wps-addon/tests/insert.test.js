@@ -119,7 +119,17 @@ function createPartsLoader(options) {
         borders[type] = borders[type] || {}
         return borders[type]
     }
-    const paragraphs = [createHeaderParagraph()]
+    const paragraphs = []
+
+    // 段落 Range 的 End/Text 供 appendDocNumber 判断“下一段是不是正文”
+    function newParagraph(text) {
+        const paragraph = createHeaderParagraph()
+        paragraph.Text = text || ''
+        Object.defineProperty(paragraph.Range, 'End', { get() { return paragraphs.indexOf(paragraph) + 1 } })
+        Object.defineProperty(paragraph.Range, 'Text', { get() { return paragraph.Text } })
+        return paragraph
+    }
+    paragraphs.push(newParagraph(opts.bodyText))
     const shapes = []
     const grouped = []
     const groups = []
@@ -129,6 +139,8 @@ function createPartsLoader(options) {
 
     const selection = {
         Type: 1,
+        Start: 0,
+        End: 0,
         Text: selectedText,
         Font: {},
         Range: {
@@ -150,7 +162,7 @@ function createPartsLoader(options) {
         TypeText(value) {
             typed.push(value)
             if (value === '\r') {
-                paragraphs.splice(cursor + 1, 0, createHeaderParagraph())
+                paragraphs.splice(cursor + 1, 0, newParagraph())
                 cursor++
             } else {
                 paragraphs[cursor].Text += value
@@ -211,9 +223,22 @@ function createPartsLoader(options) {
     }
 
     let table = null
+    let tableEndIndex = 0
     const doc = {
-        Range() {
-            return { Select() { cursor = paragraphs.length - 1 } }
+        Range(start, end) {
+            let index = typeof start === 'number' ? start : 0
+            // 表格的 Range.End 在 mock 里固定为 999，映射到表后第一段
+            if (start >= 999) index = tableEndIndex + (start - 999)
+            if (!paragraphs[index]) index = paragraphs.length - 1
+            return {
+                InsertParagraphBefore() {
+                    paragraphs.splice(index, 0, newParagraph())
+                },
+                Paragraphs: { Item() { return paragraphs[index] } },
+                Select() {
+                    cursor = paragraphs[index] ? index : paragraphs.length - 1
+                }
+            }
         },
         Tables: {
             Add() {
@@ -228,11 +253,13 @@ function createPartsLoader(options) {
                     Cell(row, column) { return cells[column] },
                     Range: { End: 999 }
                 }
-                paragraphs.push(createHeaderParagraph())
+                paragraphs.push(newParagraph())
+                tableEndIndex = paragraphs.length - 1
                 return table
             }
         },
-        Shapes: documentShapes
+        Shapes: documentShapes,
+        Content: { get End() { return paragraphs.length } }
     }
 
     const sandbox = createSandbox({
@@ -284,7 +311,7 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
     const loaded = createPartsLoader()
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
-    // 3 个 28pt 空段 + 锚点 + 3 个单倍空段 + 文号 + 正文段
+    // 3 个 28pt 空段 + 锚点 + 3 个单倍空段 + 文号 + 正文段（复用原段落）
     assert.equal(loaded.paragraphs.length, 9)
     ;[0, 1, 2, 7, 8].forEach(function (index) {
         assert.equal(loaded.paragraphs[index].LineSpacing, 28)
@@ -302,8 +329,8 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
     assert.equal(number.Alignment, 1)
     assert.equal(number.Format.Borders.Item(-3).LineWidth, 18)
     assert.equal(number.Format.Borders.Item(-3).Color, 255)
-    // 正文另起一段且不带红线
-    assert.equal(loaded.paragraphs[8].Format.Borders.Item(-3).LineStyle, 0)
+    // 正文段不继承红线
+    assert.notEqual(loaded.paragraphs[8].Format.Borders.Item(-3).LineStyle, 1)
 
     const box = loaded.shapes[0]
     assert.equal(loaded.shapes.length, 1)
@@ -321,15 +348,30 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
     assert.equal(box.TextFrame.TextRange.Font.Color, 255)
     assert.equal(box.TextFrame.TextRange.Font.Name, '方正小标宋简体')
     assert.equal(box.TextFrame.TextRange.ParagraphFormat.Alignment, 4)
-    // 12 个字在 155mm 框宽内，交给分散对齐自然撑开，不做缩放
-    assert.equal(box.TextFrame.TextRange.Font.Scaling, 100)
+    // 交给 WPS 的「调整宽度」撑满 155mm，不再按字数估算缩放
+    assert.equal(box.TextFrame.TextRange.FitTextWidth, 439)
+})
+
+test('公文部件：在正文中间插入版头，原段落格式一行都不动', () => {
+    const loaded = createPartsLoader({ bodyText: '这是文档里已经写好的正文段落。' })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    assert.equal(loaded.paragraphs.length, 9)
+    const body = loaded.paragraphs[8]
+    assert.equal(body.Text, '这是文档里已经写好的正文段落。')
+    assert.equal(body.LineSpacingRule, null)
+    assert.equal(body.LineSpacing, null)
+    assert.equal(body.Alignment, null)
+    assert.equal(body.CharacterUnitFirstLineIndent, null)
+    assert.equal(body.SpaceBefore, null)
+    assert.equal(body.SpaceAfter, null)
 })
 
 test('公文部件：关掉文号开关只留原版版头', () => {
     const loaded = createPartsLoader({ redHeaderNumber: false })
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
-    assert.equal(loaded.paragraphs.length, 7)
+    assert.equal(loaded.paragraphs.length, 8)
     assert.equal(loaded.typed.indexOf('××××〔20××〕×号'), -1)
 })
 
@@ -339,8 +381,9 @@ test('公文部件：选中文字直接填进单行文本框并从正文删掉',
 
     assert.equal(loaded.shapes[0].TextFrame.TextRange.Text, '中国共产党某某市委员会文件')
     assert.equal(loaded.selection.Text, '')
-    // 13 个字超过 155mm 框宽，按原版分散对齐的效果做字符缩放保证一行
-    assert.equal(loaded.shapes[0].TextFrame.TextRange.Font.Scaling, 92)
+    // 13 个字超过 155mm 框宽，由 WPS 的「调整宽度」压到一行，字号仍是 36pt
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 439)
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.Font.Size, 36)
 })
 
 test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空段', () => {
@@ -361,17 +404,20 @@ test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空�
     assert.equal(agency.Range.Font.Size, 36)
     assert.equal(agency.Range.Font.Color, 255)
     assert.equal(agency.Range.ParagraphFormat.Alignment, 4)
-    assert.equal(agency.Range.Font.Scaling, 100)
+    assert.equal(agency.Range.FitTextWidth, 354)
     assert.equal(agency.VerticalAlignment, 1)
     assert.equal(table.Cell(1, 2).Range.Text, '文件')
+    assert.equal(table.Cell(1, 2).Range.FitTextWidth, 85)
 
-    // 前 3 个空段 + 表后 3 个空段 + 文号 + 正文段
-    assert.equal(loaded.paragraphs.length, 9)
-    ;[0, 1, 2, 4, 5, 6, 7].forEach(function (index) {
+    // 前 3 个空段 + 锚点 + 表后 3 个空段 + 文号 + 正文段（复用原段落）
+    assert.equal(loaded.paragraphs.length, 10)
+    ;[0, 1, 2, 5, 6, 7].forEach(function (index) {
         assert.equal(loaded.paragraphs[index].LineSpacing, 28)
         assert.equal(loaded.paragraphs[index].LineSpacingRule, 4)
     })
-    assert.equal(loaded.paragraphs[7].Text, '××××〔20××〕×号')
+    assert.equal(loaded.paragraphs[8].Text, '××××〔20××〕×号')
+    // 光标所在的原段落不能被改写
+    assert.equal(loaded.paragraphs[4].LineSpacingRule, null)
 })
 
 test('公文部件：联合发文机关可用两行选中文字替换占位', () => {
@@ -455,3 +501,4 @@ test('公文部件：间隔线只给当前段落加 2.25pt 红色底边线，不
     assert.equal(loaded.borders[-3].LineWidth, 18)
     assert.equal(loaded.borders[-3].Color, 255)
 })
+
