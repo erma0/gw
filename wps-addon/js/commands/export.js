@@ -135,12 +135,47 @@
 
         const docx = /\.docx$/i.test(doc.Name)
         const ext = docx ? '.docx' : '.doc'
-        const output = api.joinPath(doc.Path, api.getDocumentBaseName() + ext)
+        const output = api.joinPath(doc.Path, api.getDocumentBaseName() + '-副本' + ext)
         if (exists(output) && !confirm('文件已存在，是否覆盖？\n' + output)) {
             return
         }
 
         api.cleanupTempFiles(24 * 60 * 60 * 1000)
+
+        // WPS 的 SaveCopyAs 在部分版本会静默失败，改为直接取当前文档的二进制内容写副本。
+        // SaveAsBinaryString 返回当前保存格式（docx/doc）的完整包，不改变当前文档路径。
+        if (typeof doc.SaveAsBinaryString === 'function') {
+            let data = ''
+            try {
+                data = doc.SaveAsBinaryString()
+            } catch (e) {
+                api.showError(e, 'DOC 副本生成失败')
+                return
+            }
+            if (!data) {
+                api.showError(new Error('未能读取当前文档内容，请确认文档已保存。'), 'DOC 副本生成失败')
+                return
+            }
+
+            const fs = api.getApp().FileSystem
+            let copied = false
+            try {
+                copied = typeof fs.writeAsBinaryString === 'function'
+                    ? fs.writeAsBinaryString(output, data) !== false
+                    : fs.WriteFile(output, data) !== false
+            } catch (e) {
+                api.showError(e, 'DOC 副本生成失败')
+                return
+            }
+            if (!copied) {
+                api.showError(new Error('DOC 副本写入失败：\n' + output), 'DOC 副本生成失败')
+                return
+            }
+
+            api.notify('已生成 DOC 格式副本：' + output)
+            return
+        }
+
         const temp = tempPath('gw-export-', ext)
 
         try {
@@ -186,14 +221,12 @@
             pages = getPages()
         } catch (e) {
             console.warn('原生页面导出不可用，改用高清图片副本', e)
-            savePdfImageCopy(base, dir, 'png')
-            return
+            return savePdfImageCopy(base, dir, 'png')
         }
         const total = pages.Count
         if (!total) {
             console.warn('原生页面集合为空，改用高清图片副本')
-            savePdfImageCopy(base, dir, 'png')
-            return
+            return savePdfImageCopy(base, dir, 'png')
         }
 
         const first = api.joinPath(dir, base + '_1.png')
@@ -337,11 +370,10 @@
         const scale = Number(general.imageScale)
         const format = general.imageFormat === 'jpg' ? 'jpg' : 'png'
         if (scale === 0 && format === 'png') {
-            saveNativePageCopies(base, dir)
-            return
+            return saveNativePageCopies(base, dir)
         }
 
-        savePdfImageCopy(base, dir, format)
+        return savePdfImageCopy(base, dir, format)
     }
 
     global.GwExport = {
