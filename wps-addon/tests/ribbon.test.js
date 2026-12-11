@@ -60,10 +60,10 @@ function loadRibbon(overrides, extraGlobals) {
     return { sandbox: sandbox, warnings: warnings, errors: errors }
 }
 
-test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
+test('功能区：8 个分组、控件 id 唯一且全部已注册', () => {
     const { xml, controls } = readControls()
 
-    assert.equal((xml.match(/<group\b/g) || []).length, 9)
+    assert.equal((xml.match(/<group\b/g) || []).length, 8)
     assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 3)
     assert.ok(controls.length > 100)
     assert.ok(!xml.includes('<splitButton'), 'WPS 下 splitButton 图标失效，保持三行普通按钮布局')
@@ -131,10 +131,23 @@ test('功能区：选择使用 WPS 原生 idMso 菜单，位于排版组末尾',
 
 test('功能区：辅助菜单不再重复提供同格式文本', () => {
     const { xml } = readControls()
-    const help = xml.match(/<group id="grpHelp"[\s\S]*?<\/group>/)[0]
+    const help = xml.match(/<group id="grpTools"[\s\S]*?<\/group>/)[0]
 
     assert.ok(!help.includes('btnSimilar'), '同格式文本交给原生选择菜单')
     assert.ok(!help.includes('同格式文本'), '辅助菜单不再出现同格式文本')
+})
+
+test('功能区：常规设置与辅助工具合并为工具组', () => {
+    const { xml } = readControls()
+    const tools = xml.match(/<group id="grpTools"[\s\S]*?<\/group>/)[0]
+
+    assert.match(tools, /<group id="grpTools" label="工具">/)
+    assert.match(tools, /id="btnGeneralSettings"[^>]*label="常规设置"[^>]*size="large"/)
+    assert.match(tools, /id="mnuHelp"[^>]*label="辅助工具"/)
+    assert.ok(!xml.includes('grpHelp'), '不再保留单独的辅助组')
+    assert.ok(!xml.includes('grpSettings'), '不再保留单独的设置组')
+    assert.ok(tools.indexOf('id="btnGeneralSettings"') < tools.indexOf('id="mnuHelp"'),
+        '常规设置应位于辅助工具菜单之前')
 })
 
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
@@ -215,7 +228,7 @@ test('功能区：插入组用插入文件、公文部件、符号、页码四�
 test('功能区：选中当前页归辅助、删除浮动图形归批量清理', () => {
     const { xml } = readControls()
     const objects = xml.match(/<group id="grpObjects"[\s\S]*?<\/group>/)[0]
-    const help = xml.match(/<group id="grpHelp"[\s\S]*?<\/group>/)[0]
+    const help = xml.match(/<group id="grpTools"[\s\S]*?<\/group>/)[0]
     const clean = xml.match(/<group id="grpClean"[\s\S]*?<\/group>/)[0]
     const cleanMenu = clean.match(/<menu id="mnuClean"[\s\S]*?<\/menu>/)[0]
 
