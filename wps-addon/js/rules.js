@@ -181,11 +181,11 @@
     const HEADING_MAX_LENGTH = 50
 
     function getParagraphInfo(paragraph) {
-        const text = paragraph.Range.Text.replace(/[\r\a]/g, '').trim()
+        const text = paragraph.Range.Text.replace(/[\r\u0007]/g, '').trim()
         let listString = ''
         try {
             listString = String(paragraph.Range.ListFormat.ListString || '')
-                .replace(/[\r\a\t]/g, '')
+                .replace(/[\r\u0007\t]/g, '')
                 .trim()
         } catch (e) {
             // 非列表段落读取 ListString 可能报错
@@ -594,7 +594,7 @@
             }
             try {
                 const value = String(doc.Paragraphs.Item(wpsIndex).Range.ListFormat.ListString || '')
-                    .replace(/[\r\a\t]/g, '').trim()
+                    .replace(/[\r\u0007\t]/g, '').trim()
                 if (value) result.map[index] = value
             } catch (e) {
                 result.error = 'numbering-list-read:' + index
@@ -709,7 +709,7 @@
                     }
                 }
                 const paragraph = paragraphs[i]
-                const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\a]/g, '').trim()
+                const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()
                 if (!text) continue
                 const gwIndex = indexByParagraph.get(paragraph)
                 const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')

@@ -287,9 +287,9 @@
     // XML 文本（段落/换行/单元格标记都归一为 \n）与 COM Range.Text 的口径对齐
     function normalizeText(value) {
         return String(value === null || value === undefined ? '' : value)
-            .replace(/\r\a/g, '\n')
+            .replace(/\r\u0007/g, '\n')
             .replace(/\u2011/g, '-')
-            .replace(/[\r\v\f\a]/g, '\n')
+            .replace(/[\r\v\f\u0007]/g, '\n')
             .replace(/\n+$/, '')
     }
 
@@ -531,7 +531,7 @@
         return list
     }
 
-    // WPS 的 Paragraphs 集合在每个表格行末额外算一个段落（Range.Text 为 \r\a），
+    // WPS 的 Paragraphs 集合在每个表格行末额外算一个段落（Range.Text 为 \r\u0007），
     // WordOpenXML 里没有对应节点。2026-12-10 实机核对：DOM 段落数 + 表格行数 = Paragraphs.Count
     // （三行两列表格 13+3=16；两个表格 18+6=24）。这里返回这些行末锚点段落。
     function rowEndParagraphs(documentNode) {
@@ -836,8 +836,8 @@
     // 段落级文本归一：去掉段末/单元格标记，保留软换行、制表符和普通文本
     function normalizeParagraphText(value) {
         let text = String(value === null || value === undefined ? '' : value)
-        text = text.replace(/\r\a/g, '')
-        text = text.replace(/[\r\a]+$/g, '')
+        text = text.replace(/\r\u0007/g, '')
+        text = text.replace(/[\r\u0007]+$/g, '')
         text = text.replace(/\u2011/g, '-')
         text = text.replace(/\r/g, '\n').replace(/\v/g, '\n').replace(/\f/g, '\n')
         return text
@@ -994,7 +994,7 @@
                     const last = doc.Paragraphs.Item(afterCountNow)
                     let hasObject = false
                     try { hasObject = Number(last.Range.InlineShapes.Count) > 0 } catch (ignore) { }
-                    if (!hasObject && !String(last.Range.Text || '').replace(/[\s\r\a\u3000]/g, '')) {
+                    if (!hasObject && !String(last.Range.Text || '').replace(/[\s\r\u0007\u3000]/g, '')) {
                         last.Range.Delete()
                         afterCountNow = Number(doc.Paragraphs.Count) || 0
                     }

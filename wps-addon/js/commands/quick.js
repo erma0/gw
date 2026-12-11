@@ -196,7 +196,7 @@
         let text = isSelection
             ? selection.Range.Text
             : doc.Range(content.Start, content.Start + Math.min(contentLength, 20000)).Text
-        text = text.replace(/[\r\a\v\f\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+        text = text.replace(/[\r\u0007\v\f\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
 
         if (!text) {
             alert('没有可朗读的内容')

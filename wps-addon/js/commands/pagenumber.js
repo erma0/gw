@@ -116,7 +116,7 @@
 
     function isPageTemplate(text) {
         const clean = String(text || '')
-            .replace(/[\r\a\t\u3000\u00A0\u200B\u0001-\u0008 ]/g, '')
+            .replace(/[\r\u0007\t\u3000\u00A0\u200B\u0001-\u0008 ]/g, '')
         if (!clean) return true
         if (/^[—–\-]*\d*[—–\-]*$/.test(clean)) return true
         return /^第\d*页(共\d*页)?$/.test(clean)

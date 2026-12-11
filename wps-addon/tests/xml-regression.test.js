@@ -424,7 +424,7 @@ test('零变化：同一规则二次施加不改 DOM、返回 false', () => {
 test('写回文本口径：表格单元格、软换行、分页符与 COM 文本归一', () => {
     const { xml } = loadDoc(documentXml(p('正文')))
     assert.equal(
-        xml.normalizeText('第一段\r第二段\r\a单元格\r\v换行\f分页\u2011连字符\r'),
+        xml.normalizeText('第一段\r第二段\r\u0007单元格\r\v换行\f分页\u2011连字符\r'),
         '第一段\n第二段\n单元格\n\n换行\n分页-连字符'
     )
 })
@@ -569,15 +569,15 @@ test('写回：表格文档的段落数与文本按 WPS 行末段落口径对齐
         '<w:tbl><w:tr><w:tc>' + p('单元格') + '</w:tc></w:tr></w:tbl>' +
         p('后')
     )
-    // 真机口径：DOM 3 段 + 1 行 = Paragraphs.Count 4，行末段落文本为 \r\a
+    // 真机口径：DOM 3 段 + 1 行 = Paragraphs.Count 4，行末段落文本为 \r\u0007
     const doc = makeDoc(raw, {
         count: 4,
-        text: '前\r单元格\r\a\r\a后\r',
+        text: '前\r单元格\r\u0007\r\u0007后\r',
         tables: 1,
         paragraphs: [
             { Range: { Text: '前\r' } },
-            { Range: { Text: '单元格\r\a' } },
-            { Range: { Text: '\r\a' } },
+            { Range: { Text: '单元格\r\u0007' } },
+            { Range: { Text: '\r\u0007' } },
             { Range: { Text: '后\r' } }
         ]
     })

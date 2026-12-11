@@ -101,7 +101,7 @@ test('一键排版：带表格时编号按 WPS 段落序号读取', () => {
 test('段落信息：清理控制符并读取自动编号', () => {
     const { rules } = loadRules()
     const info = rules.getParagraphInfo({
-        Range: { Text: '总体要求\r\a', ListFormat: { ListString: '一、' } }
+        Range: { Text: '总体要求\r\u0007', ListFormat: { ListString: '一、' } }
     })
     assert.equal(info.text, '总体要求')
     assert.equal(info.listString, '一、')
