@@ -90,8 +90,10 @@ test('功能区：格式刷使用 WPS 原生 idMso 控件', () => {
 
     assert.match(format, /<button idMso="FormatPainter"\s*\/>/)
     assert.equal((format.match(/idMso="FormatPainter"/g) || []).length, 1)
-    assert.ok(format.indexOf('id="btnAlignRight"') < format.indexOf('idMso="FormatPainter"'),
-        '格式刷应位于右对齐之后')
+    assert.ok(format.indexOf('id="btnAlignTop"') < format.indexOf('idMso="FormatPainter"'),
+        '格式刷应位于段落顶格之后')
+    assert.ok(format.indexOf('idMso="FormatPainter"') < format.indexOf('id="btnAlignRight"'),
+        '格式刷应位于右对齐之前')
     assert.ok(format.indexOf('idMso="FormatPainter"') < format.indexOf('id="btnGongwenPage"'),
         '格式刷应位于公文页面之前')
     assert.ok(!xml.includes('btnFormatPainter'), '不要用自绘按钮重复实现格式刷')
@@ -105,11 +107,13 @@ test('功能区：居中为自绘按钮，与段落操作排在一起', () => {
     assert.ok(!format.includes('idMso="AlignCenter"'), '居中不再使用原生控件')
     assert.ok(format.indexOf('id="btnAlignTop"') < format.indexOf('id="btnAlignCenter"'),
         '居中应在段落顶格之后')
-    assert.ok(format.indexOf('id="btnAlignCenter"') < format.indexOf('id="btnAlignRight"'),
-        '居中应位于右对齐之前')
+    assert.ok(format.indexOf('id="btnAlignRight"') < format.indexOf('id="btnAlignCenter"'),
+        '居中应位于右对齐之后')
+    assert.ok(format.indexOf('id="btnAlignCenter"') < format.indexOf('idMso="SelectMenu"'),
+        '居中应位于选择菜单之前')
 })
 
-test('功能区：选择使用 WPS 原生 idMso 菜单，紧挨格式刷', () => {
+test('功能区：选择使用 WPS 原生 idMso 菜单，位于排版组末尾', () => {
     const { xml } = readControls()
     const format = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
     const objects = xml.match(/<group id="grpObjects"[\s\S]*?<\/group>/)[0]
@@ -117,7 +121,7 @@ test('功能区：选择使用 WPS 原生 idMso 菜单，紧挨格式刷', () =>
     assert.match(format, /<menu idMso="SelectMenu"\s*\/>/)
     assert.equal((format.match(/idMso="SelectMenu"/g) || []).length, 1)
     assert.ok(format.indexOf('idMso="FormatPainter"') < format.indexOf('idMso="SelectMenu"'),
-        '选择菜单应紧跟格式刷')
+        '选择菜单应位于格式刷之后')
     assert.ok(format.indexOf('idMso="SelectMenu"') < format.indexOf('id="btnGongwenPage"'),
         '原生块应位于公文页面之前')
     assert.ok(!objects.includes('idMso="SelectMenu"'), '选择不再占用选择与图片组')
