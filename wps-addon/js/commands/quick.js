@@ -167,7 +167,7 @@
     }
 
     function openHelp() {
-        api.openUrl('https://gw.xkonglong.com')
+        api.openUrl('https://github.com/erma0/gw#readme')
     }
 
     function openFeedback() {

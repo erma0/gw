@@ -1161,3 +1161,19 @@ test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () =>
     assert.equal(findCalls, 0)
     assert.ok(messages.some(function (message) { return /未发现/.test(message) }))
 })
+
+test('帮助入口：使用说明指向 GitHub README', () => {
+    const urls = []
+    const sandbox = createSandbox({
+        GwApi: {
+            openUrl(url) { urls.push(url) }
+        }
+    })
+    loadScript(sandbox, 'js/commands/quick.js')
+
+    sandbox.GwQuick.openHelp()
+    sandbox.GwQuick.openFeedback()
+
+    assert.equal(urls[0], 'https://github.com/erma0/gw#readme')
+    assert.equal(urls[1], 'https://github.com/erma0/gw/issues')
+})
