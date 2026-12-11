@@ -1177,3 +1177,141 @@ test('帮助入口：使用说明指向 GitHub README', () => {
     assert.equal(urls[0], 'https://github.com/erma0/gw#readme')
     assert.equal(urls[1], 'https://github.com/erma0/gw/issues')
 })
+
+test('清理向导：删除空白页只删无内容分页符，正文分页保留', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const br = p('<w:r><w:br w:type="page"/></w:r>')
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('<w:r><w:t>第一页</w:t></w:r>') + br +
+        p('<w:r><w:t>第二页</w:t></w:r>') + br + br +
+        p('<w:r><w:t>第三页</w:t></w:r>') + br + p('') + br + p('') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '第一页\r第二页\r第三页\r' },
+        Paragraphs: { Count: 10, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.equal((out.match(/<w:p(?=[\s/>])/g) || []).length, 6)
+
+    const positions = []
+    const re = /<w:br[^>]*w:type="page"[^>]*\/>/g
+    let match
+    while ((match = re.exec(out))) positions.push(match.index)
+    assert.equal(positions.length, 2, '只保留正文页前的两个分页符')
+    assert.ok(positions[0] > out.indexOf('第一页') && positions[0] < out.indexOf('第二页'))
+    assert.ok(positions[1] > out.indexOf('第二页') && positions[1] < out.indexOf('第三页'))
+    assert.ok(positions[1] < out.indexOf('第三页'))
+})
+
+test('清理向导：单个分页符后仍有正文时不删除', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>第一页</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+        '<w:p><w:r><w:t>第二页</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '第一页\r第二页\r' },
+        Paragraphs: { Count: 3, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+})
+
+
+
+test('清理向导：复杂文档删除空白页时退回保守路径，不动分页符', () => {
+    const deleted = []
+    function paragraph(text) {
+        return {
+            Range: {
+                Text: text,
+                InlineShapes: { Count: 0 },
+                Information() { return false },
+                Delete() { deleted.push(text || 'empty') }
+            }
+        }
+    }
+    const doc = {
+        Paragraphs: {
+            Count: 4,
+            Item(i) {
+                if (i === 1) return paragraph('正文')
+                if (i === 2) return paragraph('\f')
+                if (i === 3) return paragraph('')
+                return paragraph('末段')
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { informationInTable: 12 },
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeBlankPages()
+
+    assert.deepEqual(deleted, ['empty'])
+})
+

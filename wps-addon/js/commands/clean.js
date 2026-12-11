@@ -131,6 +131,7 @@
         removeParagraphLeadingSpaces: true,
         removeEmptyLines: true,
         removePageBreaks: true,
+        removeBlankPages: true,
         removeHyperlinks: true,
         punctuationToChinese: true,
         punctuationToEnglish: true
@@ -214,6 +215,139 @@
             removeXmlNode(paragraph)
             count++
         }
+        return count
+    }
+
+    function paragraphHasVisibleContent(xml, paragraph) {
+        if (paragraphHasProtectedContent(xml, paragraph)) return true
+        const text = xml.paragraphText(paragraph).replace(/[\s\u3000\r\u0007]/g, '')
+        if (text) return true
+        // 域、修订内容即使没有可见文字也不能跟着空段落删掉
+        const nodes = ['fldChar', 'instrText', 'fldSimple', 'ins', 'del', 'moveFrom', 'moveTo']
+        for (let i = 0; i < nodes.length; i++) {
+            if (xml.descendants(paragraph, nodes[i]).length) return true
+        }
+        return false
+    }
+
+    function paragraphPageBreaks(xml, paragraph) {
+        const list = []
+        const breaks = xml.descendants(paragraph, 'br')
+        for (let i = 0; i < breaks.length; i++) {
+            if (xml.getAttr(breaks[i], 'type') !== 'page') continue
+            // 文本框里的分页符不属于当前段落，不能跟着删
+            let node = breaks[i].parentNode
+            let owned = true
+            while (node && node !== paragraph) {
+                if (node.nodeType === 1 && xml.localName(node) === 'p') {
+                    owned = false
+                    break
+                }
+                node = node.parentNode
+            }
+            if (owned && node === paragraph) list.push(breaks[i])
+        }
+        return list
+    }
+
+    // 只删前后都没有正文内容的分页符：连续分页符、文末分页符；
+    // 单个分页符后面只要还有内容就保留，避免把正文页合并。
+    function removeBlankPagesXml(session) {
+        const xml = global.GwDocXml
+        const bodies = xml.descendants(session.documentNode, 'body')
+        const body = bodies.length ? bodies[0] : null
+        if (!body) return null
+
+        const children = []
+        for (let i = 0; i < body.childNodes.length; i++) {
+            if (body.childNodes[i].nodeType === 1) children.push(body.childNodes[i])
+        }
+        let lastParagraph = null
+        for (let i = children.length - 1; i >= 0; i--) {
+            if (xml.localName(children[i]) === 'p') {
+                lastParagraph = children[i]
+                break
+            }
+        }
+
+        const tokens = []
+        children.forEach(function (node) {
+            const name = xml.localName(node)
+            if (name === 'sectPr') return
+            if (name !== 'p') {
+                tokens.push({ kind: 'content', node: node })
+                return
+            }
+            if (xml.descendants(node, 'sectPr').length) {
+                tokens.push({ kind: 'boundary', node: node })
+                return
+            }
+            if (paragraphHasVisibleContent(xml, node)) {
+                tokens.push({ kind: 'content', node: node })
+                return
+            }
+            const breaks = paragraphPageBreaks(xml, node)
+            if (!breaks.length) {
+                tokens.push({ kind: 'blank', node: node })
+                return
+            }
+            for (let i = 0; i < breaks.length; i++) {
+                tokens.push({ kind: 'break', node: breaks[i], paragraph: node })
+            }
+        })
+
+        let count = 0
+        const breakParagraphs = []
+        function removeToken(token) {
+            if (token.kind === 'break') {
+                removeXmlNode(token.node)
+                if (breakParagraphs.indexOf(token.paragraph) < 0) breakParagraphs.push(token.paragraph)
+                count++
+                return
+            }
+            if (token.kind !== 'blank' || token.node === lastParagraph) return
+            removeXmlNode(token.node)
+            count++
+        }
+
+        let i = 0
+        while (i < tokens.length) {
+            if (tokens[i].kind !== 'break') {
+                i++
+                continue
+            }
+            let j = i
+            let lastBreak = -1
+            while (j < tokens.length && (tokens[j].kind === 'break' || tokens[j].kind === 'blank')) {
+                if (tokens[j].kind === 'break') lastBreak = j
+                j++
+            }
+            const next = j < tokens.length ? tokens[j].kind : 'end'
+            if (next === 'end') {
+                // 文末的连续分页符全部是多余空白页
+                for (let k = i; k < j; k++) removeToken(tokens[k])
+            } else if (next === 'content' && lastBreak > i) {
+                // 最后一个分页符才是正文页的起点，前面的都属于空白页
+                for (let k = i; k < lastBreak; k++) removeToken(tokens[k])
+            }
+            i = j
+        }
+
+        let end = tokens.length - 1
+        while (end >= 0 && tokens[end].kind === 'blank') {
+            removeToken(tokens[end])
+            end--
+        }
+
+        breakParagraphs.forEach(function (paragraph) {
+            if (paragraph === lastParagraph) return
+            if (paragraphHasVisibleContent(xml, paragraph)) return
+            if (paragraphPageBreaks(xml, paragraph).length) return
+            if (paragraphHasProtectedContent(xml, paragraph)) return
+            removeXmlNode(paragraph)
+            count++
+        })
+
         return count
     }
 
@@ -304,6 +438,7 @@
         if (name === 'removeParagraphLeadingSpaces') return removeParagraphLeadingSpacesXml(session)
         if (name === 'removeEmptyLines') return removeEmptyLinesXml(session)
         if (name === 'removePageBreaks') return removePageBreaksXml(session)
+        if (name === 'removeBlankPages') return removeBlankPagesXml(session)
         if (name === 'removeHyperlinks') return removeHyperlinksXml(session)
         if (name === 'punctuationToChinese') return punctuationToChineseXml(session)
         if (name === 'punctuationToEnglish') return punctuationToEnglishXmlBatch(session)
@@ -648,17 +783,26 @@
     }
 
     function removeBlankPages() {
-        if (!confirmIf('将删除手动分页符和文末空白段落，是否继续？')) return
+        if (!confirmIf('将清理空白页产生的多余分页符和文末空段落，正文中有内容的分页符不动。\n继续执行？')) return
+
+        const xmlCount = runXmlSingle('removeBlankPages', '删除空白页')
+        if (xmlCount !== null) return
+
+        // 复杂文档退回保守路径：只删文末纯空段落，不碰任何分页符和分节符
         const doc = api.getDocument()
-
         bulk('删除空白页', function () {
-            wordReplace(false, '^m', '', false)
-
             const paragraphs = doc.Paragraphs
             for (let i = paragraphs.Count - 1; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
-                if (paragraph.Range.Text.replace(/[\s\r\u0007\u3000]/g, '')) break
+                let inTable = false
+                try {
+                    inTable = !!paragraph.Range.Information(api.ENUM.informationInTable)
+                } catch (e) { }
+                if (inTable) break
                 if (paragraph.Range.InlineShapes.Count > 0) break
+                const text = paragraph.Range.Text
+                if (text.replace(/[\s\r\u0007\u3000]/g, '')) break
+                if (text.indexOf('\f') >= 0) break
                 paragraph.Range.Delete()
             }
         })
