@@ -4,7 +4,8 @@
     function openSettings(tab) {
         const url = '/ui/settings.html' + (tab ? '?tab=' + encodeURIComponent(tab) : '')
         const title = tab === 'fonts' ? '字体设置' : (tab === 'page' ? '公文页面设置' : '公文设置')
-        api.showDialog(url, title, 520, 620)
+        const width = tab === 'fonts' ? 600 : 460
+        api.showDialog(url, title, width, 620)
     }
 
     function openGeneralSettings() {

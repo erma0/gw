@@ -828,6 +828,11 @@ progress::-webkit-progress-value {
         grid-template-columns: minmax(0, 1fr);
     }
 
+    /* 页面设置窗本来就窄，保持两列，避免单列拉长换滚动 */
+    .settings-form .form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .check-row {
         gap: 8px 16px;
     }
