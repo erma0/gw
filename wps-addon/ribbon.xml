@@ -184,13 +184,14 @@
                     </menu>
                 </group>
 
-                <group id="grpTools" label="工具">
+                <group id="grpOptions" label="选项">
                     <separator id="sepGroup9" />
-                    <button id="btnGeneralSettings" label="常规设置" size="large" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
-                    <menu id="mnuHelp" label="辅助工具" size="large" getImage="GetImage" screentip="朗读、选中当前页与使用说明" supertip="朗读、选中当前页、GitHub 使用说明和问题反馈。" >
+                    <menu id="mnuOptions" label="选项" size="large" getImage="GetImage" screentip="设置、朗读与使用说明" supertip="常规设置、朗读、选中当前页、GitHub 使用说明和问题反馈。" >
+                        <button id="btnGeneralSettings" label="常规设置" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
+                        <menuSeparator id="sepOptions1" />
                         <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" screentip="朗读所选文字或全文" supertip="再次点击可停止。" />
                         <button id="btnSelectPage" label="选中当前页" getImage="GetImage" onAction="OnAction" screentip="选中当前页内容" supertip="便于对整页执行格式或清理操作。" />
-                        <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" screentip="打开 GitHub 使用说明" supertip="在 GitHub 查看 README 使用说明。" />
+                        <button id="btnHelp" label="使用说明" getImage="GetImage" onAction="OnAction" screentip="打开 GitHub 使用说明" supertip="在 GitHub 查看 README 使用说明。" />
                         <button id="btnFeedback" label="反馈" getImage="GetImage" onAction="OnAction" screentip="提交问题或建议" supertip="打开 GitHub Issues 页面。" />
                     </menu>
                 </group>

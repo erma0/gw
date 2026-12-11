@@ -131,23 +131,33 @@ test('功能区：选择使用 WPS 原生 idMso 菜单，位于排版组末尾',
 
 test('功能区：辅助菜单不再重复提供同格式文本', () => {
     const { xml } = readControls()
-    const help = xml.match(/<group id="grpTools"[\s\S]*?<\/group>/)[0]
+    const options = xml.match(/<group id="grpOptions"[\s\S]*?<\/group>/)[0]
 
-    assert.ok(!help.includes('btnSimilar'), '同格式文本交给原生选择菜单')
-    assert.ok(!help.includes('同格式文本'), '辅助菜单不再出现同格式文本')
+    assert.ok(!options.includes('btnSimilar'), '同格式文本交给原生选择菜单')
+    assert.ok(!options.includes('同格式文本'), '选项菜单不再出现同格式文本')
 })
 
-test('功能区：常规设置与辅助工具合并为工具组', () => {
+test('功能区：常规设置与辅助工具合并为单个选项菜单', () => {
     const { xml } = readControls()
-    const tools = xml.match(/<group id="grpTools"[\s\S]*?<\/group>/)[0]
+    const options = xml.match(/<group id="grpOptions"[\s\S]*?<\/group>/)[0]
+    const menu = options.match(/<menu id="mnuOptions"[\s\S]*?<\/menu>/)[0]
 
-    assert.match(tools, /<group id="grpTools" label="工具">/)
-    assert.match(tools, /id="btnGeneralSettings"[^>]*label="常规设置"[^>]*size="large"/)
-    assert.match(tools, /id="mnuHelp"[^>]*label="辅助工具"/)
+    assert.match(options, /<group id="grpOptions" label="选项">/)
+    assert.ok(options.indexOf('<menu id="mnuOptions"') >= 0 &&
+        options.indexOf('<menu id="mnuOptions"') < options.indexOf('<button'),
+        '选项组内只保留一个选项菜单，不再单列按钮')
+    assert.match(menu, /id="mnuOptions"[^>]*label="选项"[^>]*size="large"/)
     assert.ok(!xml.includes('grpHelp'), '不再保留单独的辅助组')
     assert.ok(!xml.includes('grpSettings'), '不再保留单独的设置组')
-    assert.ok(tools.indexOf('id="btnGeneralSettings"') < tools.indexOf('id="mnuHelp"'),
-        '常规设置应位于辅助工具菜单之前')
+    assert.ok(!xml.includes('mnuHelp'), '辅助工具菜单并入选项菜单')
+    const order = ['btnGeneralSettings', 'btnSpeak', 'btnSelectPage', 'btnHelp', 'btnFeedback']
+    order.forEach(function (id) {
+        assert.match(menu, new RegExp('id="' + id + '"'), '选项菜单缺少 ' + id)
+    })
+    assert.ok(menu.indexOf('id="btnGeneralSettings"') < menu.indexOf('id="sepOptions1"'),
+        '常规设置应位于分隔线之前')
+    assert.ok(menu.indexOf('id="sepOptions1"') < menu.indexOf('id="btnSpeak"'),
+        '辅助工具应位于分隔线之后')
 })
 
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
@@ -225,10 +235,10 @@ test('功能区：插入组用插入文件、公文部件、符号、页码四�
     assert.ok(!insert.includes('quick.bracketToYear'))
 })
 
-test('功能区：选中当前页归辅助、删除浮动图形归批量清理', () => {
+test('功能区：选中当前页归选项、删除浮动图形归批量清理', () => {
     const { xml } = readControls()
     const objects = xml.match(/<group id="grpObjects"[\s\S]*?<\/group>/)[0]
-    const help = xml.match(/<group id="grpTools"[\s\S]*?<\/group>/)[0]
+    const help = xml.match(/<group id="grpOptions"[\s\S]*?<\/group>/)[0]
     const clean = xml.match(/<group id="grpClean"[\s\S]*?<\/group>/)[0]
     const cleanMenu = clean.match(/<menu id="mnuClean"[\s\S]*?<\/menu>/)[0]
 

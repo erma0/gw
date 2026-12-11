@@ -70,7 +70,7 @@
         mnuClean: 'sparkles',
         btnCleanGuide: 'wand-sparkles',
         mnuSecurity: 'shield-check',
-        mnuHelp: 'circle-help',
+        mnuOptions: 'sparkles',
         'clean.bracketsToSix': 'brackets',
         'clean.bracketsToSquare': 'brackets',
         'clean.bracketsToAscii': 'brackets',
