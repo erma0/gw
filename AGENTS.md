@@ -84,7 +84,7 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 ## 实现约定
 
 - 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格或侧边栏；UI 文案短。
-- 控件图标统一用 `images/icons/*.png`（32px 单色蓝），优先使用 Lucide/Tabler 官方 SVG 渲染，不手绘。功能区主按钮和菜单入口写 `getImage="GetImage"`；菜单内子项要么全部带图标、要么全部不带，保持同一菜单内文字对齐；未映射时返回空字符串，不使用占位图。
+- 控件图标统一用 `images/icons/*.png`，规格与来源见下文「图标」；功能区主按钮和菜单入口写 `getImage="GetImage"`；菜单内子项要么全部带图标、要么全部不带，保持同一菜单内文字对齐；未映射时返回空字符串，不使用占位图。
 - 不使用 `splitButton`，WPS 下其图标显示不稳定。
 - 组右下角用 `<dialogBoxLauncher>` 放设置类入口（页面设置、排版规则、字体设置）。
 - 长列表放独立弹窗，Ribbon 只留入口，避免菜单过长。
@@ -99,6 +99,14 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
 - 标题同时兼容自动编号（多级列表）和手工编号；文件标题居中，一至四级标题首行缩进 2 字符。
 - 旧 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
+
+### 图标
+
+- 只用 Lucide、Tabler 的官方 SVG，不手绘（GDI+、Canvas、System.Drawing 都不行），不改 path，不用 AI 生成图或截图代替。找不到语义完全对应的图形就换一个接近的官方图标，不自己造。
+- 规格固定：32×32 RGBA、透明底、主色 `#1F5FBF`（31,95,191）。24 viewBox 的官方图标保持 `stroke-width="2"`，渲染到 32px 约 2.67px；不加背景、阴影、渐变。
+- 渲染在仓库外完成：从 `unpkg.com/lucide-static@latest/icons/<name>.svg` 或 `unpkg.com/@tabler/icons@latest/icons/outline/<name>.svg` 取 SVG，用 Chrome 无头模式输出 32×32 透明 PNG，仓库只提交 PNG，不放生成脚本。关键参数：`--window-size=32,32 --force-device-scale-factor=1 --default-background-color=00000000`。
+- 功能区按 16px 显示，必须缩到 16px 复核。`tests/icons.test.js` 会卡 32px、透明底、颜色和实心像素下限（`alpha>200` 不少于 50 个）；发丝线、整图半透明都会失败。
+- 新增或改名时同步 `js/ribbon.js` 的 `IMAGE_MAP`、`ribbon.xml` 控件和 `tests/ribbon.test.js`。不允许未引用的 PNG，也不允许映射到不存在的文件；一个 PNG 可被多个控件复用（如 `align-center`）。
 
 ## API 查找
 
