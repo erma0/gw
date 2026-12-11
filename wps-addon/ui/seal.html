@@ -7,7 +7,7 @@
 </head>
 <body>
     <div class="app">
-        <main class="dialog-body">
+        <main class="dialog-body narrow-body">
             <div class="section">
                 <div class="section-title">图片</div>
                 <div class="field">
@@ -17,9 +17,9 @@
                 </div>
                 <div class="field">
                     <span class="field-label">插入方式</span>
-                    <select id="mode">
-                        <option value="embed">嵌入图片（保存到文档）</option>
-                        <option value="link">链接图片（不保存到文档）</option>
+                    <select id="mode" title="嵌入：图片保存到文档；链接：只记录本机路径">
+                        <option value="embed">嵌入图片</option>
+                        <option value="link">链接图片</option>
                     </select>
                 </div>
             </div>
@@ -44,6 +44,7 @@
                 </div>
             </div>
 
+            <p id="error" class="error" role="alert"></p>
             <p class="tip">「每节页眉盖章」适合批量盖章；普通盖章请先把光标定位到落款处。</p>
         </main>
         <footer>

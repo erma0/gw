@@ -7,24 +7,24 @@
 </head>
 <body>
     <div class="app">
-        <main class="content">
+        <main class="content narrow">
             <section class="panel active">
                 <div class="section">
                     <div class="section-title">常规</div>
                     <div class="form-grid single">
                         <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
-                        <label class="field"><span class="field-label">图片副本格式</span>
-                            <select id="imageFormat">
-                                <option value="png">PNG（标准清晰度用官方接口）</option>
-                                <option value="jpg">JPG（本地渲染，体积更小）</option>
+                        <label class="field"><span class="field-label">图片格式</span>
+                            <select id="imageFormat" title="PNG 使用官方接口，JPG 本地渲染体积更小">
+                                <option value="png">PNG（官方接口）</option>
+                                <option value="jpg">JPG（本地渲染）</option>
                             </select>
                         </label>
-                        <label class="field"><span class="field-label">图片副本清晰度</span>
-                            <select id="imageScale">
-                                <option value="0">标准（约 96 DPI）</option>
-                                <option value="1.5">高清（1.5 倍）</option>
-                                <option value="2">高清（2 倍）</option>
-                                <option value="3">超清（3 倍）</option>
+                        <label class="field"><span class="field-label">清晰度</span>
+                            <select id="imageScale" title="标准约 96 DPI，高清 1.5/2 倍，超清 3 倍">
+                                <option value="0">标准（96 DPI）</option>
+                                <option value="1.5">高清（1.5×）</option>
+                                <option value="2">高清（2×）</option>
+                                <option value="3">超清（3×）</option>
                             </select>
                         </label>
                     </div>
@@ -32,6 +32,7 @@
                         <label class="check"><input id="redHeaderNumber" type="checkbox">插入红头时附带文号</label>
                         <label class="check"><input id="rulesIncludeTables" type="checkbox">一键排版包含表格内段落</label>
                     </div>
+                    <p id="error" class="error" role="alert"></p>
                 </div>
             </section>
         </main>

@@ -8,8 +8,8 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    width: 232px;
-    background: #fafbfc;
+    width: 236px;
+    background: var(--surface-soft);
     border-right: 1px solid var(--border);
 }
 
@@ -45,10 +45,25 @@
     font-weight: 600;
 }
 
+.list-search {
+    padding: 10px 12px 0;
+}
+
+.list-search input {
+    width: 100%;
+}
+
 .list-body {
     flex: 1;
     overflow: auto;
     padding: 8px;
+}
+
+.rule-empty {
+    padding: 24px 10px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
 }
 
 .rule-item {
@@ -59,16 +74,21 @@
     border-left: 3px solid transparent;
     border-radius: var(--radius);
     cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
 .rule-item:hover {
-    background: #f1f3f6;
+    background: var(--surface-mute);
 }
 
 .rule-item.active {
     background: var(--accent-soft);
     border-left-color: var(--accent);
+}
+
+.rule-item.disabled .name,
+.rule-item.disabled .badge {
+    opacity: 0.5;
 }
 
 .rule-item .name {
@@ -83,14 +103,14 @@
     flex: none;
     padding: 0 6px;
     border-radius: 999px;
-    background: #eef0f3;
+    background: var(--badge-bg);
     color: var(--muted);
     font-size: 11px;
     line-height: 18px;
 }
 
 .rule-item.active .badge {
-    background: #fff;
+    background: var(--badge-active);
     color: var(--accent);
 }
 
@@ -114,7 +134,20 @@
 .detail-scroll {
     flex: 1;
     overflow: auto;
-    padding: 18px 24px 4px;
+    padding: 14px 24px 4px;
+}
+
+.rule-detail .section {
+    margin-bottom: 12px;
+}
+
+.rule-detail .section:last-child {
+    margin-bottom: 0;
+}
+
+.rule-detail .section-title {
+    margin-bottom: 7px;
+    padding-bottom: 5px;
 }
 
 .rule-detail .field-label {
@@ -128,10 +161,11 @@
 .actions {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 12px 24px;
-    background: var(--panel);
+    background: var(--footer-bg);
     border-top: 1px solid var(--border);
 }
 

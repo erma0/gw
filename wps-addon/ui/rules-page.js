@@ -6,6 +6,7 @@
     let selected = 0
     document.getElementById('fontSize').innerHTML = GwFontSize.options(16)
     let dirty = false
+    let search = ''
 
     function current() {
         return rules[selected]
@@ -35,8 +36,20 @@
 
     function renderList() {
         $('ruleCount').textContent = rules.length
-        $('ruleList').innerHTML = rules.map(function (rule, index) {
-            return '<div class="rule-item' + (index === selected ? ' active' : '') + '" data-index="' + index + '">' +
+        const keyword = search.trim().toLowerCase()
+        const items = rules.map(function (rule, index) {
+            return { rule: rule, index: index }
+        }).filter(function (item) {
+            return !keyword || (item.rule.name || '').toLowerCase().indexOf(keyword) >= 0
+        })
+
+        $('ruleEmpty').hidden = items.length > 0
+        $('ruleList').innerHTML = items.map(function (item) {
+            const rule = item.rule
+            const classes = ['rule-item']
+            if (item.index === selected) classes.push('active')
+            if (rule.enabled === false) classes.push('disabled')
+            return '<div class="' + classes.join(' ') + '" data-index="' + item.index + '">' +
                 '<input type="checkbox" class="rule-enabled"' + (rule.enabled !== false ? ' checked' : '') + '>' +
                 '<span class="name">' + escapeHtml(rule.name) + '</span>' +
                 '<span class="badge">' + (rule.builtin ? '内置' : '自定义') + '</span>' +
@@ -58,7 +71,8 @@
                 rules[index].enabled = checkbox.checked
                 if (index === selected) $('ruleEnabled').checked = checkbox.checked
                 dirty = true
-                $('status').textContent = ''
+                setStatus('', false)
+                renderList()
             })
         })
     }
@@ -112,12 +126,19 @@
         if (enabled) enabled.checked = rule.enabled !== false
     }
 
+    function setStatus(message, isError) {
+        const status = $('status')
+        status.textContent = message || ''
+        status.className = isError ? 'status error-text' : 'status'
+    }
+
     function readForm(showErrors) {
         const rule = current()
         if (!rule) return null
+        if (!showErrors) setStatus('', false)
 
         function fail(message) {
-            if (showErrors) alert(message)
+            if (showErrors) setStatus(message, true)
             return null
         }
 
@@ -184,7 +205,7 @@
         }
         rule.autoNumber = $('ruleAutoNumber').checked
 
-        $('status').textContent = ''
+        setStatus('', false)
         refreshCurrentItem()
         return rule
     }
@@ -198,7 +219,7 @@
             settings.rulesAutoNumber = $('autoNumber').checked
             GwSettings.save(settings)
             dirty = false
-            $('status').textContent = '已保存'
+            setStatus('已保存', false)
         } catch (e) {
             GwApi.showError(e, '保存规则失败')
         }
@@ -220,8 +241,11 @@
         })
         selected = rules.length - 1
         dirty = true
+        search = ''
+        $('ruleSearch').value = ''
         renderList()
         fillForm()
+        $('ruleName').focus()
     }
 
     function removeRule() {
@@ -302,6 +326,10 @@
     })
 
     $('addRule').addEventListener('click', addRule)
+    $('ruleSearch').addEventListener('input', function () {
+        search = $('ruleSearch').value
+        renderList()
+    })
     $('deleteRule').addEventListener('click', removeRule)
     $('moveUp').addEventListener('click', function () { move(-1) })
     $('moveDown').addEventListener('click', function () { move(1) })
@@ -315,6 +343,12 @@
     }
 
     $('autoNumber').addEventListener('change', function () { dirty = true })
+    document.addEventListener('input', function (event) {
+        if (event.target.closest('.rule-detail')) setStatus('', false)
+    })
+    document.addEventListener('change', function (event) {
+        if (event.target.closest('.rule-detail')) setStatus('', false)
+    })
     if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: closeDialog })
 
     $('autoNumber').checked = !!GwSettings.get().rulesAutoNumber

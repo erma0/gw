@@ -13,7 +13,13 @@
                 <div class="list-title">排版规则<span id="ruleCount" class="count">0</span></div>
                 <button id="addRule" class="primary small">新增</button>
             </div>
-            <div id="ruleList" class="list-body"></div>
+            <div class="list-search">
+                <input id="ruleSearch" type="search" placeholder="搜索规则" aria-label="搜索规则">
+            </div>
+            <div class="list-body">
+                <div id="ruleList"></div>
+                <div id="ruleEmpty" class="rule-empty" hidden>没有匹配的规则</div>
+            </div>
             <div class="list-foot">
                 <button id="resetRules" class="ghost small">恢复默认</button>
             </div>
@@ -34,13 +40,13 @@
                         <div class="section-title">匹配</div>
                         <div class="form-grid">
                             <label class="field"><span class="field-label">匹配方式</span>
-                                <select id="matchType">
+                                <select id="matchType" title="首个段落：按文件标题识别，只匹配首段">
                                     <option value="regex">正则匹配</option>
-                                    <option value="firstParagraph">首个段落（文件标题）</option>
+                                    <option value="firstParagraph">首个段落</option>
                                     <option value="fallback">正文兜底</option>
                                 </select>
                             </label>
-                            <label class="field span-2"><span class="field-label">匹配规则</span><input id="pattern" placeholder="例如 ^[一二三四五六七八九十]+、"></label>
+                            <label class="field span-2"><span class="field-label">匹配规则</span><input id="pattern" placeholder="例如 ^[一二三四五六七八九十]+、" title="正则只匹配单个段落，不跨行"></label>
                         </div>
                         <div class="check-row">
                             <label class="check"><input id="autoNumber" type="checkbox">识别到标题时自动编号（全局）</label>
@@ -52,7 +58,7 @@
                         <div class="section-title">字体</div>
                         <div class="form-grid">
                             <label class="field"><span class="field-label">字体角色</span>
-                                <select id="fontRole">
+                                <select id="fontRole" title="字体角色会同步到「字体」设置">
                                     <option value="title">文件标题</option>
                                     <option value="title1">一级标题</option>
                                     <option value="title2">二级标题</option>
@@ -107,11 +113,10 @@
                                     <option value="4">固定值</option>
                                 </select>
                             </label>
-                            <label class="field"><span class="field-label">行距值</span><input id="lineSpacing" type="number" step="0.5"></label>
+                            <label class="field"><span class="field-label">行距值</span><input id="lineSpacing" type="number" step="0.5" title="行距规则为固定值时填磅数；0 表示单倍行距"></label>
                         </div>
                     </div>
 
-                    <p class="tip">内置规则与手动排版按钮对应；正则只匹配单个段落，不跨行。字体角色会同步到「字体」设置。</p>
                 </div>
             </div>
 
@@ -120,7 +125,7 @@
                 <button id="moveUp" class="ghost">上移</button>
                 <button id="moveDown" class="ghost">下移</button>
                 <span class="spacer"></span>
-                <span id="status" class="status"></span>
+                <span id="status" class="status" role="status"></span>
                 <button id="close" class="ghost">关闭</button>
                 <button id="save" class="primary">保存</button>
             </div>

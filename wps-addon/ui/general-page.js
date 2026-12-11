@@ -3,6 +3,10 @@
     const settings = GwSettings.get()
     let dirty = false
 
+    function showError(message) {
+        $('error').textContent = message || ''
+    }
+
     function fill() {
         const general = settings.general
         $('speakRate').value = general.speakRate || 1
@@ -10,14 +14,17 @@
         $('imageFormat').value = general.imageFormat === 'jpg' ? 'jpg' : 'png'
         $('redHeaderNumber').checked = general.redHeaderNumber !== false
         $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
+        showError('')
     }
 
     function save() {
         const rate = Number($('speakRate').value)
         if (!Number.isFinite(rate) || rate < 0.5 || rate > 2) {
-            alert('朗读语速必须是 0.5-2 之间的数字')
+            showError('朗读语速必须是 0.5-2 之间的数字')
+            $('speakRate').focus()
             return
         }
+        showError('')
         const scale = Number($('imageScale').value)
         settings.general.speakRate = rate
         settings.general.imageScale = isNaN(scale) ? 0 : scale
@@ -35,8 +42,8 @@
     }
 
     fill()
-    document.addEventListener('input', function () { dirty = true })
-    document.addEventListener('change', function () { dirty = true })
+    document.addEventListener('input', function () { dirty = true; showError('') })
+    document.addEventListener('change', function () { dirty = true; showError('') })
     $('save').addEventListener('click', save)
     $('cancel').addEventListener('click', cancel)
     if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: cancel })

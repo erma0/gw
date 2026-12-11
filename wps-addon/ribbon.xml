@@ -195,7 +195,7 @@
 
                 <group id="grpSettings" label="设置">
                     <separator id="sepGroup10" />
-                    <button id="btnGeneralSettings" label="常规设置" size="large" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
+                    <button id="btnGeneralSettings" label="常规设置" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
                 </group>
             </tab>
         </tabs>

@@ -3,6 +3,10 @@
     const settings = GwSettings.get()
     let dirty = false
 
+    function showError(message) {
+        $('error').textContent = message || ''
+    }
+
     function save() {
         const lines = $('replaceRules').value
             .split(/\r?\n/)
@@ -13,9 +17,11 @@
             return line.indexOf('=>') <= 0 || !left.replace(/^\*/, '').trim()
         })
         if (invalid) {
-            alert('替换规则格式有误：' + invalid + '\n请使用“查找 => 替换”的格式')
+            showError('替换规则格式有误：' + invalid + '\n请使用“查找 => 替换”的格式')
+            $('replaceRules').focus()
             return
         }
+        showError('')
         settings.replaceRules = lines
         GwSettings.save(settings)
         dirty = false
@@ -35,8 +41,8 @@
     }
 
     $('replaceRules').value = (settings.replaceRules || []).join('\n')
-    document.addEventListener('input', function () { dirty = true })
-    document.addEventListener('change', function () { dirty = true })
+    document.addEventListener('input', function () { dirty = true; showError('') })
+    document.addEventListener('change', function () { dirty = true; showError('') })
     $('resetRules').addEventListener('click', resetRules)
     $('save').addEventListener('click', save)
     $('cancel').addEventListener('click', cancel)

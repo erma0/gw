@@ -6,6 +6,10 @@
         return document.getElementById(id)
     }
 
+    function showError(message) {
+        $('error').textContent = message || ''
+    }
+
     function escapeHtml(value) {
         return String(value == null ? '' : value)
             .replace(/&/g, '&amp;')
@@ -145,7 +149,7 @@
         const doNumber = $('doNumber').checked
         const doLetter = $('doLetter').checked
         if (!doChinese && !doNumber && !doLetter) {
-            alert('请至少勾选一项替换内容')
+            showError('请至少勾选一项替换内容')
             return
         }
 
@@ -155,18 +159,22 @@
         const letterFont = $('letterFont').value.trim()
 
         if (doChinese && (!oldFont || !newFont)) {
-            alert('请填写原字体和新字体')
+            showError('请填写原字体和新字体')
+            $(oldFont ? 'newFont' : 'oldFont').focus()
             return
         }
         if (doNumber && !numberFont) {
-            alert('请填写数字字体')
+            showError('请填写数字字体')
+            $('numberFont').focus()
             return
         }
         if (doLetter && !letterFont) {
-            alert('请填写英文字母字体')
+            showError('请填写英文字母字体')
+            $('letterFont').focus()
             return
         }
 
+        showError('')
         try {
             const selectionOnly = GwApi.hasSelection(GwApi.getSelection())
             if (!selectionOnly &&
@@ -196,6 +204,8 @@
     ;['doChinese', 'doNumber', 'doLetter'].forEach(function (id) {
         $(id).addEventListener('change', syncDisabled)
     })
+    document.addEventListener('input', function () { showError('') })
+    document.addEventListener('change', function () { showError('') })
     document.addEventListener('mousedown', function (e) {
         if (!e.target.closest('.combo')) closeLists()
     })

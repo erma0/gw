@@ -26,6 +26,10 @@
         return document.getElementById(id)
     }
 
+    function showError(message) {
+        $('error').textContent = message || ''
+    }
+
     function escapeHtml(value) {
         return String(value == null ? '' : value)
             .replace(/&/g, '&amp;')
@@ -103,18 +107,19 @@
         page.embedFonts = $('embedFonts').checked
 
         const checks = [
-            { value: page.top, min: 1, max: 100, label: '上边距' },
-            { value: page.bottom, min: 1, max: 100, label: '下边距' },
-            { value: page.left, min: 1, max: 100, label: '左边距' },
-            { value: page.right, min: 1, max: 100, label: '右边距' },
-            { value: page.footer, min: 1, max: 100, label: '页脚边距' },
-            { value: page.lineSpacing, min: 1, max: 200, label: '固定行距' }
+            { id: 'top', value: page.top, min: 1, max: 100, label: '上边距' },
+            { id: 'bottom', value: page.bottom, min: 1, max: 100, label: '下边距' },
+            { id: 'left', value: page.left, min: 1, max: 100, label: '左边距' },
+            { id: 'right', value: page.right, min: 1, max: 100, label: '右边距' },
+            { id: 'footer', value: page.footer, min: 1, max: 100, label: '页脚边距' },
+            { id: 'lineSpacing', value: page.lineSpacing, min: 1, max: 200, label: '固定行距' }
         ]
 
         for (let i = 0; i < checks.length; i++) {
             const item = checks[i]
             if (invalidNumber(item.value, item.min, item.max, item.integer)) {
-                alert(item.label + '必须是 ' + item.min + '-' + item.max + (item.integer ? ' 的整数' : ' 之间的数字'))
+                showError(item.label + '请输入 ' + item.min + '-' + item.max + (item.integer ? ' 的整数' : ''))
+                $(item.id).focus()
                 return null
             }
         }
@@ -124,11 +129,13 @@
         general.numberFont = $('numberFont').value.trim() || general.latinFont
 
         if (!general.latinFont) {
-            alert('西文字体不能为空')
+            showError('西文字体不能为空')
+            $('latinFont').focus()
             return null
         }
         if (!general.numberFont) {
-            alert('数字字体不能为空')
+            showError('数字字体不能为空')
+            $('numberFont').focus()
             return null
         }
 
@@ -139,11 +146,13 @@
             const name = row.querySelector('.font-name').value.trim()
             const size = GwFontSize.ptOf(row.querySelector('.font-size').value)
             if (!name) {
-                alert(FONT_ROLES.find(function (role) { return role.key === key }).label + '的字体不能为空')
+                showError(FONT_ROLES.find(function (role) { return role.key === key }).label + '的字体不能为空')
+                row.querySelector('.font-name').focus()
                 return null
             }
             if (invalidNumber(size, 1, 200, false)) {
-                alert(FONT_ROLES.find(function (role) { return role.key === key }).label + '的字号必须是 1-200')
+                showError(FONT_ROLES.find(function (role) { return role.key === key }).label + '的字号必须是 1-200')
+                row.querySelector('.font-size').focus()
                 return null
             }
             settings.fonts[key] = {
@@ -154,6 +163,7 @@
             }
         }
 
+        showError('')
         return settings
     }
 
@@ -230,6 +240,7 @@
 
     function showTab(name) {
         if (name === 'fonts') ensureFontList()
+        showError('')
         document.querySelectorAll('.tab').forEach(function (tab) {
             const active = tab.getAttribute('data-tab') === name
             tab.classList.toggle('active', active)
@@ -263,6 +274,7 @@
         fillPage()
         fillFontsExtra()
         renderFonts()
+        showError('')
         dirty = true
     }
 
@@ -279,8 +291,8 @@
             }
         }, true)
         $('reset').addEventListener('click', reset)
-        document.addEventListener('input', function () { dirty = true })
-        document.addEventListener('change', function () { dirty = true })
+        document.addEventListener('input', function () { dirty = true; showError('') })
+        document.addEventListener('change', function () { dirty = true; showError('') })
         if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: closeDialog })
     }
 

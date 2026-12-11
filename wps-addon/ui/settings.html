@@ -12,7 +12,7 @@
             <button class="tab" data-tab="fonts" role="tab" aria-selected="false">字体</button>
         </header>
 
-        <main class="content">
+        <main class="content form-content">
             <section id="page" class="panel active">
                 <div class="section">
                     <div class="section-title">页边距（mm）</div>
@@ -21,18 +21,23 @@
                         <label class="field"><span class="field-label">下边距</span><input id="bottom" type="number" step="0.1"></label>
                         <label class="field"><span class="field-label">左边距</span><input id="left" type="number" step="0.1"></label>
                         <label class="field"><span class="field-label">右边距</span><input id="right" type="number" step="0.1"></label>
-                        <label class="field"><span class="field-label">页脚距离</span><input id="footer" type="number" step="0.1"></label>
                     </div>
                 </div>
 
                 <div class="section">
                     <div class="section-title">版式</div>
                     <div class="check-row">
-                        <label class="check"><input id="gongwenLayout" type="checkbox">公文版式（固定行距、不对齐网格）</label>
+                        <label class="check" title="固定行距、不对齐网格"><input id="gongwenLayout" type="checkbox">公文版式</label>
                         <label class="check"><input id="embedFonts" type="checkbox">嵌入字体</label>
                     </div>
                     <div class="form-grid">
                         <label class="field"><span class="field-label">固定行距（磅）</span><input id="lineSpacing" type="number" step="0.5"></label>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">页码与页脚</div>
+                    <div class="form-grid">
                         <label class="field"><span class="field-label">页码位置</span>
                             <select id="pageNumberMode">
                                 <option value="outside">外侧</option>
@@ -40,10 +45,11 @@
                                 <option value="right">居右</option>
                             </select>
                         </label>
+                        <label class="field"><span class="field-label">页脚距离</span><input id="footer" type="number" step="0.1"></label>
                     </div>
                 </div>
 
-                <p class="tip">默认：上 37、下 35、左 28、右 26 mm，页脚 24.7 mm，固定行距 28 磅，版心约 22 行 × 28 字。页脚 24.7 为原版默认值；国标规定下边距 35 mm、页码距版心下边缘 7 mm。页码位置只更新已有页码，不会自动插入。</p>
+                <p class="tip">默认页边距 37/35/28/26 mm，行距 28 磅；页码只更新已有页码，不自动插入。</p>
             </section>
 
             <section id="fonts" class="panel">
@@ -69,6 +75,7 @@
 
         <footer>
             <button id="reset" class="ghost">恢复默认</button>
+            <span id="error" class="error footer-error" role="alert"></span>
             <div class="spacer"></div>
             <button id="cancel" class="ghost">取消</button>
             <button id="save" class="primary">保存并应用</button>
