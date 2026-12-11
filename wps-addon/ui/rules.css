@@ -173,10 +173,6 @@
     flex: 1;
 }
 
-.rule-detail .tip {
-    margin-bottom: 16px;
-}
-
 @media (max-width: 640px) {
     .rules-app {
         flex-direction: column;

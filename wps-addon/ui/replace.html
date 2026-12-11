@@ -10,10 +10,8 @@
         <main class="content form-content">
             <section class="panel active">
                 <div class="section">
-                    <div class="section-title">替换规则</div>
-                    <textarea id="replaceRules" rows="8" placeholder="例如：公司 =&gt; 单位&#10;10月 =&gt; 十月"></textarea>
+                    <textarea id="replaceRules" rows="8" placeholder="例如：公司 =&gt; 单位&#10;10月 =&gt; 十月" title="每行一条：查找 =&gt; 替换；行首 * 为 Word 通配符，替换中可用 \1 引用括号"></textarea>
                     <p id="error" class="error" role="alert"></p>
-                    <p class="tip">每行一条，格式：查找 =&gt; 替换。行首加 * 表示 Word 通配符，替换中可用 \1 引用括号。执行时有选区只处理选区，未选会先确认再处理全文。</p>
                 </div>
             </section>
         </main>

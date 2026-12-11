@@ -6,22 +6,22 @@
     const DIALOGS = {
         protect: {
             title: '限制编辑',
-            hint: '限制编辑后文档只能阅读。密码可留空，留空后取消限制时无需验证。',
+            hint: '密码可留空，留空后取消限制无需验证。',
             confirm: false
         },
         unprotect: {
             title: '取消限制',
-            hint: '请输入文档保护密码；未设置密码可直接确定。',
+            hint: '未设置密码可直接确定。',
             confirm: false
         },
         open: {
             title: '设置打开密码',
-            hint: '设置打开文档所需密码，留空表示清除。密码至少 4 位。',
+            hint: '留空表示清除密码，至少 4 位。',
             confirm: true
         },
         write: {
             title: '设置修改密码',
-            hint: '设置修改文档所需密码，留空表示清除。密码至少 4 位。',
+            hint: '留空表示清除密码，至少 4 位。',
             confirm: true
         }
     }

@@ -32,7 +32,7 @@
                         <div class="section-title">基本</div>
                         <div class="form-grid">
                             <label class="field"><span class="field-label">名称</span><input id="ruleName"></label>
-                            <label class="check"><input id="ruleEnabled" type="checkbox">启用该规则</label>
+                            <label class="check" title="不勾选时该规则不参与排版"><input id="ruleEnabled" type="checkbox">启用</label>
                         </div>
                     </div>
 
@@ -49,8 +49,8 @@
                             <label class="field span-2"><span class="field-label">匹配规则</span><input id="pattern" placeholder="例如 ^[一二三四五六七八九十]+、" title="正则只匹配单个段落，不跨行"></label>
                         </div>
                         <div class="check-row">
-                            <label class="check"><input id="autoNumber" type="checkbox">识别到标题时自动编号（全局）</label>
-                            <label class="check"><input id="ruleAutoNumber" type="checkbox">该规则自动编号（覆盖全局）</label>
+                            <label class="check" title="对所有规则生效"><input id="autoNumber" type="checkbox">所有规则自动编号</label>
+                            <label class="check" title="不勾选时该规则不编号"><input id="ruleAutoNumber" type="checkbox">本规则自动编号</label>
                         </div>
                     </div>
 

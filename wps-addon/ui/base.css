@@ -658,13 +658,6 @@ button:disabled {
 }
 
 /* 提示与状态 */
-.tip {
-    margin: 10px 0 0;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.6;
-}
-
 .status {
     color: var(--success);
     font-size: 12px;
@@ -773,11 +766,6 @@ progress::-webkit-progress-value {
 .export-card {
     width: 100%;
     max-width: 320px;
-}
-
-.export-card .tip {
-    margin: 0 0 14px;
-    text-align: center;
 }
 
 /* 密码弹窗 */
