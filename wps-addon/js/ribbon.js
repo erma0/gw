@@ -283,6 +283,15 @@
         return true
     }
 
+    // 这些命令会打开 WPS 原生模态窗口（文件选择、符号对话框），
+    // 用户停留时间不应计入命令执行耗时。
+    const NATIVE_MODAL_ACTIONS = {
+        btnMoreSymbols: true,
+        btnPdfImport: true,
+        btnWordImport: true,
+        btnExcelImport: true
+    }
+
     function OnAction(control) {
         const action = ACTIONS[control.Id]
         if (!action) {
@@ -291,16 +300,59 @@
         }
         const started = Date.now()
         const slow = 200
+        const nativeModal = !!NATIVE_MODAL_ACTIONS[control.Id]
+        let modalWait = 0
+        let restored = false
+        const originals = {
+            confirm: global.confirm,
+            alert: global.alert,
+            prompt: global.prompt
+        }
+
+        function wrapModal(name) {
+            const original = originals[name]
+            if (typeof original !== 'function') return
+            try {
+                global[name] = function () {
+                    const waitStarted = Date.now()
+                    try {
+                        return original.apply(global, arguments)
+                    } finally {
+                        modalWait += Date.now() - waitStarted
+                    }
+                }
+            } catch (e) { }
+        }
+
+        function restoreModal() {
+            if (restored) return
+            restored = true
+            Object.keys(originals).forEach(function (name) {
+                try { global[name] = originals[name] } catch (e) { }
+            })
+        }
+
+        wrapModal('confirm')
+        wrapModal('alert')
+        wrapModal('prompt')
+
+        // 动作执行前取段落数，避免动作关闭文档或弹窗后再次访问文档。
+        let paragraphs = 0
+        try { paragraphs = Number(api.getDocument().Paragraphs.Count) || 0 } catch (e) { }
+
         function logIfSlow(status) {
-            const elapsed = Date.now() - started
+            restoreModal()
+            let elapsed = Date.now() - started - modalWait
+            if (elapsed < 0) elapsed = 0
+            if (nativeModal) elapsed = 0
             const state = status || 'ok'
+            const extra = 'paras=' + paragraphs +
+                (nativeModal ? ' modal=native' : (modalWait ? ' wait=' + modalWait : ''))
             // 全量点击埋点，用于统计真实入口分布；慢操作再进 perf 日志
             if (api.usageLog) {
-                let paragraphs = 0
-                try { paragraphs = Number(api.getDocument().Paragraphs.Count) || 0 } catch (e) { }
-                api.usageLog(control.Id, elapsed, state, 'paras=' + paragraphs)
+                api.usageLog(control.Id, elapsed, state, extra)
             }
-            if (api.perfLog && (state !== 'ok' || elapsed >= slow)) {
+            if (api.perfLog && !nativeModal && (state !== 'ok' || elapsed >= slow)) {
                 api.perfLog('Ribbon:' + control.Id, elapsed, state === 'ok' ? '' : state)
             }
         }

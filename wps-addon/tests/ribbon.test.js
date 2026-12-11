@@ -20,7 +20,7 @@ function readControls() {
     return { xml: xml, controls: controls }
 }
 
-function loadRibbon(overrides) {
+function loadRibbon(overrides, extraGlobals) {
     const warnings = []
     const errors = []
     const callable = new Proxy({}, {
@@ -28,7 +28,7 @@ function loadRibbon(overrides) {
             return function () { }
         }
     })
-    const globals = {
+    const globals = Object.assign({
         GwQuick: callable,
         GwFormat: callable,
         GwRules: callable,
@@ -44,7 +44,7 @@ function loadRibbon(overrides) {
         GwSettings: {
             get() { return { replaceRules: [] } }
         }
-    }
+    }, extraGlobals || {})
     const sandbox = createSandbox(Object.assign(globals, {
         GwApi: Object.assign({
             showError(err) { errors.push(err) },
@@ -341,4 +341,64 @@ test('功能区：GetEnabled 按保存状态和页数禁用', () => {
     doc.ComputeStatistics = function () { return 2 }
     assert.equal(sandbox.GetEnabled({ Id: 'btnPageOutside' }), true)
     assert.equal(sandbox.GetEnabled({ Id: 'btnUnknown' }), true)
+})
+
+test('功能区：确认框停留时间不计入命令耗时', () => {
+    let now = 1000
+    let context = null
+    const usage = []
+    const perf = []
+    const layout = {
+        convertNumbersToText() {
+            context.confirm('测试确认框')
+            now += 40
+        }
+    }
+    const loaded = loadRibbon({
+        GwApi: {
+            usageLog(id, ms, status, extra) { usage.push({ id: id, ms: ms, status: status, extra: extra }) },
+            perfLog() { perf.push(Array.prototype.slice.call(arguments)) },
+            getDocument() { return { Paragraphs: { Count: 6 } } }
+        }
+    }, {
+        Date: { now: function () { return now } },
+        GwLayout: layout
+    })
+    context = loaded.sandbox
+    context.confirm = function () {
+        now += 5000
+        return true
+    }
+
+    context.OnAction({ Id: 'btnNumToText' })
+
+    assert.equal(usage.length, 1)
+    assert.equal(usage[0].ms, 40, '确认框等待不应计入执行耗时')
+    assert.match(usage[0].extra, /wait=5000/)
+    assert.deepEqual(perf, [], '40ms 动作不应进入慢操作日志')
+})
+
+test('功能区：原生模态命令不记录用户停留时间', () => {
+    let now = 1000
+    const usage = []
+    const perf = []
+    const loaded = loadRibbon({
+        GwApi: {
+            usageLog(id, ms, status, extra) { usage.push({ id: id, ms: ms, status: status, extra: extra }) },
+            perfLog() { perf.push(Array.prototype.slice.call(arguments)) },
+            getDocument() { return { Paragraphs: { Count: 6 } } }
+        }
+    }, {
+        Date: { now: function () { return now } },
+        GwInsert: {
+            openSymbolsDialog() { now += 9000 }
+        }
+    })
+
+    loaded.sandbox.OnAction({ Id: 'btnMoreSymbols' })
+
+    assert.equal(usage.length, 1)
+    assert.equal(usage[0].ms, 0, '原生模态窗口停留不应计入执行耗时')
+    assert.match(usage[0].extra, /modal=native/)
+    assert.deepEqual(perf, [], '原生模态命令不应进入慢操作日志')
 })
