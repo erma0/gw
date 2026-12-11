@@ -158,6 +158,7 @@ test('功能区：常规设置与辅助工具合并为单个选项菜单', () =>
         '常规设置应位于分隔线之前')
     assert.ok(menu.indexOf('id="sepOptions1"') < menu.indexOf('id="btnSpeak"'),
         '辅助工具应位于分隔线之后')
+    assert.match(menu, /id="btnHelp"[^>]*label="帮助"/)
 })
 
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {
