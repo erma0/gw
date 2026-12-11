@@ -29,7 +29,9 @@ npm run build
 npm run verify
 ```
 
-调试前必须修正 PATH，否则 wpsjs 调用的 `REG QUERY` 会命中 Python Impacket 的 `reg.py`：
+日常调试双击 `wps-addon/debug.bat`，或在 `wps-addon/` 下执行 `npm run debug`，两者走同一个脚本，已内置 PATH 修正。
+
+手动起调试时必须先修正 PATH，否则 wpsjs 调用的 `REG QUERY` 会命中 Python Impacket 的 `reg.py`：
 
 ```powershell
 $env:PATH = "C:\Windows\System32;$env:PATH"

@@ -119,14 +119,20 @@ npm run verify
 
 开发调试：
 
+双击 `wps-addon/debug.bat`，或在 `wps-addon/` 下执行：
 
+```
+npm run debug
+```
+
+两者等价，脚本内部已修正 PATH，避免 wpsjs 调用的 `REG QUERY` 命中其他工具提供的 `reg.py`。调试窗口保持打开，关闭窗口或按 Ctrl+C 结束。
+
+不用脚本时手动执行：
 
 ```
 $env:PATH = "C:\Windows\System32;$env:PATH"
 npx wpsjs debug
 ```
-
-调试前修正 PATH 是为了避免 wpsjs 调用的 `REG QUERY` 命中其他工具提供的 `reg.py`。
 
 离线安装：
 

@@ -6,6 +6,7 @@
 	"addonType": "wps",
 	"scripts": {
 		"dev": "vite --port 3889",
+		"debug": "debug.bat",
 		"build": "vite build",
 		"preview": "vite preview",
 		"check": "node scripts/check-js.js",
