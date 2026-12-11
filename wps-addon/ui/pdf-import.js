@@ -113,8 +113,12 @@
             $('cancel').textContent = '关闭'
             return
         }
-        if (typeof global.pdfjsLib === 'undefined') {
-            api.showError(new Error('PDF 渲染库未加载，请重新构建加载项后再试'), '插入 PDF 失败')
+        setProgress(0, '正在加载 PDF 引擎…')
+        try {
+            if (typeof global.GwLoadPdf !== 'function') throw new Error('PDF 加载器未就绪，请重开插入 PDF')
+            await global.GwLoadPdf()
+        } catch (e) {
+            api.showError(e, '插入 PDF 失败')
             return
         }
 

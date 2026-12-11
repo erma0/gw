@@ -63,6 +63,10 @@
         }
 
         try {
+            setProgress(0, 1, '正在加载 PDF 引擎…')
+            await new Promise(function (resolve) { setTimeout(resolve, 0) })
+            if (typeof global.GwLoadPdf !== 'function') throw new Error('PDF 加载器未就绪，请重开图片副本')
+            await global.GwLoadPdf()
             const workerSrc = new URL('../js/vendor/pdfjs/pdf.worker.min.js', location.href).href
             global.pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc
 
