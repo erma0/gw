@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { DOMParser, XMLSerializer } = require('@xmldom/xmldom')
 const { createSandbox, loadScript } = require('./helpers/load-addon')
 
-test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
+test('布局命令：首行缩进、顶格、居中和右对齐清除缩进', () => {
     const format = {
         Alignment: 0,
         CharacterUnitLeftIndent: 2,
@@ -14,7 +14,7 @@ test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
     const undo = []
     const sandbox = createSandbox({
         GwApi: {
-            ENUM: { alignRight: 2, alignJustify: 3 },
+            ENUM: { alignCenter: 1, alignRight: 2, alignJustify: 3 },
             getSelection() { return { ParagraphFormat: format } },
             withUndo(name, action) { undo.push(name); action() }
         }
@@ -34,10 +34,15 @@ test('布局命令：首行缩进、顶格和右对齐清除缩进', () => {
     assert.equal(format.LeftIndent, 0)
     assert.equal(format.CharacterUnitLeftIndent, 0)
 
+    sandbox.GwLayout.alignCenter()
+    assert.equal(format.Alignment, 1)
+    assert.equal(format.CharacterUnitFirstLineIndent, 0)
+    assert.equal(format.LeftIndent, 0)
+
     sandbox.GwLayout.alignRight()
     assert.equal(format.Alignment, 2)
     assert.equal(format.CharacterUnitFirstLineIndent, 0)
-    assert.deepEqual(undo, ['首行缩进2字符', '段落顶格', '右对齐'])
+    assert.deepEqual(undo, ['首行缩进2字符', '段落顶格', '居中', '右对齐'])
 })
 
 test('公文页面：应用边距、A4、固定行距和嵌入字体', () => {

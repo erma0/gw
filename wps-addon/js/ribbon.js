@@ -23,6 +23,7 @@
         btnGongwenPage: 'scan',
         btnIndent: 'indent-increase',
         btnAlignTop: 'indent-decrease',
+        btnAlignCenter: 'align-center',
         btnAlignRight: 'align-right',
         btnNumToText: 'arrow-right-left',
         btnDate: 'calendar-days',
@@ -135,6 +136,7 @@
         btnGongwenPage: function () { global.GwLayout.applyGongwenPage() },
         btnIndent: function () { global.GwLayout.indentFirstLine() },
         btnAlignTop: function () { global.GwLayout.alignTop() },
+        btnAlignCenter: function () { global.GwLayout.alignCenter() },
         btnAlignRight: function () { global.GwLayout.alignRight() },
         btnNumToText: function () { global.GwLayout.convertNumbersToText() },
 

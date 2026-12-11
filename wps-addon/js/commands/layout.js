@@ -45,6 +45,17 @@
         })
     }
 
+    function alignCenter() {
+        api.withUndo('居中', function () {
+            const format = api.getSelection().ParagraphFormat
+            format.CharacterUnitFirstLineIndent = 0
+            format.FirstLineIndent = 0
+            format.CharacterUnitLeftIndent = 0
+            format.LeftIndent = 0
+            format.Alignment = api.ENUM.alignCenter
+        })
+    }
+
     function alignRight() {
         api.withUndo('右对齐', function () {
             const format = api.getSelection().ParagraphFormat
@@ -71,6 +82,7 @@
         applyGongwenPage: applyGongwenPage,
         indentFirstLine: indentFirstLine,
         alignTop: alignTop,
+        alignCenter: alignCenter,
         alignRight: alignRight,
         convertNumbersToText: convertNumbersToText
     }
