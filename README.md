@@ -10,7 +10,7 @@
 
 * 本项目：[https://github.com/erma0/gw](https://github.com/erma0/gw)
 
-* 许可证：[MIT](LICENSE.md)
+* 许可证：[MIT](LICENSE)
 
 本插件完全免费，承诺不含任何恶意代码。
 
@@ -156,7 +156,7 @@ legacy/          原 VSTO 工程、VBA 脚本和旧截图，只读参考
 scripts/         WPS 开发文档查询脚本
 AGENTS.md        开发约定、命令、代码结构和已知限制
 README.md        项目说明
-LICENSE.md       许可证
+LICENSE          许可证
 ```
 
 ## 开发
