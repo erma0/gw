@@ -815,14 +815,17 @@ progress::-webkit-progress-value {
 }
 
 /* 窄窗口适配 */
-@media (max-width: 480px) {
-    .form-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
+@media (max-width: 560px) {
     .font-head,
     .font-row {
         grid-template-columns: 80px minmax(0, 1fr) 104px 44px 44px;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 480px) {
+    .form-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .check-row {
