@@ -580,6 +580,14 @@ button:disabled {
     display: block;
 }
 
+.combo-list.floating {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    z-index: 100;
+}
+
 .combo-option {
     padding: 7px 10px;
     cursor: pointer;
@@ -591,6 +599,11 @@ button:disabled {
 .combo-option:hover,
 .combo-option.active {
     background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.combo-option.selected {
+    font-weight: 600;
     color: var(--accent);
 }
 
@@ -649,6 +662,14 @@ button:disabled {
 .font-row .font-name,
 .font-row .font-size {
     width: 100%;
+}
+
+.font-row .combo {
+    min-width: 0;
+}
+
+.font-row .combo-toggle {
+    width: 28px;
 }
 
 .font-row .check {

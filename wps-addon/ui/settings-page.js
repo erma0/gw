@@ -66,28 +66,25 @@
             const font = fonts[role.key]
             return '<div class="font-row" data-key="' + role.key + '">' +
                 '<span class="font-label">' + role.label + '</span>' +
-                '<input class="font-name" list="fontList" value="' + escapeHtml(font.name) + '">' +
+                '<input class="font-name" value="' + escapeHtml(font.name) + '">' +
                 '<select class="font-size">' + GwFontSize.options(font.size) + '</select>' +
                 '<label class="check"><input type="checkbox" class="font-bold"' + (font.bold ? ' checked' : '') + '>粗</label>' +
                 '<label class="check"><input type="checkbox" class="font-italic"' + (font.italic ? ' checked' : '') + '>斜</label>' +
                 '</div>'
         }).join('')
+        bindFontCombos()
     }
 
-    let fontListLoaded = false
-
-    function loadFontList() {
-        const names = GwApi.getInstalledFonts()
-        if (!names.length) return
-        $('fontList').innerHTML = names.map(function (name) {
-            return '<option value="' + escapeHtml(name) + '"></option>'
-        }).join('')
+    function bindFontCombos() {
+        if (!window.GwFontCombo) return
+        const inputs = document.querySelectorAll('.font-row .font-name')
+        for (let i = 0; i < inputs.length; i++) window.GwFontCombo.attach(inputs[i])
     }
 
-    function ensureFontList() {
-        if (fontListLoaded) return
-        fontListLoaded = true
-        loadFontList()
+    function bindStaticCombos() {
+        if (!window.GwFontCombo) return
+        window.GwFontCombo.attach($('latinFont'))
+        window.GwFontCombo.attach($('numberFont'))
     }
 
     function invalidNumber(value, min, max, integer) {
@@ -239,7 +236,6 @@
     }
 
     function showTab(name) {
-        if (name === 'fonts') ensureFontList()
         showError('')
         document.querySelectorAll('.tab').forEach(function (tab) {
             const active = tab.getAttribute('data-tab') === name
@@ -284,12 +280,6 @@
         })
         $('save').addEventListener('click', save)
         $('cancel').addEventListener('click', closeDialog)
-        document.addEventListener('focusin', function (event) {
-            if (event.target && event.target.classList &&
-                event.target.classList.contains('font-name')) {
-                ensureFontList()
-            }
-        }, true)
         $('reset').addEventListener('click', reset)
         document.addEventListener('input', function () { dirty = true; showError('') })
         document.addEventListener('change', function () { dirty = true; showError('') })
@@ -299,6 +289,7 @@
     fillPage()
     fillFontsExtra()
     renderFonts()
+    bindStaticCombos()
     bind()
 
     const initialTab = new URLSearchParams(location.search).get('tab')

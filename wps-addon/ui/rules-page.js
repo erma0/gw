@@ -26,14 +26,6 @@
         return rule.font || { name: '仿宋', size: 16, bold: false, italic: false }
     }
 
-    function loadFontList() {
-        const names = GwApi.getInstalledFonts()
-        if (!names.length) return
-        $('fontList').innerHTML = names.map(function (name) {
-            return '<option value="' + escapeHtml(name) + '"></option>'
-        }).join('')
-    }
-
     function renderList() {
         $('ruleCount').textContent = rules.length
         const keyword = search.trim().toLowerCase()
@@ -352,7 +344,7 @@
     if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: closeDialog })
 
     $('autoNumber').checked = !!GwSettings.get().rulesAutoNumber
-    loadFontList()
+    if (window.GwFontCombo) window.GwFontCombo.attach($('fontName'))
     renderList()
     fillForm()
 })(window)
