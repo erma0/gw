@@ -1100,7 +1100,7 @@
     }
 
     function openCleanGuide() {
-        api.showDialog('/ui/clean-guide.html', '批量清理', 520, 560)
+        api.showDialog('/ui/clean-guide.html', '清理向导', 520, 560)
     }
 
     global.GwClean = {

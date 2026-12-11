@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
-    <title>批量清理</title>
+    <title>清理向导</title>
     <link rel="stylesheet" href="base.css">
 </head>
 <body>
@@ -20,17 +20,18 @@
                 </div>
 
                 <p id="error" class="error" role="alert" hidden></p>
+                <p id="notice" class="clean-notice" role="status" hidden></p>
 
                 <div class="clean-grid">
                     <section class="clean-group">
                         <div class="section-title">空白与段落</div>
                         <div class="check-grid">
-                            <label class="check" title="包括半角、全角和制表符"><input type="checkbox" data-action="removeAllSpaces">删除所有空格</label>
+                            <label class="check" title="包括半角、全角和制表符"><input type="checkbox" data-action="removeAllSpaces" data-excludes="removeParagraphLeadingSpaces">删除所有空格</label>
                             <label class="check"><input type="checkbox" data-action="removeParagraphLeadingSpaces">删除段首空格</label>
                             <label class="check"><input type="checkbox" data-action="removeEmptyLines">删除空行</label>
                             <label class="check"><input type="checkbox" data-action="reflowParagraphs">合并断行</label>
                             <label class="check"><input type="checkbox" data-action="convertLineBreaksToParagraphs">换行转段落</label>
-                            <label class="check"><input type="checkbox" data-action="removeBlankPages">删除空白页</label>
+                            <label class="check"><input type="checkbox" data-action="removeBlankPages" data-excludes="removePageBreaks">删除空白页</label>
                         </div>
                     </section>
 
@@ -58,8 +59,8 @@
                         <div class="section-title">标点与格式</div>
                         <div class="check-grid">
                             <label class="check"><input type="checkbox" data-action="addSpaceBetweenChineseAndLatin">中英文加空格</label>
-                            <label class="check"><input type="checkbox" data-action="punctuationToChinese">标点转中文</label>
-                            <label class="check"><input type="checkbox" data-action="punctuationToEnglish">标点转英文</label>
+                            <label class="check"><input type="checkbox" data-action="punctuationToChinese" data-excludes="punctuationToEnglish">标点转中文</label>
+                            <label class="check"><input type="checkbox" data-action="punctuationToEnglish" data-excludes="punctuationToChinese">标点转英文</label>
                             <label class="check"><input type="checkbox" data-action="removeMessyFormatting">清除杂乱格式</label>
                             <label class="check"><input type="checkbox" data-action="autoReplace">自定义替换</label>
                         </div>

@@ -318,6 +318,13 @@ body {
     margin: -4px 0 12px;
 }
 
+.clean-notice {
+    margin: -4px 0 12px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
 .preset-row {
     display: flex;
     flex-wrap: wrap;
@@ -438,6 +445,15 @@ input[type="checkbox"] {
     color: var(--text);
     line-height: 1.45;
     cursor: pointer;
+}
+
+.check.is-disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+}
+
+.check.is-disabled input {
+    cursor: not-allowed;
 }
 
 /* 按钮 */
