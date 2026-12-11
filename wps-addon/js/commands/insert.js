@@ -430,14 +430,51 @@
         }
     }
 
-    function styleHeaderText(range) {
+    // 单行版头后面原版是 3 个普通空段（单倍行距、16pt），不是 28pt 固定行距，
+    // 这样发文字号才落在“版头下空二行”的位置。
+    function formatHeaderGapTight(paragraph) {
+        paragraph.LineSpacingRule = 0
+        paragraph.Alignment = api.ENUM.alignJustify
+        paragraph.SpaceBefore = 0
+        paragraph.SpaceAfter = 0
+        safe(function () { paragraph.CharacterUnitFirstLineIndent = 0 })
+        safe(function () { paragraph.Range.Font.Size = 16 })
+    }
+
+    function appendHeaderBlankLinesTight(selection, count) {
+        for (let i = 0; i < count; i++) {
+            selection.TypeText('\r')
+            formatHeaderGapTight(selection.Paragraphs.Item(1))
+        }
+    }
+
+    // 原版文字是 36pt 分散对齐（铺满 155mm）。WPS 的分散对齐在文字超出框宽时
+    // 不会像 Word 那样自动压缩字距，而是折行后被文本框裁掉，所以超出时按字数
+    // 横向缩放（Word 的“字符缩放”），保证一行放得下。
+    function headerScaling(text, width, size) {
+        const lines = String(text).split(/[\r\n]/)
+        let widest = 0
+        lines.forEach(function (line) {
+            let em = 0
+            for (let i = 0; i < line.length; i++) {
+                em += line.charCodeAt(i) >= 0x2e80 ? 1 : 0.5
+            }
+            if (em > widest) widest = em
+        })
+        if (!width || widest * size <= width) return 100
+        // 留 2% 余量，避免字号估算误差导致最后一个字被挤到下一行
+        return Math.max(10, Math.floor((width / (widest * size)) * 98))
+    }
+
+    function styleHeaderText(range, width) {
         const titleFont = api.getSettings().fonts.title
         range.Font.Name = titleFont.name
         range.Font.NameFarEast = titleFont.name
         range.Font.Size = 36
         range.Font.Bold = 0
         range.Font.Color = api.ENUM.colorRed
-        range.ParagraphFormat.Alignment = api.ENUM.alignCenter
+        safe(function () { range.Font.Scaling = headerScaling(range.Text, width, 36) })
+        range.ParagraphFormat.Alignment = api.ENUM.alignDistribute
         range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
         range.ParagraphFormat.LineSpacingRule = 0
         range.ParagraphFormat.SpaceBefore = 0
@@ -497,6 +534,9 @@
             const left = (textColumnWidth(selection) - HEADER_BOX_WIDTH) / 2
             box.Left = left > 0 ? left : 0
             box.Top = 0
+            // 原版文本框左右各留 9pt 环绕距离
+            safe(function () { box.WrapFormat.DistanceLeft = 9 })
+            safe(function () { box.WrapFormat.DistanceRight = 9 })
             safe(function () { box.Fill.Visible = -1 })
             safe(function () { box.Fill.ForeColor.RGB = 0xFFFFFF })
             safe(function () { box.Line.Visible = 0 })
@@ -509,9 +549,9 @@
             safe(function () { frame.MarginTop = 0 })
             safe(function () { frame.MarginBottom = 0 })
             frame.TextRange.Text = lines[0] || '请在此输入发文单位的名称'
-            styleHeaderText(frame.TextRange)
+            styleHeaderText(frame.TextRange, HEADER_BOX_WIDTH)
 
-            appendHeaderBlankLines(selection, 3)
+            appendHeaderBlankLinesTight(selection, 3)
             appendDocNumber(selection)
         })
     }
@@ -538,12 +578,15 @@
             const agency = table.Cell(1, 1)
             agency.Range.Text = (lines[0] || '此处输入单位名称') + '\r' + (lines[1] || '多个发文机关请回车')
             agency.VerticalAlignment = 1
-            styleHeaderText(agency.Range)
+            // 原版两个单元格都是白色底纹
+            safe(function () { agency.Shading.BackgroundPatternColor = 0xFFFFFF })
+            styleHeaderText(agency.Range, HEADER_AGENCY_COLUMN)
 
             const mark = table.Cell(1, 2)
             mark.Range.Text = '文件'
             mark.VerticalAlignment = 1
-            styleHeaderText(mark.Range)
+            safe(function () { mark.Shading.BackgroundPatternColor = 0xFFFFFF })
+            styleHeaderText(mark.Range, HEADER_DOCUMENT_COLUMN)
 
             // 表格后原版另有 3 个空段，表格自身会留下表后第一段
             const end = table.Range.End

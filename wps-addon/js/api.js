@@ -4,6 +4,7 @@
         alignCenter: 1,
         alignRight: 2,
         alignJustify: 3,
+        alignDistribute: 4,
         orientPortrait: 0,
         orientLandscape: 1,
         paperA4: 7,

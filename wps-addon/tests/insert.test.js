@@ -241,6 +241,7 @@ function createPartsLoader(options) {
                 alignLeft: 0,
                 alignCenter: 1,
                 alignJustify: 3,
+                alignDistribute: 4,
                 lineStyleNone: 0,
                 lineStyleSingle: 1,
                 lineWidth225pt: 18,
@@ -283,14 +284,18 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
     const loaded = createPartsLoader()
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
-    // 3 个空段 + 锚点 + 3 个空段 + 文号 + 正文段
+    // 3 个 28pt 空段 + 锚点 + 3 个单倍空段 + 文号 + 正文段
     assert.equal(loaded.paragraphs.length, 9)
-    ;[0, 1, 2, 4, 5, 6, 7].forEach(function (index) {
+    ;[0, 1, 2, 7, 8].forEach(function (index) {
         assert.equal(loaded.paragraphs[index].LineSpacing, 28)
         assert.equal(loaded.paragraphs[index].LineSpacingRule, 4)
     })
     // 第 4 段是文本框锚点，必须单倍行距才不会压住图形
     assert.equal(loaded.paragraphs[3].LineSpacingRule, 0)
+    // 版头后面原版是 3 个单倍行距空段，不是 28pt
+    ;[4, 5, 6].forEach(function (index) {
+        assert.equal(loaded.paragraphs[index].LineSpacingRule, 0)
+    })
 
     const number = loaded.paragraphs[7]
     assert.equal(number.Text, '××××〔20××〕×号')
@@ -315,7 +320,9 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
     assert.equal(box.TextFrame.TextRange.Font.Size, 36)
     assert.equal(box.TextFrame.TextRange.Font.Color, 255)
     assert.equal(box.TextFrame.TextRange.Font.Name, '方正小标宋简体')
-    assert.equal(box.TextFrame.TextRange.ParagraphFormat.Alignment, 1)
+    assert.equal(box.TextFrame.TextRange.ParagraphFormat.Alignment, 4)
+    // 12 个字在 155mm 框宽内，交给分散对齐自然撑开，不做缩放
+    assert.equal(box.TextFrame.TextRange.Font.Scaling, 100)
 })
 
 test('公文部件：关掉文号开关只留原版版头', () => {
@@ -327,11 +334,13 @@ test('公文部件：关掉文号开关只留原版版头', () => {
 })
 
 test('公文部件：选中文字直接填进单行文本框并从正文删掉', () => {
-    const loaded = createPartsLoader({ selectionText: '某某市人民政府文件' })
+    const loaded = createPartsLoader({ selectionText: '中国共产党某某市委员会文件' })
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
-    assert.equal(loaded.shapes[0].TextFrame.TextRange.Text, '某某市人民政府文件')
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.Text, '中国共产党某某市委员会文件')
     assert.equal(loaded.selection.Text, '')
+    // 13 个字超过 155mm 框宽，按原版分散对齐的效果做字符缩放保证一行
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.Font.Scaling, 92)
 })
 
 test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空段', () => {
@@ -351,6 +360,8 @@ test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空�
     assert.equal(agency.Range.Text, '此处输入单位名称\r多个发文机关请回车')
     assert.equal(agency.Range.Font.Size, 36)
     assert.equal(agency.Range.Font.Color, 255)
+    assert.equal(agency.Range.ParagraphFormat.Alignment, 4)
+    assert.equal(agency.Range.Font.Scaling, 100)
     assert.equal(agency.VerticalAlignment, 1)
     assert.equal(table.Cell(1, 2).Range.Text, '文件')
 
