@@ -371,20 +371,24 @@
     function insertRedHeader(multiLine) {
         const selection = api.getSelection()
         const selected = api.hasSelection(selection)
-            ? selection.Text.replace(/[\r\a]/g, '').trim()
+            ? selection.Text.replace(/\u0007/g, '').trim()
             : ''
         const placeholder = multiLine ? ['××××××文件', '××××××文件'] : ['××××××文件']
         const lines = selected
             ? selected.split(/[\r\n|]/).map(function (line) { return line.trim() }).filter(Boolean)
             : placeholder
-        const text = lines.join('\r')
         const docNumber = api.getSettings().general.redHeaderNumber === false ? '' : '××××〔20××〕×号'
 
         api.withBulk('插入红头', function () {
             const doc = api.getDocument()
             const selection = api.getSelection()
             const start = selection.Range.Start
-            selection.TypeText(text)
+            // WPS 的 TypeText 会把字符串里的 \r 当成普通换行甚至吞掉，
+            // 多行红头必须逐行输入并用 TypeText('\r') 分段。
+            for (let i = 0; i < lines.length; i++) {
+                if (i > 0) selection.TypeText('\r')
+                selection.TypeText(lines[i])
+            }
 
             const range = doc.Range(start, selection.Range.End)
             const titleFont = api.getSettings().fonts.title

@@ -399,16 +399,16 @@
     }
 
     function normalizeManualNumber(text) {
-        let match = text.match(/^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)[．.。，,]/)
+        let match = text.match(/^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)[．.。，,][ \t\u3000]*/)
         if (match) return { length: match[0].length, text: match[1] + match[2] + '、' }
 
-        match = text.match(/^([ \t\u3000]*)[（(]([一二三四五六七八九十百零〇两]+)[）)][、，,．.]?/)
+        match = text.match(/^([ \t\u3000]*)[（(]([一二三四五六七八九十百零〇两]+)[）)][、，,．.]?[ \t\u3000]*/)
         if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
 
-        match = text.match(/^([ \t\u3000]*)(\d+)[、。．](?!\d)/)
+        match = text.match(/^([ \t\u3000]*)(\d+)[、。．][ \t\u3000]*(?!\d)/)
         if (match) return { length: match[0].length, text: match[1] + match[2] + '.' }
 
-        match = text.match(/^([ \t\u3000]*)[（(](\d+)[）)][、，,．.]?/)
+        match = text.match(/^([ \t\u3000]*)[（(](\d+)[）)][、，,．.]?[ \t\u3000]*/)
         if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
 
         return null
