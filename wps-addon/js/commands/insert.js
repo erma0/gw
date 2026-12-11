@@ -364,12 +364,16 @@
 
     // 版头、函线、装订线按原版 公文部件.dotx 的构建基块复刻，几何参数直接取原版 XML。
     // WPS 的 Shape.Left / Top / Width / Height 单位是磅，1pt = 12700 EMU。
-    const HEADER_BOX_WIDTH = 439.35        // 5580000 EMU，155mm
+    // 唯独版头宽度不取原版的 15.5cm：实测天鹏、汇鸿、乐昌的公文都把红头撑到版心宽，
+    // 而各单位版心从 146.6mm 到 158.7mm 都有，写死 155mm 套进窄版心的模板会压出页边距。
+    // 这里统一按当前文档版心算，国标版心（28/26mm）算出来就是 156mm。
     const HEADER_BOX_HEIGHT = 56.7         // 720000 EMU，20mm
     const HEADER_BLANK_LINE = 28           // 560 twips，28pt 固定行距
-    const HEADER_AGENCY_COLUMN = 354.5     // 7090 twips
-    const HEADER_DOCUMENT_COLUMN = 85.05   // 1701 twips
+    const HEADER_DOCUMENT_COLUMN = 85.05   // 1701 twips，联合发文右侧「文件」列
+    // 原版联合表里「文件」是两个 20pt 的字（sz 40），不是 36pt，字号大了会把表格撑歪
+    const HEADER_MARK_SIZE = 20
     const HEADER_ROW_HEIGHT = 96.3         // 1926 twips
+    const TEXT_COLUMN_FALLBACK = 442.2     // 取不到页面设置时按国标版心 156mm
     const LETTER_LINE_WIDTH = 481.9        // 6120000 EMU，170mm
     const LETTER_LINE_GAP = 2.6            // 33101 EMU，粗细线间距
     const BIND_LINE_LEFT = 14.2            // 180340 EMU，5mm
@@ -391,9 +395,12 @@
     function textColumnWidth(selection) {
         try {
             const page = selection.PageSetup
-            return page.PageWidth - page.LeftMargin - page.RightMargin
+            const gutter = Number(page.Gutter) || 0
+            const width = page.PageWidth - page.LeftMargin - page.RightMargin - gutter
+            // 多节文档里 PageSetup 会返回 9999999 这类哨兵值，按国标版心兜底
+            return width > 100 && width < 1000 ? width : TEXT_COLUMN_FALLBACK
         } catch (e) {
-            return 442.2
+            return TEXT_COLUMN_FALLBACK
         }
     }
 
@@ -454,19 +461,22 @@
         }
     }
 
-    // 原版文字是 36pt 分散对齐（铺满 155mm）。WPS 的分散对齐在文字超出框宽时
+    // 原版文字是 36pt 分散对齐（铺满版头宽度）。WPS 的分散对齐在文字超出框宽时
     // 不会像 Word 那样自动压缩字距，而是折行后被文本框裁掉；这里改用 WPS 自带的
     // 「调整宽度」（Range.FitTextWidth，单位磅）：给定宽度由 WPS 自己排版，
     // 短名称撑满、长名称自动压缩，不用按字数估算。
-    function styleHeaderText(range, width) {
+    // width 传 0 表示不设宽度，交给分散对齐自己铺满（原版联合表右侧「文件」就是这样）。
+    function styleHeaderText(range, width, size) {
         const titleFont = api.getSettings().fonts.title
         range.Font.Name = titleFont.name
         range.Font.NameFarEast = titleFont.name
-        range.Font.Size = 36
+        range.Font.Size = size || 36
         range.Font.Bold = 0
         range.Font.Color = api.ENUM.colorRed
-        // Single 类型但只接受整数磅，向下取整留一点余量，避免压线
-        safe(function () { range.FitTextWidth = Math.floor(width) })
+        if (width > 0) {
+            // Single 类型但只接受整数磅，向下取整留一点余量，避免压线
+            safe(function () { range.FitTextWidth = Math.floor(width) })
+        }
         range.ParagraphFormat.Alignment = api.ENUM.alignDistribute
         range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
         range.ParagraphFormat.LineSpacingRule = 0
@@ -527,14 +537,15 @@
 
             insertHeaderBlankLines(selection)
 
+            const width = textColumnWidth(selection)
             const box = api.getDocument().Shapes.AddTextbox(
-                1, 0, 0, HEADER_BOX_WIDTH, HEADER_BOX_HEIGHT, selection.Range
+                1, 0, 0, width, HEADER_BOX_HEIGHT, selection.Range
             )
             box.RelativeHorizontalPosition = REL_H_MARGIN
             box.RelativeVerticalPosition = REL_V_LINE
             box.WrapFormat.Type = WRAP_TOP_AND_BOTTOM
-            const left = (textColumnWidth(selection) - HEADER_BOX_WIDTH) / 2
-            box.Left = left > 0 ? left : 0
+            // 框宽等于版心，左边缘贴住版心左边界
+            box.Left = 0
             box.Top = 0
             // 原版文本框左右各留 9pt 环绕距离
             safe(function () { box.WrapFormat.DistanceLeft = 9 })
@@ -551,7 +562,7 @@
             safe(function () { frame.MarginTop = 0 })
             safe(function () { frame.MarginBottom = 0 })
             frame.TextRange.Text = lines[0] || '请在此输入发文单位的名称'
-            styleHeaderText(frame.TextRange, HEADER_BOX_WIDTH)
+            styleHeaderText(frame.TextRange, width)
 
             appendHeaderBlankLinesTight(selection, 3)
             appendDocNumber(selection)
@@ -566,11 +577,13 @@
             insertHeaderBlankLines(selection)
 
             const doc = api.getDocument()
+            const width = textColumnWidth(selection)
+            const agencyWidth = width - HEADER_DOCUMENT_COLUMN
             const table = doc.Tables.Add(selection.Range, 1, 2)
             table.Rows.Alignment = api.ENUM.alignCenter
             table.Rows.HeightRule = 1
             table.Rows.Height = HEADER_ROW_HEIGHT
-            table.Columns.Item(1).Width = HEADER_AGENCY_COLUMN
+            table.Columns.Item(1).Width = agencyWidth
             table.Columns.Item(2).Width = HEADER_DOCUMENT_COLUMN
             table.Borders.OutsideLineStyle = api.ENUM.lineStyleNone
             table.Borders.InsideLineStyle = api.ENUM.lineStyleNone
@@ -582,13 +595,13 @@
             agency.VerticalAlignment = 1
             // 原版两个单元格都是白色底纹
             safe(function () { agency.Shading.BackgroundPatternColor = 0xFFFFFF })
-            styleHeaderText(agency.Range, HEADER_AGENCY_COLUMN)
+            styleHeaderText(agency.Range, agencyWidth)
 
             const mark = table.Cell(1, 2)
             mark.Range.Text = '文件'
             mark.VerticalAlignment = 1
             safe(function () { mark.Shading.BackgroundPatternColor = 0xFFFFFF })
-            styleHeaderText(mark.Range, HEADER_DOCUMENT_COLUMN)
+            styleHeaderText(mark.Range, 0, HEADER_MARK_SIZE)
 
             // 表格后原版另有 3 个空段；同样插在原段落之前，段落格式留在原处
             const end = table.Range.End

@@ -148,7 +148,8 @@ function createPartsLoader(options) {
             End: 0,
             ParagraphFormat: { Borders: { Item(type) { return border(type) } } }
         },
-        PageSetup: { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7 },
+        // 默认按国标版心：A4 595.3 - 左边距 28mm - 右边距 26mm = 442.2pt（156mm）
+        PageSetup: opts.pageSetup || { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7, Gutter: 0 },
         Paragraphs: {
             get Count() { return paragraphs.length },
             Item() { return paragraphs[cursor] }
@@ -307,7 +308,7 @@ function createPartsLoader(options) {
     }
 }
 
-test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个 28pt 空段', () => {
+test('公文部件：单行发文机关用版心宽×20mm 文本框，前后各 3 个 28pt 空段', () => {
     const loaded = createPartsLoader()
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
@@ -334,7 +335,7 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
 
     const box = loaded.shapes[0]
     assert.equal(loaded.shapes.length, 1)
-    assert.equal(box.Width, 439.35)
+    assert.equal(box.Width, 442.2)
     assert.equal(box.Height, 56.7)
     assert.equal(box.Top, 0)
     assert.equal(box.RelativeHorizontalPosition, 0)
@@ -342,14 +343,47 @@ test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个
     assert.equal(box.WrapFormat.Type, 4)
     assert.equal(box.Fill.Visible, -1)
     assert.equal(box.Line.Visible, 0)
-    assert.ok(Math.abs(box.Left - 1.4) < 0.1)
+    assert.equal(box.Left, 0)
     assert.equal(box.TextFrame.TextRange.Text, '请在此输入发文单位的名称')
     assert.equal(box.TextFrame.TextRange.Font.Size, 36)
     assert.equal(box.TextFrame.TextRange.Font.Color, 255)
     assert.equal(box.TextFrame.TextRange.Font.Name, '方正小标宋简体')
     assert.equal(box.TextFrame.TextRange.ParagraphFormat.Alignment, 4)
-    // 交给 WPS 的「调整宽度」撑满 155mm，不再按字数估算缩放
-    assert.equal(box.TextFrame.TextRange.FitTextWidth, 439)
+    // 交给 WPS 的「调整宽度」撑满版心（156mm），不再按字数估算缩放
+    assert.equal(box.TextFrame.TextRange.FitTextWidth, 442)
+})
+
+test('公文部件：窄版心模板上版头跟着版心收窄', () => {
+    // 天鹏现行模板 A4 左右各 32mm，版心 146mm，比国标窄 1cm
+    const loaded = createPartsLoader({
+        pageSetup: { PageWidth: 595.3, LeftMargin: 90.7, RightMargin: 90.7, Gutter: 0 }
+    })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    const box = loaded.shapes[0]
+    assert.equal(Math.round(box.Width * 10) / 10, 413.9)
+    assert.equal(box.Left, 0)
+    assert.equal(box.TextFrame.TextRange.FitTextWidth, 413)
+})
+
+test('公文部件：装订线从版心宽度里扣掉', () => {
+    const loaded = createPartsLoader({
+        pageSetup: { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7, Gutter: 28.35 }
+    })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 413)
+})
+
+test('公文部件：多节文档取不到版心时按国标 156mm 兜底', () => {
+    // 多节文档里 PageSetup 会返回 9999999 这类哨兵值
+    const loaded = createPartsLoader({
+        pageSetup: { PageWidth: 9999999, LeftMargin: 9999999, RightMargin: 9999999, Gutter: 0 }
+    })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    assert.equal(Math.round(loaded.shapes[0].Width * 10) / 10, 442.2)
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 442)
 })
 
 test('公文部件：在正文中间插入版头，原段落格式一行都不动', () => {
@@ -381,8 +415,8 @@ test('公文部件：选中文字直接填进单行文本框并从正文删掉',
 
     assert.equal(loaded.shapes[0].TextFrame.TextRange.Text, '中国共产党某某市委员会文件')
     assert.equal(loaded.selection.Text, '')
-    // 13 个字超过 155mm 框宽，由 WPS 的「调整宽度」压到一行，字号仍是 36pt
-    assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 439)
+    // 13 个字超过版心宽，由 WPS 的「调整宽度」压到一行，字号仍是 36pt
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 442)
     assert.equal(loaded.shapes[0].TextFrame.TextRange.Font.Size, 36)
 })
 
@@ -394,7 +428,7 @@ test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空�
     assert.equal(table.Rows.Alignment, 1)
     assert.equal(table.Rows.Height, 96.3)
     assert.equal(table.Rows.HeightRule, 1)
-    assert.equal(table.Columns.Item(1).Width, 354.5)
+    assert.equal(table.Columns.Item(1).Width, 357.15)
     assert.equal(table.Columns.Item(2).Width, 85.05)
     assert.equal(table.Borders.OutsideLineStyle, 0)
     assert.equal(table.Borders.InsideLineStyle, 0)
@@ -404,10 +438,12 @@ test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空�
     assert.equal(agency.Range.Font.Size, 36)
     assert.equal(agency.Range.Font.Color, 255)
     assert.equal(agency.Range.ParagraphFormat.Alignment, 4)
-    assert.equal(agency.Range.FitTextWidth, 354)
+    assert.equal(agency.Range.FitTextWidth, 357)
     assert.equal(agency.VerticalAlignment, 1)
     assert.equal(table.Cell(1, 2).Range.Text, '文件')
-    assert.equal(table.Cell(1, 2).Range.FitTextWidth, 85)
+    // 原版「文件」是 20pt，靠分散对齐铺满右侧单元格，不设调整宽度
+    assert.equal(table.Cell(1, 2).Range.Font.Size, 20)
+    assert.equal(table.Cell(1, 2).Range.FitTextWidth, undefined)
 
     // 前 3 个空段 + 锚点 + 表后 3 个空段 + 文号 + 正文段（复用原段落）
     assert.equal(loaded.paragraphs.length, 10)
