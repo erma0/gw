@@ -185,7 +185,9 @@
     }
 
     const PROTECTED_PARAGRAPH_NODES = [
-        'sectPr', 'drawing', 'pict', 'object', 'sym', 'bookmarkStart', 'bookmarkEnd',
+        'sectPr', 'drawing', 'pict', 'object', 'sym', 'sdt', 'customXml',
+        'pBdr', 'shd', 'framePr', 'numPr',
+        'bookmarkStart', 'bookmarkEnd',
         'commentRangeStart', 'commentRangeEnd', 'commentReference',
         'footnoteReference', 'endnoteReference'
     ]
@@ -219,9 +221,11 @@
     }
 
     function paragraphHasVisibleContent(xml, paragraph) {
-        if (paragraphHasProtectedContent(xml, paragraph)) return true
+        // 先看文字：绝大多数正文段落一次 paragraphText 就能判定，
+        // 不必为每个段落都扫一遍受保护节点。
         const text = xml.paragraphText(paragraph).replace(/[\s\u3000\r\u0007]/g, '')
         if (text) return true
+        if (paragraphHasProtectedContent(xml, paragraph)) return true
         // 域、修订内容即使没有可见文字也不能跟着空段落删掉
         const nodes = ['fldChar', 'instrText', 'fldSimple', 'ins', 'del', 'moveFrom', 'moveTo']
         for (let i = 0; i < nodes.length; i++) {
@@ -300,14 +304,42 @@
         const breakParagraphs = []
         function removeToken(token) {
             if (token.kind === 'break') {
+                if (!token.node || !token.node.parentNode) return
                 removeXmlNode(token.node)
+                if (token.node.parentNode) return
+                token.removed = true
                 if (breakParagraphs.indexOf(token.paragraph) < 0) breakParagraphs.push(token.paragraph)
                 count++
                 return
             }
             if (token.kind !== 'blank' || token.node === lastParagraph) return
+            if (!token.node || !token.node.parentNode) return
             removeXmlNode(token.node)
+            if (token.node.parentNode) return
+            token.removed = true
             count++
+        }
+
+        // 文档开头就是分页符时，第一页必然是空白页；后面确实有正文才清理，
+        // 避免把开头有意留白、或分节符前的空白当成空白页。
+        let firstContent = -1
+        for (let i = 0; i < tokens.length; i++) {
+            if (tokens[i].kind === 'content' || tokens[i].kind === 'boundary') {
+                firstContent = i
+                break
+            }
+        }
+        if (firstContent > 0 && tokens[firstContent].kind === 'content') {
+            let hasBreak = false
+            for (let i = 0; i < firstContent; i++) {
+                if (tokens[i].kind === 'break') {
+                    hasBreak = true
+                    break
+                }
+            }
+            if (hasBreak) {
+                for (let i = 0; i < firstContent; i++) removeToken(tokens[i])
+            }
         }
 
         let i = 0
@@ -333,9 +365,22 @@
             i = j
         }
 
+        // 从文末往前清空段落；跳过 Word 必须保留的最后一个段落标记，
+        // 也跳过前面已经删掉的分页符，才能继续清到它前面的空段落。
         let end = tokens.length - 1
-        while (end >= 0 && tokens[end].kind === 'blank') {
-            removeToken(tokens[end])
+        while (end >= 0) {
+            const token = tokens[end]
+            if (token.removed) {
+                end--
+                continue
+            }
+            if (token.kind === 'blank' && token.node === lastParagraph) {
+                end--
+                continue
+            }
+            if (token.kind !== 'blank') break
+            removeToken(token)
+            if (!token.removed) break
             end--
         }
 

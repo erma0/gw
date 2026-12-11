@@ -1315,3 +1315,139 @@ test('清理向导：复杂文档删除空白页时退回保守路径，不动�
     assert.deepEqual(deleted, ['empty'])
 })
 
+test('清理向导：文档开头的分页符按空白页清理', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('') + p('<w:r><w:br w:type="page"/></w:r>') +
+        p('<w:r><w:t>正文</w:t></w:r>') + p('') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '正文\r' },
+        Paragraphs: { Count: 4, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.equal((out.match(/<w:br[^>]*w:type="page"[^>]*\/>/g) || []).length, 0)
+    assert.equal((out.match(/<w:p(?=[\s/>])/g) || []).length, 2)
+    assert.ok(out.indexOf('正文') >= 0)
+})
+
+test('清理向导：文末空段落和多余分页符一起清理', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('<w:r><w:t>正文</w:t></w:r>') + p('') +
+        p('<w:r><w:br w:type="page"/></w:r>') + p('') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '正文\r' },
+        Paragraphs: { Count: 4, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.equal((out.match(/<w:br[^>]*w:type="page"[^>]*\/>/g) || []).length, 0)
+    assert.equal((out.match(/<w:p(?=[\s/>])/g) || []).length, 2)
+    assert.ok(out.indexOf('正文') >= 0)
+})
+
+test('清理向导：空白页判断保护空段落里的可见格式和内容控件', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const br = p('<w:r><w:br w:type="page"/></w:r>')
+    const border = p('<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr></w:pPr>')
+    const control = p('<w:sdt><w:sdtPr><w:alias w:val="空控件"/></w:sdtPr><w:sdtContent></w:sdtContent></w:sdt>')
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('<w:r><w:t>正文</w:t></w:r>') + br + border + br +
+        p('<w:r><w:t>中间</w:t></w:r>') + br + control + br +
+        p('<w:r><w:t>正文二</w:t></w:r>') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '正文\r中间\r正文二\r' },
+        Paragraphs: { Count: 5, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+    assert.equal(result.timings[0].name, 'removeBlankPages')
+})
+
