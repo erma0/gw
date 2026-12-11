@@ -90,13 +90,13 @@
                         <button id="btnPdfImport" label="插入 PDF" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
                         <button id="btnExcelImport" label="插入 Excel" getImage="GetImage" onAction="OnAction" screentip="将 Excel 工作簿嵌入当前文档" supertip="以 OLE 对象嵌入，双击可打开原表；不支持时回退为普通插入。" />
                     </menu>
-                    <menu id="mnuGongwenParts" label="公文部件" getImage="GetImage" screentip="红头、函线、装订线、版记与尾页" supertip="按原版公文部件补齐，函线和装订线使用原版几何。" >
-                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="选中文字时直接套用，未选中时插入占位文字。" />
-                        <button id="btnRedHeaderMulti" label="联合发文机关" getImage="GetImage" onAction="OnAction" screentip="插入联合发文机关" supertip="选中文字时直接套用，未选中时插入占位文字。" />
+                    <menu id="mnuGongwenParts" label="公文部件" getImage="GetImage" screentip="红头、函线、装订线、版记与尾页" supertip="按原版公文部件复刻：版头文本框、联合发文机关表格，函线与装订线几何一致。" >
+                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="原版版头浮动文本框（155mm×20mm）：选中文字直接填入，未选中用占位文字；默认下接文号与间隔线。" />
+                        <button id="btnRedHeaderMulti" label="联合发文机关" getImage="GetImage" onAction="OnAction" screentip="插入联合发文机关" supertip="原版版头两列表格：选中文字按行填入，未选中用占位文字；默认下接文号与间隔线。" />
                         <menuSeparator id="sepGongwen1" />
-                        <button id="btnIntervalLine" label="间隔线" getImage="GetImage" onAction="OnAction" screentip="插入红色间隔线" supertip="在当前段落下方插入 2.25pt 红色底线。" />
-                        <button id="btnTopLetterLine" label="函线（上沿）" getImage="GetImage" onAction="OnAction" screentip="插入原版双红线函线（上沿）" supertip="上沿锚定栏，位于发文机关标志与文号之间。" />
-                        <button id="btnBottomLetterLine" label="函线（下沿）" getImage="GetImage" onAction="OnAction" screentip="插入原版双红线函线（下沿）" supertip="下沿锚定页面，距页面顶部 270mm。" />
+                        <button id="btnIntervalLine" label="间隔线" getImage="GetImage" onAction="OnAction" screentip="插入红色间隔线" supertip="给当前段落加 2.25pt 红色底边线，不新增段落。" />
+                        <button id="btnTopLetterLine" label="函线（上沿）" getImage="GetImage" onAction="OnAction" screentip="插入原版双红线函线（上沿）" supertip="两条 170mm 红线，锚定当前段落，粗线在上。" />
+                        <button id="btnBottomLetterLine" label="函线（下沿）" getImage="GetImage" onAction="OnAction" screentip="插入原版双红线函线（下沿）" supertip="两条 170mm 红线，锚定页面，距页面顶部 270mm，细线在上。" />
                         <button id="btnBindLine" label="装订线" getImage="GetImage" onAction="OnAction" screentip="插入装订线" supertip="页面左侧两段 10mm 点划线：上段 70–80mm、下段 215–225mm，水平 5mm。" />
                         <menuSeparator id="sepGongwen2" />
                         <button id="btnProcessTail" label="尾页无正文" getImage="GetImage" onAction="OnAction" screentip="补空白页并标注“此页无正文”" supertip="当前页数为奇数时执行。" />

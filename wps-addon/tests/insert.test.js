@@ -69,3 +69,378 @@ test('插入：不支持 CommandBars 时给出明确错误', () => {
         /当前 WPS 不支持打开符号对话框/
     )
 })
+
+function createHeaderParagraph() {
+    const own = {}
+    return {
+        Text: '',
+        LineSpacingRule: null,
+        LineSpacing: null,
+        Alignment: null,
+        SpaceBefore: null,
+        SpaceAfter: null,
+        CharacterUnitFirstLineIndent: null,
+        Range: { Font: {}, ParagraphFormat: {} },
+        Format: {
+            Borders: {
+                Item(type) {
+                    own[type] = own[type] || {}
+                    return own[type]
+                }
+            }
+        }
+    }
+}
+
+function createHeaderTextRange() {
+    return {
+        Text: '',
+        Font: {},
+        ParagraphFormat: {}
+    }
+}
+
+function createHeaderFrame() {
+    return {
+        VerticalAnchor: null,
+        WordWrap: null,
+        MarginLeft: null,
+        MarginRight: null,
+        MarginTop: null,
+        MarginBottom: null,
+        TextRange: createHeaderTextRange()
+    }
+}
+
+function createPartsLoader(options) {
+    const opts = options || {}
+    const borders = {}
+    function border(type) {
+        borders[type] = borders[type] || {}
+        return borders[type]
+    }
+    const paragraphs = [createHeaderParagraph()]
+    const shapes = []
+    const grouped = []
+    const groups = []
+    const typed = []
+    let cursor = 0
+    let selectedText = opts.selectionText || ''
+
+    const selection = {
+        Type: 1,
+        Text: selectedText,
+        Font: {},
+        Range: {
+            Start: 0,
+            End: 0,
+            ParagraphFormat: { Borders: { Item(type) { return border(type) } } }
+        },
+        PageSetup: { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7 },
+        Paragraphs: {
+            get Count() { return paragraphs.length },
+            Item() { return paragraphs[cursor] }
+        },
+        ParagraphFormat: { Borders: { Item(type) { return border(type) } } },
+        Collapse() { },
+        Delete() {
+            selectedText = ''
+            selection.Text = ''
+        },
+        TypeText(value) {
+            typed.push(value)
+            if (value === '\r') {
+                paragraphs.splice(cursor + 1, 0, createHeaderParagraph())
+                cursor++
+            } else {
+                paragraphs[cursor].Text += value
+            }
+        }
+    }
+
+    function createLine(width, height) {
+        return {
+            Name: 'Line ' + (shapes.length + 1),
+            Width: width,
+            Height: height,
+            Left: null,
+            Top: null,
+            RelativeHorizontalPosition: null,
+            RelativeVerticalPosition: null,
+            Line: { Weight: null, DashStyle: null, ForeColor: {} },
+            Delete() { }
+        }
+    }
+
+    const documentShapes = {
+        get Count() { return shapes.length },
+        AddTextbox(orient, left, top, width, height, anchor) {
+            const box = {
+                Name: 'TextBox ' + (shapes.length + 1),
+                Width: width,
+                Height: height,
+                Left: left,
+                Top: top,
+                RelativeHorizontalPosition: null,
+                RelativeVerticalPosition: null,
+                WrapFormat: {},
+                Fill: { Visible: null, ForeColor: {} },
+                Line: { Visible: null },
+                TextFrame: createHeaderFrame(),
+                anchor: anchor
+            }
+            shapes.push(box)
+            return box
+        },
+        AddLine(x1, y1, x2, y2, anchor) {
+            const line = createLine(x2, y2)
+            line.anchor = anchor
+            shapes.push(line)
+            return line
+        },
+        Range(names) {
+            return {
+                Group() {
+                    grouped.push(names)
+                    const group = { Name: 'Group 1' }
+                    groups.push(group)
+                    return group
+                }
+            }
+        }
+    }
+
+    let table = null
+    const doc = {
+        Range() {
+            return { Select() { cursor = paragraphs.length - 1 } }
+        },
+        Tables: {
+            Add() {
+                const cells = { 1: { Range: createHeaderTextRange(), VerticalAlignment: null }, 2: { Range: createHeaderTextRange(), VerticalAlignment: null } }
+                table = {
+                    Rows: { Alignment: null, HeightRule: null, Height: null },
+                    Columns: { Item(index) { return table.columns[index - 1] } },
+                    columns: [{ Width: null }, { Width: null }],
+                    Borders: { OutsideLineStyle: null, InsideLineStyle: null, Item() { return {} } },
+                    LeftPadding: null,
+                    RightPadding: null,
+                    Cell(row, column) { return cells[column] },
+                    Range: { End: 999 }
+                }
+                paragraphs.push(createHeaderParagraph())
+                return table
+            }
+        },
+        Shapes: documentShapes
+    }
+
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: {
+                alignLeft: 0,
+                alignCenter: 1,
+                alignJustify: 3,
+                lineStyleNone: 0,
+                lineStyleSingle: 1,
+                lineWidth225pt: 18,
+                colorRed: 255,
+                lineSpaceExactly: 4,
+                collapseEnd: 0
+            },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getSettings() {
+                return {
+                    general: { redHeaderNumber: opts.redHeaderNumber === undefined ? true : opts.redHeaderNumber },
+                    fonts: {
+                        title: { name: '方正小标宋简体', size: 22 },
+                        body: { name: '仿宋', size: 16 }
+                    }
+                }
+            },
+            hasSelection() { return selectedText.length > 0 },
+            withBulk(name, action) { return action() },
+            notify() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+
+    return {
+        sandbox: sandbox,
+        selection: selection,
+        paragraphs: paragraphs,
+        shapes: shapes,
+        grouped: grouped,
+        groups: groups,
+        typed: typed,
+        borders: borders,
+        getTable() { return table }
+    }
+}
+
+test('公文部件：单行发文机关用 155×20mm 文本框，前后各 3 个 28pt 空段', () => {
+    const loaded = createPartsLoader()
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    // 3 个空段 + 锚点 + 3 个空段 + 文号 + 正文段
+    assert.equal(loaded.paragraphs.length, 9)
+    ;[0, 1, 2, 4, 5, 6, 7].forEach(function (index) {
+        assert.equal(loaded.paragraphs[index].LineSpacing, 28)
+        assert.equal(loaded.paragraphs[index].LineSpacingRule, 4)
+    })
+    // 第 4 段是文本框锚点，必须单倍行距才不会压住图形
+    assert.equal(loaded.paragraphs[3].LineSpacingRule, 0)
+
+    const number = loaded.paragraphs[7]
+    assert.equal(number.Text, '××××〔20××〕×号')
+    assert.equal(number.Alignment, 1)
+    assert.equal(number.Format.Borders.Item(-3).LineWidth, 18)
+    assert.equal(number.Format.Borders.Item(-3).Color, 255)
+    // 正文另起一段且不带红线
+    assert.equal(loaded.paragraphs[8].Format.Borders.Item(-3).LineStyle, 0)
+
+    const box = loaded.shapes[0]
+    assert.equal(loaded.shapes.length, 1)
+    assert.equal(box.Width, 439.35)
+    assert.equal(box.Height, 56.7)
+    assert.equal(box.Top, 0)
+    assert.equal(box.RelativeHorizontalPosition, 0)
+    assert.equal(box.RelativeVerticalPosition, 3)
+    assert.equal(box.WrapFormat.Type, 4)
+    assert.equal(box.Fill.Visible, -1)
+    assert.equal(box.Line.Visible, 0)
+    assert.ok(Math.abs(box.Left - 1.4) < 0.1)
+    assert.equal(box.TextFrame.TextRange.Text, '请在此输入发文单位的名称')
+    assert.equal(box.TextFrame.TextRange.Font.Size, 36)
+    assert.equal(box.TextFrame.TextRange.Font.Color, 255)
+    assert.equal(box.TextFrame.TextRange.Font.Name, '方正小标宋简体')
+    assert.equal(box.TextFrame.TextRange.ParagraphFormat.Alignment, 1)
+})
+
+test('公文部件：关掉文号开关只留原版版头', () => {
+    const loaded = createPartsLoader({ redHeaderNumber: false })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    assert.equal(loaded.paragraphs.length, 7)
+    assert.equal(loaded.typed.indexOf('××××〔20××〕×号'), -1)
+})
+
+test('公文部件：选中文字直接填进单行文本框并从正文删掉', () => {
+    const loaded = createPartsLoader({ selectionText: '某某市人民政府文件' })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.Text, '某某市人民政府文件')
+    assert.equal(loaded.selection.Text, '')
+})
+
+test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空段', () => {
+    const loaded = createPartsLoader()
+    loaded.sandbox.GwInsert.insertRedHeaderMulti()
+
+    const table = loaded.getTable()
+    assert.equal(table.Rows.Alignment, 1)
+    assert.equal(table.Rows.Height, 96.3)
+    assert.equal(table.Rows.HeightRule, 1)
+    assert.equal(table.Columns.Item(1).Width, 354.5)
+    assert.equal(table.Columns.Item(2).Width, 85.05)
+    assert.equal(table.Borders.OutsideLineStyle, 0)
+    assert.equal(table.Borders.InsideLineStyle, 0)
+
+    const agency = table.Cell(1, 1)
+    assert.equal(agency.Range.Text, '此处输入单位名称\r多个发文机关请回车')
+    assert.equal(agency.Range.Font.Size, 36)
+    assert.equal(agency.Range.Font.Color, 255)
+    assert.equal(agency.VerticalAlignment, 1)
+    assert.equal(table.Cell(1, 2).Range.Text, '文件')
+
+    // 前 3 个空段 + 表后 3 个空段 + 文号 + 正文段
+    assert.equal(loaded.paragraphs.length, 9)
+    ;[0, 1, 2, 4, 5, 6, 7].forEach(function (index) {
+        assert.equal(loaded.paragraphs[index].LineSpacing, 28)
+        assert.equal(loaded.paragraphs[index].LineSpacingRule, 4)
+    })
+    assert.equal(loaded.paragraphs[7].Text, '××××〔20××〕×号')
+})
+
+test('公文部件：联合发文机关可用两行选中文字替换占位', () => {
+    const loaded = createPartsLoader({ selectionText: '某某市人民政府\r某某市教育局' })
+    loaded.sandbox.GwInsert.insertRedHeaderMulti()
+
+    assert.equal(loaded.getTable().Cell(1, 1).Range.Text, '某某市人民政府\r某某市教育局')
+})
+
+test('公文部件：函线上沿两条红线左 -22.65pt、粗线在上', () => {
+    const loaded = createPartsLoader()
+    loaded.sandbox.GwInsert.insertTopLetterLine()
+
+    assert.equal(loaded.shapes.length, 2)
+    const thick = loaded.shapes[0]
+    const thin = loaded.shapes[1]
+    assert.equal(thick.Left, -22.65)
+    assert.equal(thick.Top, 94.15)
+    assert.equal(thick.Width, 481.9)
+    assert.equal(thick.Line.Weight, 2)
+    assert.ok(Math.abs(thin.Top - 96.75) < 0.01)
+    assert.equal(thin.Line.Weight, 0.75)
+    assert.equal(thick.Line.ForeColor.RGB, 255)
+    assert.equal(thick.RelativeHorizontalPosition, 2)
+    assert.equal(thick.RelativeVerticalPosition, 2)
+    assert.equal(loaded.grouped.length, 1)
+    assert.deepEqual(loaded.grouped[0], ['Line 1', 'Line 2'])
+})
+
+test('公文部件：函线下沿锚定页面、距顶 270mm，细线在上', () => {
+    const loaded = createPartsLoader()
+    loaded.sandbox.GwInsert.insertBottomLetterLine()
+
+    const thin = loaded.shapes[0]
+    const thick = loaded.shapes[1]
+    assert.equal(thin.Left, 56.7)
+    assert.equal(thin.Top, 765.45)
+    assert.equal(thin.Line.Weight, 0.75)
+    assert.ok(Math.abs(thick.Top - 768.05) < 0.01)
+    assert.equal(thick.Line.Weight, 2)
+    assert.equal(thin.RelativeHorizontalPosition, 1)
+    assert.equal(thin.RelativeVerticalPosition, 1)
+    assert.equal(loaded.grouped.length, 1)
+    // 组合后要把页面锚点钉回去，否则线条会跟着段落上下跑
+    const group = loaded.groups[0]
+    assert.equal(group.RelativeHorizontalPosition, 1)
+    assert.equal(group.RelativeVerticalPosition, 1)
+    assert.equal(group.Left, 56.7)
+    assert.equal(group.Top, 765.45)
+})
+
+test('公文部件：装订线两段 10mm 点划线，位置 5mm / 70mm 与 215mm', () => {
+    const loaded = createPartsLoader()
+    loaded.sandbox.GwInsert.insertBindLine()
+
+    const top = loaded.shapes[0]
+    const bottom = loaded.shapes[1]
+    assert.equal(top.Left, 14.2)
+    assert.equal(top.Top, 198.45)
+    assert.equal(bottom.Top, 609.42)
+    assert.equal(top.Height, 28.35)
+    assert.equal(top.Width, 0)
+    assert.equal(top.Line.Weight, 0.5)
+    assert.equal(top.Line.DashStyle, 5)
+    assert.equal(top.Line.ForeColor.RGB, 0)
+    assert.equal(top.RelativeHorizontalPosition, 1)
+    assert.equal(top.RelativeVerticalPosition, 1)
+    assert.equal(loaded.grouped.length, 1)
+    assert.equal(loaded.groups[0].Left, 14.2)
+    assert.equal(loaded.groups[0].Top, 198.45)
+})
+
+test('公文部件：间隔线只给当前段落加 2.25pt 红色底边线，不新增段落', () => {
+    const loaded = createPartsLoader()
+    const before = loaded.paragraphs.length
+    loaded.sandbox.GwInsert.insertIntervalLine()
+
+    assert.equal(loaded.paragraphs.length, before)
+    assert.equal(loaded.typed.length, 0)
+    assert.equal(loaded.borders[-3].LineStyle, 1)
+    assert.equal(loaded.borders[-3].LineWidth, 18)
+    assert.equal(loaded.borders[-3].Color, 255)
+})

@@ -88,10 +88,8 @@
 
     function insertIntervalLine() {
         api.withBulk('插入间隔线', function () {
-            const selection = api.getSelection()
-            selection.TypeText('\r')
-            const paragraph = selection.Paragraphs.Item(1)
-            const border = paragraph.Format.Borders.Item(-3)
+            // 原版直接给当前段落加 2.25pt 红色底边线，不新增段落
+            const border = api.getSelection().Range.ParagraphFormat.Borders.Item(-3)
             border.LineStyle = api.ENUM.lineStyleSingle
             border.LineWidth = api.ENUM.lineWidth225pt
             border.Color = api.ENUM.colorRed
@@ -105,12 +103,8 @@
 
             table.Rows.RelativeVerticalPosition = 0
             table.Rows.VerticalPosition = -999997
-            let width = 443
-            try {
-                const page = api.getSelection().Sections.Item(1).PageSetup
-                width = page.PageWidth - page.LeftMargin - page.RightMargin
-            } catch (e) { }
-            table.PreferredWidth = width
+            // 原版版记固定 443pt 宽，与页面宽度无关
+            table.PreferredWidth = 443
             table.Rows.Height = 28.5
             table.Rows.Alignment = 0
 
@@ -368,79 +362,197 @@
         }
     }
 
-    function insertRedHeader(multiLine) {
-        const selection = api.getSelection()
-        const selected = api.hasSelection(selection)
-            ? selection.Text.replace(/\u0007/g, '').trim()
-            : ''
-        const placeholder = multiLine ? ['××××××文件', '××××××文件'] : ['××××××文件']
-        const lines = selected
-            ? selected.split(/[\r\n|]/).map(function (line) { return line.trim() }).filter(Boolean)
-            : placeholder
-        const docNumber = api.getSettings().general.redHeaderNumber === false ? '' : '××××〔20××〕×号'
-
-        api.withBulk('插入红头', function () {
-            const doc = api.getDocument()
-            const selection = api.getSelection()
-            const start = selection.Range.Start
-            // WPS 的 TypeText 会把字符串里的 \r 当成普通换行甚至吞掉，
-            // 多行红头必须逐行输入并用 TypeText('\r') 分段。
-            for (let i = 0; i < lines.length; i++) {
-                if (i > 0) selection.TypeText('\r')
-                selection.TypeText(lines[i])
-            }
-
-            const range = doc.Range(start, selection.Range.End)
-            const titleFont = api.getSettings().fonts.title
-            range.Font.Name = titleFont.name
-            range.Font.NameFarEast = titleFont.name
-            range.Font.Size = 36
-            range.Font.Bold = 1
-            range.Font.Color = api.ENUM.colorRed
-            range.ParagraphFormat.Alignment = api.ENUM.alignCenter
-            range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
-            range.ParagraphFormat.SpaceAfter = 6
-
-            let lineParagraph = range.Paragraphs.Item(range.Paragraphs.Count)
-
-            if (docNumber.trim()) {
-                selection.TypeText('\r')
-                const numberStart = selection.Range.Start
-                selection.TypeText(docNumber.trim())
-                const numberRange = doc.Range(numberStart, selection.Range.End)
-                const bodyFont = api.getSettings().fonts.body
-                numberRange.Font.Name = bodyFont.name
-                numberRange.Font.NameFarEast = bodyFont.name
-                numberRange.Font.Size = bodyFont.size
-                numberRange.Font.Bold = 0
-                numberRange.Font.Color = 0
-                numberRange.ParagraphFormat.Alignment = api.ENUM.alignCenter
-                numberRange.ParagraphFormat.CharacterUnitFirstLineIndent = 0
-                numberRange.ParagraphFormat.SpaceAfter = 6
-                lineParagraph = numberRange.Paragraphs.Item(numberRange.Paragraphs.Count)
-            }
-
-            const border = lineParagraph.Format.Borders.Item(-3)
-            border.LineStyle = api.ENUM.lineStyleSingle
-            border.LineWidth = api.ENUM.lineWidth225pt
-            border.Color = api.ENUM.colorRed
-
-            selection.TypeText('\r')
-        })
-    }
-
-    function insertRedHeaderSingle() {
-        insertRedHeader(false)
-    }
-
-    function insertRedHeaderMulti() {
-        insertRedHeader(true)
-    }
-
+    // 版头、函线、装订线按原版 公文部件.dotx 的构建基块复刻，几何参数直接取原版 XML。
+    // WPS 的 Shape.Left / Top / Width / Height 单位是磅，1pt = 12700 EMU。
+    const HEADER_BOX_WIDTH = 439.35        // 5580000 EMU，155mm
+    const HEADER_BOX_HEIGHT = 56.7         // 720000 EMU，20mm
+    const HEADER_BLANK_LINE = 28           // 560 twips，28pt 固定行距
+    const HEADER_AGENCY_COLUMN = 354.5     // 7090 twips
+    const HEADER_DOCUMENT_COLUMN = 85.05   // 1701 twips
+    const HEADER_ROW_HEIGHT = 96.3         // 1926 twips
+    const LETTER_LINE_WIDTH = 481.9        // 6120000 EMU，170mm
+    const LETTER_LINE_GAP = 2.6            // 33101 EMU，粗细线间距
+    const BIND_LINE_LEFT = 14.2            // 180340 EMU，5mm
+    const BIND_LINE_TOP = 198.45           // 2520315 EMU，70mm
+    const BIND_LINE_BOTTOM = 609.42        // 7739586 EMU，215mm
+    const BIND_LINE_LENGTH = 28.35         // 360000 EMU，10mm
+    const REL_H_MARGIN = 0
     const REL_H_PAGE = 1
     const REL_H_COLUMN = 2
     const REL_V_PAGE = 1
     const REL_V_PARAGRAPH = 2
+    const REL_V_LINE = 3
+    const WRAP_TOP_AND_BOTTOM = 4
+
+    function safe(fn) {
+        try { fn() } catch (e) { }
+    }
+
+    function textColumnWidth(selection) {
+        try {
+            const page = selection.PageSetup
+            return page.PageWidth - page.LeftMargin - page.RightMargin
+        } catch (e) {
+            return 442.2
+        }
+    }
+
+    // 原版 3 个空段都是 28pt 固定行距、左对齐；WPS 回车会继承上一段格式，
+    // 所以每生成一段都要重设。
+    function formatHeaderGap(paragraph) {
+        paragraph.LineSpacingRule = api.ENUM.lineSpaceExactly
+        paragraph.LineSpacing = HEADER_BLANK_LINE
+        paragraph.Alignment = api.ENUM.alignLeft
+        paragraph.SpaceBefore = 0
+        paragraph.SpaceAfter = 0
+        safe(function () { paragraph.CharacterUnitFirstLineIndent = 0 })
+    }
+
+    function insertHeaderBlankLines(selection) {
+        formatHeaderGap(selection.Paragraphs.Item(1))
+        selection.TypeText('\r')
+        formatHeaderGap(selection.Paragraphs.Item(1))
+        selection.TypeText('\r')
+        formatHeaderGap(selection.Paragraphs.Item(1))
+        selection.TypeText('\r')
+        // 锚点段承载浮动图形，必须回到单倍行距，否则 28pt 固定行距会压住图形
+        const anchor = selection.Paragraphs.Item(1)
+        anchor.LineSpacingRule = 0
+        anchor.SpaceBefore = 0
+        anchor.SpaceAfter = 0
+        safe(function () { anchor.CharacterUnitFirstLineIndent = 0 })
+    }
+
+    function appendHeaderBlankLines(selection, count) {
+        for (let i = 0; i < count; i++) {
+            selection.TypeText('\r')
+            formatHeaderGap(selection.Paragraphs.Item(1))
+        }
+    }
+
+    function styleHeaderText(range) {
+        const titleFont = api.getSettings().fonts.title
+        range.Font.Name = titleFont.name
+        range.Font.NameFarEast = titleFont.name
+        range.Font.Size = 36
+        range.Font.Bold = 0
+        range.Font.Color = api.ENUM.colorRed
+        range.ParagraphFormat.Alignment = api.ENUM.alignCenter
+        range.ParagraphFormat.CharacterUnitFirstLineIndent = 0
+        range.ParagraphFormat.LineSpacingRule = 0
+        range.ParagraphFormat.SpaceBefore = 0
+        range.ParagraphFormat.SpaceAfter = 0
+    }
+
+    // 老版本“红头带文号”的便利保留：原版版头本身不含文号，
+    // 勾选后（默认）在版头空段之后补一行发文字号占位和红色间隔线。
+    function appendDocNumber(selection) {
+        if (api.getSettings().general.redHeaderNumber === false) return
+        const bodyFont = api.getSettings().fonts.body
+        selection.TypeText('\r')
+        const paragraph = selection.Paragraphs.Item(1)
+        formatHeaderGap(paragraph)
+        paragraph.Alignment = api.ENUM.alignCenter
+        selection.Font.Name = bodyFont.name
+        selection.Font.NameFarEast = bodyFont.name
+        selection.Font.Size = bodyFont.size
+        selection.Font.Bold = 0
+        selection.Font.Color = 0
+        selection.TypeText('××××〔20××〕×号')
+        const border = paragraph.Format.Borders.Item(-3)
+        border.LineStyle = api.ENUM.lineStyleSingle
+        border.LineWidth = api.ENUM.lineWidth225pt
+        border.Color = api.ENUM.colorRed
+        // 正文另起一段，且不继承红线
+        selection.TypeText('\r')
+        const body = selection.Paragraphs.Item(1)
+        formatHeaderGap(body)
+        body.Format.Borders.Item(-3).LineStyle = api.ENUM.lineStyleNone
+    }
+
+    // 选中文字直接套用：单行取第一行，联合最多取两行
+    function takeSelectedLines(selection, max) {
+        if (!api.hasSelection(selection)) return []
+        const text = (selection.Text || '').replace(/\u0007/g, '').trim()
+        if (!text) return []
+        const lines = text.split(/[\r\n|]/).map(function (line) { return line.trim() }).filter(Boolean)
+        if (!lines.length) return []
+        selection.Delete()
+        return lines.slice(0, max)
+    }
+
+    function insertRedHeaderSingle() {
+        api.withBulk('插入单行发文机关', function () {
+            const selection = api.getSelection()
+            const lines = takeSelectedLines(selection, 1)
+
+            insertHeaderBlankLines(selection)
+
+            const box = api.getDocument().Shapes.AddTextbox(
+                1, 0, 0, HEADER_BOX_WIDTH, HEADER_BOX_HEIGHT, selection.Range
+            )
+            box.RelativeHorizontalPosition = REL_H_MARGIN
+            box.RelativeVerticalPosition = REL_V_LINE
+            box.WrapFormat.Type = WRAP_TOP_AND_BOTTOM
+            const left = (textColumnWidth(selection) - HEADER_BOX_WIDTH) / 2
+            box.Left = left > 0 ? left : 0
+            box.Top = 0
+            safe(function () { box.Fill.Visible = -1 })
+            safe(function () { box.Fill.ForeColor.RGB = 0xFFFFFF })
+            safe(function () { box.Line.Visible = 0 })
+            const frame = box.TextFrame
+            safe(function () { frame.VerticalAnchor = 3 })
+            // WPS 里 WordWrap 关掉会按文字宽度回缩图形，必须保持换行
+            safe(function () { frame.WordWrap = -1 })
+            safe(function () { frame.MarginLeft = 0 })
+            safe(function () { frame.MarginRight = 0 })
+            safe(function () { frame.MarginTop = 0 })
+            safe(function () { frame.MarginBottom = 0 })
+            frame.TextRange.Text = lines[0] || '请在此输入发文单位的名称'
+            styleHeaderText(frame.TextRange)
+
+            appendHeaderBlankLines(selection, 3)
+            appendDocNumber(selection)
+        })
+    }
+
+    function insertRedHeaderMulti() {
+        api.withBulk('插入联合发文机关', function () {
+            const selection = api.getSelection()
+            const lines = takeSelectedLines(selection, 2)
+
+            insertHeaderBlankLines(selection)
+
+            const doc = api.getDocument()
+            const table = doc.Tables.Add(selection.Range, 1, 2)
+            table.Rows.Alignment = api.ENUM.alignCenter
+            table.Rows.HeightRule = 1
+            table.Rows.Height = HEADER_ROW_HEIGHT
+            table.Columns.Item(1).Width = HEADER_AGENCY_COLUMN
+            table.Columns.Item(2).Width = HEADER_DOCUMENT_COLUMN
+            table.Borders.OutsideLineStyle = api.ENUM.lineStyleNone
+            table.Borders.InsideLineStyle = api.ENUM.lineStyleNone
+            safe(function () { table.LeftPadding = 0 })
+            safe(function () { table.RightPadding = 0 })
+
+            const agency = table.Cell(1, 1)
+            agency.Range.Text = (lines[0] || '此处输入单位名称') + '\r' + (lines[1] || '多个发文机关请回车')
+            agency.VerticalAlignment = 1
+            styleHeaderText(agency.Range)
+
+            const mark = table.Cell(1, 2)
+            mark.Range.Text = '文件'
+            mark.VerticalAlignment = 1
+            styleHeaderText(mark.Range)
+
+            // 表格后原版另有 3 个空段，表格自身会留下表后第一段
+            const end = table.Range.End
+            doc.Range(end, end).Select()
+            formatHeaderGap(selection.Paragraphs.Item(1))
+            appendHeaderBlankLines(selection, 2)
+            appendDocNumber(selection)
+        })
+    }
 
     function addShapeLine(left, top, width, height, weight, color, dash, hPos, vPos) {
         const selection = api.getSelection()
@@ -458,14 +570,17 @@
 
     function groupShapeLines(lines) {
         if (!lines || lines.length < 2) return null
-        try {
-            const shapes = api.getDocument().Shapes
-            const names = lines.map(function (line) { return line.Name }).join(',')
-            const range = shapes.Range(names)
-            if (range && typeof range.Group === 'function') return range.Group()
-        } catch (e) {
-            console.warn('函线组合失败，保留独立线条', e)
+        const shapes = api.getDocument().Shapes
+        const names = lines.map(function (line) { return line.Name })
+        // WPS 只认数组形态的 Shapes.Range，逗号字符串会报错
+        const attempts = [names, names.join(',')]
+        for (let i = 0; i < attempts.length; i++) {
+            try {
+                const range = shapes.Range(attempts[i])
+                if (range && typeof range.Group === 'function') return range.Group()
+            } catch (e) { }
         }
+        console.warn('公文部件图形组合失败，保留独立线条')
         return null
     }
 
@@ -475,18 +590,41 @@
         })
     }
 
+    // WPS 组合图形后会把锚点改回栏 / 段落，页面相对位置必须重新钉回页面，
+    // 否则后续增删正文时线条会跟着段落上下移动。
+    function anchorShapeGroup(group, hPos, vPos, left, top) {
+        if (!group) return null
+        safe(function () { group.RelativeHorizontalPosition = hPos })
+        safe(function () { group.RelativeVerticalPosition = vPos })
+        safe(function () { group.Left = left })
+        safe(function () { group.Top = top })
+        return group
+    }
+
+    // 浮动线条依附的段落：原版是样式 a5/a6/a7 的空段，单倍行距、16pt、两端对齐
+    function shapeAnchorParagraph(selection) {
+        selection.TypeText('\r')
+        const paragraph = selection.Paragraphs.Item(1)
+        paragraph.LineSpacingRule = 0
+        paragraph.Alignment = api.ENUM.alignJustify
+        paragraph.SpaceBefore = 0
+        paragraph.SpaceAfter = 0
+        safe(function () { paragraph.CharacterUnitFirstLineIndent = 0 })
+        safe(function () { paragraph.Range.Font.Size = 16 })
+        return paragraph
+    }
+
     function insertBindLine() {
         api.withBulk('插入装订线', function () {
-            // 原版：页面左边缘 5mm，两段各 10mm，上段 70–80mm、下段 215–225mm
-            const x = 14.17
-            const y1 = 198.43
-            const y2 = 609.45
-            const length = 28.35
+            const selection = api.getSelection()
+            if (api.hasSelection(selection)) selection.Collapse(api.ENUM.collapseEnd)
+            shapeAnchorParagraph(selection)
+            // 原版：页面左边缘 5mm，两段各 10mm 黑色点划线，上段 70–80mm、下段 215–225mm
             const lines = []
             try {
-                lines.push(addShapeLine(x, y1, 0, length, 0.5, 0, 5, REL_H_PAGE, REL_V_PAGE))
-                lines.push(addShapeLine(x, y2, 0, length, 0.5, 0, 5, REL_H_PAGE, REL_V_PAGE))
-                groupShapeLines(lines)
+                lines.push(addShapeLine(BIND_LINE_LEFT, BIND_LINE_TOP, 0, BIND_LINE_LENGTH, 0.5, 0, 5, REL_H_PAGE, REL_V_PAGE))
+                lines.push(addShapeLine(BIND_LINE_LEFT, BIND_LINE_BOTTOM, 0, BIND_LINE_LENGTH, 0.5, 0, 5, REL_H_PAGE, REL_V_PAGE))
+                anchorShapeGroup(groupShapeLines(lines), REL_H_PAGE, REL_V_PAGE, BIND_LINE_LEFT, BIND_LINE_TOP)
             } catch (e) {
                 deleteShapeLines(lines)
                 throw e
@@ -494,39 +632,30 @@
         })
     }
 
-    function insertLetterLineBorder(isTop) {
-        const selection = api.getSelection()
-        selection.TypeText('\r')
-        const paragraph = selection.Paragraphs.Item(1)
-        const border = paragraph.Format.Borders.Item(isTop ? -1 : -3)
-        border.LineStyle = api.ENUM.lineStyleSingle
-        border.LineWidth = api.ENUM.lineWidth225pt
-        border.Color = api.ENUM.colorRed
-    }
-
     function insertLetterLine(isTop) {
         const name = isTop ? '插入函线（上沿）' : '插入函线（下沿）'
         api.withBulk(name, function () {
-            const width = 481.9
-            const gap = 2.6
+            const selection = api.getSelection()
+            if (api.hasSelection(selection)) selection.Collapse(api.ENUM.collapseEnd)
+            shapeAnchorParagraph(selection)
+            const red = api.ENUM.colorRed
             const lines = []
             try {
-                // 原版：170mm 宽，粗 2pt + 细 0.75pt，间隔 2.6pt
+                // 原版：170mm 宽红线，粗 2pt、细 0.75pt，间距 2.6pt
                 if (isTop) {
-                    // 上沿锚定栏、段落；水平 -2.27pt，垂直 9.41pt
-                    lines.push(addShapeLine(-2.27, 9.41, width, 0, 2, api.ENUM.colorRed, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
-                    lines.push(addShapeLine(-2.27, 9.41 + gap, width, 0, 0.75, api.ENUM.colorRed, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
+                    // 上沿锚定栏与段落，水平 -22.65pt、垂直 94.15pt，粗线在上
+                    lines.push(addShapeLine(-22.65, 94.15, LETTER_LINE_WIDTH, 0, 2, red, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
+                    lines.push(addShapeLine(-22.65, 94.15 + LETTER_LINE_GAP, LETTER_LINE_WIDTH, 0, 0.75, red, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
+                    groupShapeLines(lines)
                 } else {
-                    // 下沿锚定页面；水平 2mm、垂直 270mm
-                    lines.push(addShapeLine(5.67, 765.35, width, 0, 2, api.ENUM.colorRed, 1, REL_H_PAGE, REL_V_PAGE))
-                    lines.push(addShapeLine(5.67, 765.35 + gap, width, 0, 0.75, api.ENUM.colorRed, 1, REL_H_PAGE, REL_V_PAGE))
+                    // 下沿锚定页面，水平 56.7pt、垂直 765.45pt；原版组合翻转后细线在上
+                    lines.push(addShapeLine(56.7, 765.45, LETTER_LINE_WIDTH, 0, 0.75, red, 1, REL_H_PAGE, REL_V_PAGE))
+                    lines.push(addShapeLine(56.7, 765.45 + LETTER_LINE_GAP, LETTER_LINE_WIDTH, 0, 2, red, 1, REL_H_PAGE, REL_V_PAGE))
+                    anchorShapeGroup(groupShapeLines(lines), REL_H_PAGE, REL_V_PAGE, 56.7, 765.45)
                 }
-                groupShapeLines(lines)
             } catch (e) {
                 deleteShapeLines(lines)
-                console.warn('图形函线失败，退化为段落边框', e)
-                insertLetterLineBorder(isTop)
-                api.notify('当前 WPS 不支持图形函线，已退化为段落边框')
+                throw e
             }
         })
     }

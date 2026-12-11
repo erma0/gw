@@ -919,77 +919,15 @@ test('清理向导：批量执行只包裹一次并汇总失败', () => {
     assert.equal(result.errors[1].name, 'notExist')
 })
 
-function createRedHeaderRange() {
-    return {
-        Start: 0,
-        End: 0,
-        Font: {},
-        ParagraphFormat: {},
-        Paragraphs: {
-            Count: 1,
-            Item() {
-                return { Format: { Borders: { Item() { return {} } } } }
-            }
-        }
-    }
-}
-
-function runRedHeader(redHeaderNumber) {
-    const texts = []
-    const selectionRange = createRedHeaderRange()
-    const selection = {
-        Text: '',
-        Range: selectionRange,
-        TypeText(value) {
-            texts.push(value)
-            selectionRange.End += String(value).length
-        }
-    }
-    const sandbox = createSandbox({
-        GwApi: {
-            ENUM: { colorRed: 255, alignCenter: 1, lineStyleSingle: 1, lineWidth225pt: 8 },
-            getSelection() { return selection },
-            getDocument() { return { Range() { return createRedHeaderRange() } } },
-            getApp() { return { StatusBar: '' } },
-            hasSelection() { return false },
-            withBulk(name, action) { action() },
-            getSettings() {
-                return {
-                    general: { redHeaderNumber: redHeaderNumber },
-                    fonts: {
-                        title: { name: '方正小标宋' },
-                        body: { name: '仿宋', size: 16 }
-                    }
-                }
-            }
-        }
-    })
-    loadScript(sandbox, 'js/commands/insert.js')
-    sandbox.GwInsert.insertRedHeaderSingle()
-    return texts
-}
-
-test('插入红头：文号开关关闭时不插入默认文号', () => {
-    assert.ok(runRedHeader(true).includes('××××〔20××〕×号'))
-    assert.ok(!runRedHeader(false).includes('××××〔20××〕×号'))
-})
-
-test('版记：宽度按页面宽度减左右边距计算', () => {
+test('版记：固定 443pt 宽、28.5pt 行高、上下边线 1pt', () => {
+    const borders = {}
     const table = {
         PreferredWidth: 0,
         Rows: { Height: 0, RelativeVerticalPosition: 0, VerticalPosition: 0, Alignment: 0 },
-        Borders: { Item() { return {} } },
+        Borders: { Item(type) { borders[type] = {}; return borders[type] } },
         Select() { }
     }
-    const selection = {
-        Range: {},
-        Sections: {
-            Item() {
-                return { PageSetup: { PageWidth: 595, LeftMargin: 85, RightMargin: 85 } }
-            }
-        },
-        Cells: {}
-    }
+    const selection = { Range: {}, Cells: {} }
     const sandbox = createSandbox({
         GwApi: {
             ENUM: { lineStyleSingle: 1, lineWidth100pt: 6 },
@@ -1003,8 +941,11 @@ test('版记：宽度按页面宽度减左右边距计算', () => {
     loadScript(sandbox, 'js/commands/insert.js')
     sandbox.GwInsert.insertSingleFootTable()
 
-    assert.equal(table.PreferredWidth, 425)
+    assert.equal(table.PreferredWidth, 443)
     assert.equal(table.Rows.Height, 28.5)
+    assert.equal(table.Rows.VerticalPosition, -999997)
+    assert.equal(borders[-1].LineWidth, 6)
+    assert.equal(borders[-3].LineWidth, 6)
 })
 
 test('对象转换：图片转浮动统计失败数量', () => {
