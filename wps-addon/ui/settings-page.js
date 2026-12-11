@@ -6,7 +6,7 @@
         { key: 'title3', label: '三级标题' },
         { key: 'title4', label: '四级标题' },
         { key: 'body', label: '正文' },
-        { key: 'head', label: '版头' },
+        { key: 'head', label: '三号黑体' },
         { key: 'name', label: '签发人' },
         { key: 'foot', label: '版记' },
         { key: 'pageNumber', label: '页码' }

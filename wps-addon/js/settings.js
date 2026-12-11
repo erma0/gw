@@ -1,6 +1,7 @@
 (function (global) {
     const KEY = 'xkl-gw-settings-v1'
     const REV_KEY = KEY + ':rev'
+    const SETTINGS_VERSION = 3
 
     // 行首 * 表示 Word 通配符，替换文本可用 \1、\2 引用
     const BUILTIN_REPLACE_RULES = [
@@ -11,6 +12,7 @@
     ]
 
     const DEFAULTS = {
+        version: SETTINGS_VERSION,
         page: {
             top: 37,
             bottom: 35,
@@ -90,12 +92,30 @@
         return patch === undefined ? base : patch
     }
 
+    // v2 及更早版本可能把西文默认值留成 Arial（WPS/Word 的默认西文）或空串。
+    // 公文场景统一回 Times New Roman，只迁移这两个值，不动用户自选的其他字体。
+    function migrate(parsed) {
+        const version = Number(parsed.version) || 1
+        if (version >= SETTINGS_VERSION) return false
+        const general = parsed.general
+        if (general && typeof general === 'object') {
+            const latin = String(general.latinFont == null ? '' : general.latinFont).trim()
+            const number = String(general.numberFont == null ? '' : general.numberFont).trim()
+            if (!latin || latin.toLowerCase() === 'arial') general.latinFont = 'Times New Roman'
+            if (!number || number.toLowerCase() === 'arial') general.numberFont = general.latinFont || 'Times New Roman'
+        }
+        parsed.version = SETTINGS_VERSION
+        return true
+    }
+
     function load() {
         try {
             const raw = localStorage.getItem(KEY)
             if (!raw) return clone(DEFAULTS)
             const parsed = JSON.parse(raw)
             if (!parsed || typeof parsed !== 'object') return clone(DEFAULTS)
+
+            const migrated = migrate(parsed)
 
             // 旧版内置 4 条是硬编码的；迁移成可编辑列表，保留旧自定义规则
             const builtinEnabled = parsed.replaceBuiltinEnabled !== false
@@ -113,6 +133,9 @@
             const data = normalizeByType(DEFAULTS, parsed)
             if (data.page) delete data.page.pageNumberStart
             if (data.general) delete data.general.dpi
+            if (migrated) {
+                try { localStorage.setItem(KEY, JSON.stringify(data)) } catch (e) { }
+            }
             return data
         } catch (e) {
             console.warn('读取设置失败', e)

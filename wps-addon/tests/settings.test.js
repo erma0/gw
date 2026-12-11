@@ -45,3 +45,51 @@ test('替换规则迁移：旧内置开关关闭时只保留自定义', () => {
     assert.equal(rules.length, 1)
     assert.equal(rules[0], '公司 => 单位')
 })
+
+test('字体迁移：旧版 Arial 西文改回 Times New Roman', () => {
+    const settings = loadSettings({
+        version: 2,
+        general: { latinFont: 'Arial', numberFont: 'Arial' }
+    })
+    assert.equal(settings.get().general.latinFont, 'Times New Roman')
+    assert.equal(settings.get().general.numberFont, 'Times New Roman')
+    assert.equal(settings.get().version, 3)
+})
+
+test('字体迁移：旧版空西文补默认值，自选字体保持不动', () => {
+    const empty = loadSettings({ version: 2, general: { latinFont: '', numberFont: '' } })
+    assert.equal(empty.get().general.latinFont, 'Times New Roman')
+    assert.equal(empty.get().general.numberFont, 'Times New Roman')
+
+    const custom = loadSettings({ version: 2, general: { latinFont: '仿宋', numberFont: '仿宋' } })
+    assert.equal(custom.get().general.latinFont, '仿宋')
+    assert.equal(custom.get().general.numberFont, '仿宋')
+})
+
+test('字体默认值：新安装西文和数字都是 Times New Roman', () => {
+    const settings = loadSettings(null)
+    assert.equal(settings.get().general.latinFont, 'Times New Roman')
+    assert.equal(settings.get().general.numberFont, 'Times New Roman')
+})
+
+test('字体预设：按公文标准核对字体与字号', () => {
+    const fonts = loadSettings(null).get().fonts
+    const expected = {
+        title: ['方正小标宋简体', 22],
+        title1: ['黑体', 16],
+        title2: ['楷体', 16],
+        title3: ['仿宋', 16],
+        title4: ['仿宋', 16],
+        body: ['仿宋', 16],
+        head: ['黑体', 16],
+        name: ['楷体', 16],
+        foot: ['仿宋', 14],
+        pageNumber: ['宋体', 14]
+    }
+    Object.keys(expected).forEach(function (key) {
+        assert.equal(fonts[key].name, expected[key][0], key + ' 字体')
+        assert.equal(fonts[key].size, expected[key][1], key + ' 字号')
+        assert.equal(fonts[key].bold, false, key + ' 不应默认加粗')
+        assert.equal(fonts[key].italic, false, key + ' 不应默认斜体')
+    })
+})
