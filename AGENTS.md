@@ -6,7 +6,7 @@
 
 - `wps-addon/`：唯一主线，WPS JSAPI + wpsjs + Vite。
 - `legacy/`：本机可选的对照资料，原 VSTO 工程和 VBA 脚本，已忽略、不提交；原版见上游仓库。
-- `scripts/wps-api-lookup.ps1`：WPS 官方文档目录查询工具。
+- `wps-addon/scripts/wps-api-lookup.ps1`：WPS 官方文档目录查询工具。
 - `samples/`：本地回归样本，已被 `.gitignore` 忽略，不提交。
 
 功能现状以 README 为准，不另设功能矩阵。
@@ -43,13 +43,14 @@ npx wpsjs debug
 
 ```powershell
 npm run build:exe   # 本项目发布用：exe 安装包，合并 publish.xml
+npm run build:exe -- --payload ..\offline   # 同时导出离线包目录，和 exe 内容一致
 npx wpsjs build     # 官方离线插件包，输出到 wps-addon-build/
-npx wpsjs publish   # 官方在线安装页，输出到 wps-addon-publish/，文件要自己托管
+npx wpsjs publish   # 官方的在线安装页，输出到 wps-addon-publish/；CI 会自动发布到 Pages
 ```
 
 WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publish.xml` 仍然有效。`wpsjs build --exe` 会整体覆盖 `publish.xml`，多加载项时会丢别人的登记，所以本项目改用 `scripts/install-exe.ps1` 做节点级合并，并清掉同名 `jspluginonline` 调试登记。改安装逻辑时保留这些行为。
 
-`wpsjs publish` 只生成静态文件，`wps-addon-build` 和 `publish.html` 要自己托管到静态服务器或 GitHub Pages，地址必须最终可访问。WPS 应用中心 / WebOffice 插件市场是另一条上架渠道，不是 wpsjs 加载项托管。
+`wpsjs publish` 只生成静态文件，`wps-addon-build` 和 `publish.html` 要自己托管到静态服务器或 GitHub Pages，地址必须最终可访问。`.github/workflows/pages.yml` 会在推送 `v*` 标签或手动触发时，把 `publish.html` 和加载项部署到 GitHub Pages（`https://erma0.github.io/gw/`），作为实验性的在线安装入口；页面里的加载项地址在构建时写死，换域名后要重新发布。WPS 应用中心 / WebOffice 插件市场是另一条上架渠道，不是 wpsjs 加载项托管。
 
 ## 代码结构
 
@@ -79,8 +80,9 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 | `js/vendor/pdfjs/` | 离线 PDF 渲染库（PDF.js 3.11 legacy） |
 | `scripts/check-js.js` | 全量 JS 语法检查 |
 | `scripts/build-exe.js` | 组装 7z 自解压安装包 |
-| `scripts/install-exe.ps1` | 安装时复制文件、合并 `publish.xml` |
+| `scripts/install-exe.ps1` | 安装时复制文件、合并 `publish.xml`，成功后清理旧版本目录 |
 | `scripts/install-exe.bat` | 自解压包入口，调用 PowerShell |
+| `scripts/wps-api-lookup.ps1` | WPS 官方文档目录查询工具 |
 
 新增功能按以下顺序接入：
 
@@ -140,11 +142,11 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 需要查官方语义或方法页时用目录查询脚本：
 
 ```powershell
-.\scripts\wps-api-lookup.ps1 "PageSetup"
-.\scripts\wps-api-lookup.ps1 "Document 对象成员" -Open
+.\wps-addon\scripts\wps-api-lookup.ps1 "PageSetup"
+.\wps-addon\scripts\wps-api-lookup.ps1 "Document 对象成员" -Open
 ```
 
-目录缓存在 `.cache/`，不要提交。类型声明和实机行为优先于可能过期的旧文档。
+目录缓存在 `wps-addon/.cache/`，不要提交。类型声明和实机行为优先于可能过期的旧文档。
 
 ## 已知限制
 
@@ -177,7 +179,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 - 提交信息用 `feat(wps): ...` 或 `fix(wps): ...`。
 - 一个独立功能或修复一个 commit，完成后推送。
 - 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
-- CI 在 push `main` 和 PR 时跑 check、test、build、build:exe；推送 `v*` 标签会构建 `wps-addon-vX.Y.Z.exe` 和 `wps-addon-vX.Y.Z.zip` 并创建 Release。
+- CI 在 push `main`、`feat/**` 和 PR 时跑 check、test、build、build:exe，并校验 `install-exe.ps1` 语法和 exe 内容；推送 `v*` 标签会构建 `wps-addon-vX.Y.Z.exe`、自包含 `wps-addon-vX.Y.Z.zip`、`SHA256SUMS.txt`，并创建 Release 和 GitHub Pages 在线安装页。
 
 ## 发布
 
@@ -191,4 +193,4 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-5. Release workflow 会重新跑 `verify`，构建 exe / zip 并创建 GitHub Release。
+5. Release workflow 会重新跑 `verify`，构建 exe、自包含 zip 和校验文件并创建 GitHub Release；Pages workflow 同时更新在线安装页。

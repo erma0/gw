@@ -91,6 +91,16 @@ try {
         $node.SetAttribute('customDomain', '')
         $doc.Save($xmlPath)
         $installed = $true
+
+        # 升级后清掉其他版本目录，避免 jsaddons 里越堆越多；被 WPS 占用时忽略，下次安装再清
+        Get-ChildItem -LiteralPath $root -Directory -Filter ($name + '_*') -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne $folder } |
+            ForEach-Object {
+                try {
+                    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop
+                }
+                catch { }
+            }
     }
     catch {
         $failure = $_

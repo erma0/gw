@@ -103,7 +103,7 @@
 - 把加载项复制到 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-addon_x.y.z`
 - 在 `%APPDATA%\kingsoft\wps\jsaddons\publish.xml` 里新增或更新 `xkl-gw-addon` 这一条
 
-不会覆盖其他加载项的登记，不需要管理员权限。安装包没有代码签名，Windows SmartScreen 可能提示，选「更多信息 → 仍要运行」即可。
+不会覆盖其他加载项的登记，不需要管理员权限。安装包没有代码签名，Windows SmartScreen 可能提示，选「更多信息 → 仍要运行」即可。Release 同时提供 `SHA256SUMS.txt`，可自行核对文件。
 
 卸载时删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-addon_x.y.z` 文件夹，再从 `publish.xml` 里删掉对应的 `<jsplugin>` 节点。
 
@@ -119,15 +119,19 @@
 
 ### 离线包（备用）
 
-下载 `wps-addon-vX.Y.Z.zip`，解压到 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-addon_x.y.z`，再在 `publish.xml` 的 `<jsplugins>` 里补一条：
+下载 `wps-addon-vX.Y.Z.zip`，解压到任意目录，双击 `install.bat`。脚本会把 `xkl-gw-addon_x.y.z` 复制到 `%APPDATA%\kingsoft\wps\jsaddons` 并合并 `publish.xml`，和 exe 安装结果一致；不需要管理员权限。
+
+也可以手动把 `xkl-gw-addon_x.y.z` 文件夹复制到 `%APPDATA%\kingsoft\wps\jsaddons`，再在 `publish.xml` 的 `<jsplugins>` 里补一条：
 
 ```xml
 <jsplugin name="xkl-gw-addon" type="wps" url="xkl-gw-addon_<version>" version="<version>" enable="enable_dev" install="null" customDomain=""/>
 ```
 
-这个 zip 是手动安装包；要用 WPS 的 `publish.html` 离线安装，请用 `wpsjs build` 的 7z 产物。
-
 > 还没有 Release 时，按下面的「从源码构建」自己打一个包。
+
+### 在线安装（实验）
+
+如果网络能访问 GitHub Pages，可以打开 [在线安装页](https://erma0.github.io/gw/) 点安装。页面会把在线加载项写入 `publish.xml`，适合快速试用；当前托管在 GitHub Pages，中国大陆访问可能不稳定，日常使用仍建议 exe 本地安装。
 
 ### 从源码构建
 
@@ -138,7 +142,13 @@ npm run build
 npm run build:exe
 ```
 
-`npm run build` 产出 `dist/`，就是可加载的加载项目录；`npm run build:exe` 产出 `wps-addon-build\wps-addon-<version>.exe`，可以直接双击安装。只想要离线包，把 `dist/` 和仓库根目录的 `LICENSE` 一起压缩成 zip 即可。
+`npm run build` 产出 `dist/`，就是可加载的加载项目录；`npm run build:exe` 产出 `wps-addon-build\wps-addon-<version>.exe`，可以直接双击安装。需要和 exe 一致的离线包目录时：
+
+```powershell
+node scripts/build-exe.js --payload ..\offline
+```
+
+把 `offline` 目录压缩成 zip 即可，里面已经包含 `install.bat`、`install.ps1` 和 `xkl-gw-addon_<version>/`。
 
 > WPS 个人版 12.1.0.16910 之后限制了旧的 `oem.ini` / `jsplugins.xml` 部署方式。本项目走的是 `publish.xml`，不受影响。
 

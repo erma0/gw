@@ -38,9 +38,9 @@ if ($Addin) { $scope = 'topics/WPS 加载项开发/' }
 if ($All) { $scope = '' }
 
 if (-not $Keyword) {
-    Write-Host '用法: .\scripts\wps-api-lookup.ps1 <关键词> [-Refresh] [-Open] [-Addin] [-All] [-Limit N]'
+    Write-Host '用法: .\wps-addon\scripts\wps-api-lookup.ps1 <关键词> [-Refresh] [-Open] [-Addin] [-All] [-Limit N]'
     Write-Host '默认只搜文字 API；-Addin 搜全部加载项文档；-All 搜全部文档。'
-    Write-Host '示例: .\scripts\wps-api-lookup.ps1 "Document 对象成员"'
+    Write-Host '示例: .\wps-addon\scripts\wps-api-lookup.ps1 "Document 对象成员"'
     Write-Host ''
     $links | Where-Object { $_.Url -like "*$scope*" } |
         Group-Object {

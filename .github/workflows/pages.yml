@@ -1,0 +1,75 @@
+name: Pages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wps-addon
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wps-addon/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Verify
+        run: npm run verify
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Build install page
+        run: |
+          BASE="${{ steps.pages.outputs.base_url }}"
+          test -n "$BASE" || { echo "Pages base_url 为空，请先在仓库 Settings -> Pages 启用 GitHub Actions"; exit 1; }
+          BASE="${BASE%/}"
+          rm -rf wps-addon-build ../site
+          mkdir -p wps-addon-build ../site/addon
+          cp -R dist/. wps-addon-build/
+          cp -R dist/. ../site/addon/
+          rm -f node_modules/wpsjs/src/lib/publishlist.json
+          npx wpsjs publish -s "$BASE/addon/"
+          cp wps-addon-publish/publish.html ../site/publish.html
+          cp wps-addon-publish/publish.html ../site/index.html
+          touch ../site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

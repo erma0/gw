@@ -34,7 +34,18 @@ function resolveOutput() {
     return path.resolve(process.cwd(), value)
 }
 
+function resolvePayloadOut() {
+    const index = process.argv.indexOf('--payload')
+    if (index === -1) return ''
+    const value = process.argv[index + 1]
+    if (!value) {
+        fail('--payload 需要一个输出目录')
+    }
+    return path.resolve(process.cwd(), value)
+}
+
 const outFile = resolveOutput()
+const payloadOut = resolvePayloadOut()
 
 for (const file of ['manifest.xml', 'index.html', 'ribbon.xml', 'main.js']) {
     if (!fs.existsSync(path.join(DIST, file))) {
@@ -89,6 +100,12 @@ try {
     fail('7z 打包失败' + (details ? '\n' + details : ''))
 }
 
+// 发布 zip 复用同一份 payload，保证离线包和 exe 安装结果一致
+if (payloadOut) {
+    fs.rmSync(payloadOut, { recursive: true, force: true })
+    fs.cpSync(PAYLOAD, payloadOut, { recursive: true })
+}
+
 const config = [
     ';!@Install@!UTF-8!',
     `Title="公文助手 WPS 版 ${VERSION}"`,
@@ -113,3 +130,6 @@ fs.rmSync(WORK_DIR, { recursive: true, force: true })
 const size = (fs.statSync(outFile).size / 1024 / 1024).toFixed(2)
 console.log(`[build:exe] ${NAME} ${VERSION}`)
 console.log(`[build:exe] 已生成 ${path.relative(ROOT, outFile)}（${size} MB）`)
+if (payloadOut) {
+    console.log(`[build:exe] 已生成离线包目录 ${payloadOut}`)
+}
