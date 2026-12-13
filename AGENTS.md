@@ -181,14 +181,14 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 
 ## 发布
 
-1. 确认 `wps-addon/package.json` 的 `version` 与要打的 tag 一致，例如 `2.0.0` 对应 `v2.0.0`；同时把 `js/update.js` 的 `CURRENT_VERSION` 改成同一个值。
+1. 确认 `wps-addon/package.json` 的 `version` 与要打的 tag 一致，例如 `1.0.0` 对应 `v1.0.0`；同时把 `js/update.js` 的 `CURRENT_VERSION` 改成同一个值。
 2. 本地跑 `npm run verify` 和 `npm run build:exe`，确认测试、构建、安装包都正常。
 3. 提交并推送 `main`。
 4. 打 tag 并推送：
 
 ```powershell
-git tag v2.0.0
-git push origin v2.0.0
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 5. Release workflow 会重新跑 `verify`，构建 exe / zip 并创建 GitHub Release。

@@ -178,14 +178,14 @@ test('检查更新：自动检查在 24 小时内只发一次请求', async () =
 
 test('检查更新：手动检查已是最新版本时给出提示', async () => {
     const { sandbox, alerts, opened } = createUpdateSandbox({
-        release: { tag_name: 'v2.0.0', html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.0' }
+        release: { tag_name: 'v1.0.0', html_url: 'https://github.com/erma0/gw/releases/tag/v1.0.0' }
     })
 
     const result = await sandbox.GwUpdate.check({ manual: true })
 
     assert.equal(result.state, 'latest')
     assert.equal(alerts.length, 1)
-    assert.match(alerts[0], /当前已是最新版本（2\.0\.0）/)
+    assert.match(alerts[0], /当前已是最新版本（1\.0\.0）/)
     assert.deepEqual(opened, [])
 })
 
