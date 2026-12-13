@@ -41,50 +41,33 @@ function createNotifySandbox(options) {
     return { sandbox, storage, dialogs, app }
 }
 
-test('notify：首次提示打开无边框 toast 并写入当前文档 key', () => {
-    const { sandbox, storage, dialogs, app } = createNotifySandbox()
-    const key = sandbox.GwApi.getDocKey()
+test('notify：只更新标题栏，不打开提示窗', () => {
+    const { sandbox, dialogs, app } = createNotifySandbox()
 
     sandbox.GwApi.notify('已生成 PDF：D:/out/a.pdf')
 
-    assert.equal(dialogs.length, 1)
-    assert.match(dialogs[0].url, /toast\.html\?key=/)
-    assert.equal(dialogs[0].modal, false)
-    assert.equal(dialogs[0].hasCaption, false)
-    assert.match(JSON.parse(storage.getItem('gwToast:' + key)).text, /已生成 PDF/)
-    assert.equal(app.StatusBar, undefined)
+    assert.equal(dialogs.length, 0)
+    assert.equal(app.Caption, '已生成 PDF：D:/out/a.pdf')
 })
 
-test('notify：toast 存活时只更新内容，不重复开窗', () => {
-    const { sandbox, storage, dialogs } = createNotifySandbox()
-    const key = sandbox.GwApi.getDocKey()
-    storage.setItem('gwToastOpen:' + key, '1')
-    storage.setItem('gwToastSeen:' + key, String(Date.now()))
+test('notify：连续提示只覆盖标题栏文字', () => {
+    const { sandbox, dialogs, app } = createNotifySandbox()
 
-    sandbox.GwApi.notify('第二条提示')
+    sandbox.GwApi.notify('第一条提示')
+    sandbox.GwApi.notifyQuick('第二条提示')
 
     assert.equal(dialogs.length, 0)
-    assert.match(JSON.parse(storage.getItem('gwToast:' + key)).text, /第二条提示/)
-})
-
-test('notify：toast 心跳超时后重新开窗', () => {
-    const { sandbox, storage, dialogs } = createNotifySandbox()
-    const key = sandbox.GwApi.getDocKey()
-    storage.setItem('gwToastOpen:' + key, '1')
-    storage.setItem('gwToastSeen:' + key, String(Date.now() - 5000))
-
-    sandbox.GwApi.notify('重新打开')
-
-    assert.equal(dialogs.length, 1)
+    assert.equal(app.Caption, '第二条提示')
 })
 
 test('notify：对话框页面无法直达宿主时写入待处理提示', () => {
-    const { sandbox, storage, dialogs } = createNotifySandbox({ main: false })
+    const { sandbox, storage, dialogs, app } = createNotifySandbox({ main: false })
     const key = sandbox.GwApi.getDocKey()
 
     sandbox.GwApi.notify('已设置打开密码')
 
     assert.equal(dialogs.length, 0)
+    assert.equal(app.Caption, '原标题')
     assert.match(JSON.parse(storage.getItem('gwPendingNotice:' + key)).text, /已设置打开密码/)
     assert.equal(JSON.parse(storage.getItem('gwPendingNotice:' + key)).duration, 2200)
 })
@@ -95,18 +78,17 @@ test('notify：对话框页面优先直接调用宿主', () => {
         GW_MAIN_PAGE: true,
         GwApi: { notify: function (text, ms) { calls.push({ text, ms }) } }
     }
-    const { sandbox, storage, dialogs } = createNotifySandbox({ main: false, opener: host })
+    const { sandbox, storage } = createNotifySandbox({ main: false, opener: host })
 
     sandbox.GwApi.notify('已设置打开密码')
 
-    assert.equal(dialogs.length, 0)
     assert.equal(calls.length, 1)
     assert.match(calls[0].text, /已设置打开密码/)
     assert.equal(storage.getItem('gwPendingNotice:' + sandbox.GwApi.getDocKey()), null)
 })
 
-test('notify：宿主在对话框关闭后补发待处理提示', () => {
-    const { sandbox, storage, dialogs } = createNotifySandbox()
+test('notify：宿主在对话框关闭后把待处理提示补到标题栏', () => {
+    const { sandbox, storage, dialogs, app } = createNotifySandbox()
     const key = sandbox.GwApi.getDocKey()
     storage.setItem('gwPendingNotice:' + key, JSON.stringify({
         text: '已设置打开密码，保存文档后生效',
@@ -115,14 +97,13 @@ test('notify：宿主在对话框关闭后补发待处理提示', () => {
 
     sandbox.GwApi.flushPendingNotices()
 
-    assert.equal(dialogs.length, 1)
-    assert.match(dialogs[0].url, /toast\.html\?key=/)
+    assert.equal(dialogs.length, 0)
     assert.equal(storage.getItem('gwPendingNotice:' + key), null)
-    assert.match(JSON.parse(storage.getItem('gwToast:' + key)).text, /已设置打开密码/)
+    assert.equal(app.Caption, '已设置打开密码，保存文档后生效')
 })
 
 test('notify：对话框仍活跃时暂不补发待处理提示', () => {
-    const { sandbox, storage, dialogs } = createNotifySandbox()
+    const { sandbox, storage, app } = createNotifySandbox()
     const key = sandbox.GwApi.getDocKey()
     storage.setItem('gwDialogActive:' + key, String(Date.now()))
     storage.setItem('gwPendingNotice:' + key, JSON.stringify({
@@ -132,6 +113,6 @@ test('notify：对话框仍活跃时暂不补发待处理提示', () => {
 
     sandbox.GwApi.flushPendingNotices()
 
-    assert.equal(dialogs.length, 0)
+    assert.equal(app.Caption, '原标题')
     assert.ok(storage.getItem('gwPendingNotice:' + key))
 })

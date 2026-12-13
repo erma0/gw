@@ -189,15 +189,11 @@
         return true
     }
 
-    // 亚秒级操作不打开 HTML 提示窗，避免窗口首帧白屏；标题栏提示立即可见。
+    // 亚秒级操作同样只在标题栏提示，不打开任何窗口
     function notifyQuick(message, duration) {
-        if (!message) return
-        // WPS 的 Application.Caption 在主文档窗口不一定可见，优先用带标题的轻提示窗：
-        // 窗口标题在 HTML 加载前就能显示消息，正文随后补齐，不再是纯白框。
-        notify(message, duration, { showTitle: true })
+        notify(message, duration)
     }
 
-    const toastOpenedAt = {}
     const PENDING_TTL = 30000
 
     function pendingNoticeKey(docKey) {
@@ -237,46 +233,15 @@
         }
     }
 
-    function notify(message, duration, options) {
+    // 操作反馈统一走标题栏，不再弹提示窗打断用户
+    function notify(message, duration) {
         if (!message) return
-        const opts = options || {}
         const ms = typeof duration === 'number' ? duration : 2200
-        const titleText = opts.showTitle ? String(message).slice(0, 60) : '提示'
-        const storage = global.wps && global.wps.PluginStorage
-        const docKey = getDocKey()
         if (!global.GW_MAIN_PAGE) {
             // 对话框页面优先直接调用宿主，失败时写入待处理提示由宿主补发
             if (callHostNotify(message, ms)) return
-            if (writePendingNotice(storage, docKey, message, ms)) return
-            notifyCaption(message, ms)
-            return
-        }
-        if (storage) {
-            try {
-                const now = Date.now()
-                const toastKey = 'gwToast:' + docKey
-                const openKey = 'gwToastOpen:' + docKey
-                const seenKey = 'gwToastSeen:' + docKey
-                let open = storage.getItem(openKey) === '1'
-                if (open) {
-                    const seen = Number(storage.getItem(seenKey) || 0)
-                    if (!seen || now - seen > 900) open = false
-                }
-                storage.setItem(toastKey, JSON.stringify({
-                    id: now + '-' + Math.random().toString(36).slice(2),
-                    text: String(message),
-                    duration: ms,
-                    expire: now + ms
-                }))
-                if (!open && now - (toastOpenedAt[docKey] || 0) > 600) {
-                    toastOpenedAt[docKey] = now
-                    showDialog('/ui/toast.html?key=' + encodeURIComponent(docKey) +
-                        '&text=' + encodeURIComponent(String(message).slice(0, 600)) +
-                        '&duration=' + ms,
-                        titleText, 420, 72, { modal: false, hasCaption: !!opts.showTitle })
-                }
-                return
-            } catch (e) { }
+            const storage = global.wps && global.wps.PluginStorage
+            if (writePendingNotice(storage, getDocKey(), message, ms)) return
         }
         notifyCaption(message, ms)
     }

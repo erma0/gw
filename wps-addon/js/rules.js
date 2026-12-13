@@ -552,7 +552,7 @@
             describe: describeFormatResult
         }).then(function (result) {
             formatRunning = false
-            // 1.5 秒内结束的任务不会开进度窗，异常终态用 toast 补一句
+            // 1.5 秒内结束的任务不会开进度窗，异常终态在标题栏补一句
             if (!result || Date.now() - startedAt >= 1500) return
             const view = describeFormatResult(result)
             if (view.state === 'done' || view.state === 'cancelled') return
