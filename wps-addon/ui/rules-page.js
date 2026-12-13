@@ -141,6 +141,7 @@
         const spaceBefore = Number($('spaceBefore').value)
         const spaceAfter = Number($('spaceAfter').value)
         const lineSpacing = $('lineSpacing').value === '' ? null : Number($('lineSpacing').value)
+        const lineSpacingRule = $('lineSpacingRule').value === '' ? null : Number($('lineSpacingRule').value)
 
         if (!name) return fail('规则名称不能为空')
         if (!Number.isFinite(fontSize) || fontSize < 1 || fontSize > 200) {
@@ -157,6 +158,9 @@
         }
         if (lineSpacing !== null && (!Number.isFinite(lineSpacing) || lineSpacing < 1 || lineSpacing > 200)) {
             return fail('行距必须是 1-200 磅')
+        }
+        if (lineSpacingRule === 4 && lineSpacing === null) {
+            return fail('行距规则选固定值时必须填写行距值')
         }
         if ($('matchType').value === 'regex' && pattern) {
             try {
@@ -191,8 +195,8 @@
             spaceAfter: spaceAfter,
             outlineLevel: Number($('outlineLevel').value)
         }
-        if ($('lineSpacingRule').value !== '') {
-            rule.paragraph.lineSpacingRule = Number($('lineSpacingRule').value)
+        if (lineSpacingRule !== null) {
+            rule.paragraph.lineSpacingRule = lineSpacingRule
             if (lineSpacing !== null) rule.paragraph.lineSpacing = lineSpacing
         }
         rule.autoNumber = $('ruleAutoNumber').checked

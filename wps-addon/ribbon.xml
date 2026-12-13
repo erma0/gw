@@ -92,7 +92,7 @@
                         <button id="btnExcelImport" label="插入 Excel" getImage="GetImage" onAction="OnAction" screentip="将 Excel 工作簿嵌入当前文档" supertip="以 OLE 对象嵌入，双击可打开原表；不支持时回退为普通插入。" />
                     </menu>
                     <menu id="mnuGongwenParts" label="公文部件" getImage="GetImage" screentip="红头、函线、装订线、版记与尾页" supertip="按原版公文部件复刻：版头文本框、联合发文机关表格，函线与装订线几何一致。" >
-                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="原版版头浮动文本框（155mm×20mm）：选中文字直接填入，未选中用占位文字；默认下接文号与间隔线。" />
+                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="按当前文档版心宽度生成版头浮动文本框（高 20mm）：选中文字直接填入，未选中用占位文字；默认下接文号与间隔线。" />
                         <button id="btnRedHeaderMulti" label="联合发文机关" getImage="GetImage" onAction="OnAction" screentip="插入联合发文机关" supertip="原版版头两列表格：选中文字按行填入，未选中用占位文字；默认下接文号与间隔线。" />
                         <menuSeparator id="sepGongwen1" />
                         <button id="btnIntervalLine" label="间隔线" getImage="GetImage" onAction="OnAction" screentip="插入红色间隔线" supertip="给当前段落加 2.25pt 红色底边线，不新增段落。" />

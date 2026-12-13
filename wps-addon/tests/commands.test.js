@@ -1184,6 +1184,93 @@ test('帮助入口：使用说明指向 GitHub README', () => {
     assert.equal(urls[1], 'https://github.com/erma0/gw/issues')
 })
 
+test('删除空行：分页符、软换行和制表符单独成段时不删除', () => {
+    const deleted = []
+    const texts = ['正文\r', '\f\r', '\v\r', '\t\r', ' \r', '尾段\r']
+    const paragraphs = {
+        Count: texts.length,
+        Item(index) {
+            return {
+                Range: {
+                    Text: texts[index - 1],
+                    Information() { return 0 },
+                    InlineShapes: { Count: 0 },
+                    Bookmarks: { Count: 0 },
+                    Delete() { deleted.push(index) }
+                }
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { informationInTable: 12 },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            getDocument() { return { Paragraphs: paragraphs } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeEmptyLines()
+    assert.deepEqual(deleted, [5], '只删除纯空白段，分页/换行/制表符段保留')
+})
+
+test('删除所有空格：保留制表位定义和文本框内制表符', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="420"/></w:tabs></w:pPr>' +
+        '<w:r><w:t>标 题</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:tab/><w:t>正 文</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:drawing><wp:inline xmlns:wp="' + wp + '"><w:txbxContent>' +
+        '<w:p><w:r><w:tab/><w:t>框 内</w:t></w:r></w:p>' +
+        '</w:txbxContent></wp:inline></w:drawing></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '标 题\n正 文\n',
+            InsertXML(xml) { writes.push(xml); this.Text = '标题\n正文\n' }
+        },
+        Paragraphs: {
+            Count: 3,
+            Item(index) { return { Range: { Text: ['标 题\r', '正 文\r', '\r'][index - 1] } } }
+        },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeAllSpaces'])
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.match(out, /w:pos="420"/, '制表位定义保留')
+    assert.equal((out.match(/<w:tab\/>/g) || []).length, 1, '只保留文本框内的制表符')
+    assert.match(out, /w:txbxContent><w:p><w:r><w:tab\/>/, '文本框内制表符不处理')
+    assert.match(out, /<w:t>标题<\/w:t>/, '正文空格已删除')
+    assert.match(out, /<w:t>框 内<\/w:t>/, '文本框内容不处理')
+})
+
 test('清理向导：删除空白页只删无内容分页符，正文分页保留', () => {
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     const p = function (content) { return '<w:p>' + content + '</w:p>' }

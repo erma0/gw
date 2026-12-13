@@ -116,3 +116,27 @@ test('notify：对话框仍活跃时暂不补发待处理提示', () => {
     assert.equal(app.Caption, '原标题')
     assert.ok(storage.getItem('gwPendingNotice:' + key))
 })
+
+test('选区判定：整行、整列和单元格选择也算有选区', () => {
+    const { sandbox } = createNotifySandbox()
+
+    ;[2, 4, 5, 6].forEach(function (type) {
+        assert.equal(sandbox.GwApi.hasSelection({ Type: type, Characters: { Count: 1 } }), true,
+            'Type=' + type + ' 应视为有选区')
+    })
+    assert.equal(sandbox.GwApi.hasSelection({ Type: 1, Characters: { Count: 2 } }), false)
+    assert.equal(sandbox.GwApi.hasSelection({ Type: 0 }), false)
+})
+
+test('打开链接：只放行 http(s)，拒绝本地路径和脚本协议', () => {
+    const launched = []
+    const { sandbox } = createNotifySandbox()
+    sandbox.GwApi.getApp().OAAssist = {
+        ShellExecute(url) { launched.push(url) }
+    }
+
+    assert.equal(sandbox.GwApi.openUrl('https://github.com/erma0/gw'), true)
+    assert.equal(sandbox.GwApi.openUrl('file:///C:/Windows/System32/calc.exe'), false)
+    assert.equal(sandbox.GwApi.openUrl('javascript:alert(1)'), false)
+    assert.deepEqual(launched, ['https://github.com/erma0/gw'])
+})

@@ -173,7 +173,15 @@
         if (!confirm('将依次执行 ' + actions.length + ' 项清理操作，是否继续？')) return
 
         setStatus('正在执行…', false)
-        const result = window.GwClean.runBatch(actions)
+        let result
+        try {
+            result = window.GwClean.runBatch(actions)
+        } catch (e) {
+            const message = e && e.message ? e.message : String(e)
+            setStatus('执行失败', true)
+            setError('批量清理已中断：' + message + '\n请检查文档后重试。')
+            return
+        }
         const seconds = ((result.totalMs || 0) / 1000).toFixed(1)
         const text = (result.failed
             ? '完成 ' + result.done + ' 项，' + result.failed + ' 项失败'

@@ -270,6 +270,17 @@
         return false
     }
 
+    // 修订里已删除的内容只保留历史，排版时不能改；ins/moveTo 是可见内容，仍需处理
+    function isInDeletedRevision(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (name === 'del' || name === 'moveFrom') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
     // 格式变更历史（rPrChange/pPrChange 等）里存的是旧格式，改了会污染撤销与修订
     function isInPrChange(node) {
         let parent = node.parentNode
@@ -494,7 +505,7 @@
             const fonts = descendants(session.documentNode, 'rFonts')
             for (let i = 0; i < fonts.length; i++) {
                 const node = fonts[i]
-                if (isInPrChange(node)) continue
+                if (isInPrChange(node) || isInTextBox(node) || isInRevision(node)) continue
                 if (attr(node, 'eastAsia') !== opts.eastAsiaFrom) continue
                 if (setAttr(node, 'eastAsia', opts.eastAsiaTo)) changedFonts++
             }
@@ -507,7 +518,7 @@
             const runs = descendants(session.documentNode, 'r')
             for (let i = 0; i < runs.length; i++) {
                 const run = runs[i]
-                if (isInRevision(run)) continue
+                if (isInRevision(run) || isInTextBox(run)) continue
                 const text = paragraphText(run)
                 if (!text || !pattern.test(text)) continue
                 const rPr = ensureRPr(run)
@@ -722,9 +733,28 @@
         return Object.keys(found)
     }
 
-    function setRunFont(run, font, latinFont) {
+    function runPropsMatch(rPr, font, latinFont) {
+        if (!rPr || !font || !font.name) return false
+        const rFonts = directChild(rPr, 'rFonts')
+        if (!rFonts) return false
+        const latin = latinFont || font.name
+        if (attr(rFonts, 'ascii') !== latin || attr(rFonts, 'hAnsi') !== latin ||
+            attr(rFonts, 'eastAsia') !== font.name || attr(rFonts, 'cs') !== latin) return false
+        if (typeof font.size === 'number') {
+            const size = String(Math.round(font.size * 2))
+            const sz = directChild(rPr, 'sz')
+            const szCs = directChild(rPr, 'szCs')
+            if (!sz || attr(sz, 'val') !== size || !szCs || attr(szCs, 'val') !== size) return false
+        }
+        const bold = directChild(rPr, 'b')
+        const italic = directChild(rPr, 'i')
+        if (!bold || attr(bold, 'val') !== (font.bold ? '1' : '0')) return false
+        if (!italic || attr(italic, 'val') !== (font.italic ? '1' : '0')) return false
+        return true
+    }
+
+    function applyRunProps(rPr, font, latinFont) {
         if (!font || !font.name) return
-        const rPr = ensureRPr(run)
         const rFonts = upsertChild(rPr, 'rFonts', 1)
         const eastAsia = font.name
         const latin = latinFont || font.name
@@ -743,6 +773,11 @@
         setAttr(italic, 'val', font.italic ? '1' : '0')
     }
 
+    function setRunFont(run, font, latinFont) {
+        if (!font || !font.name) return
+        applyRunProps(ensureRPr(run), font, latinFont)
+    }
+
     function applyParagraph(paragraph, rule, font, paragraphOnly, latinFont, removeNumber) {
         beginChange()
         let changed = false
@@ -754,7 +789,14 @@
             if (!paragraphOnly && font) {
                 const runs = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, 'r') : []
                 for (let i = 0; i < runs.length; i++) {
+                    // 文本框内文字和修订删除内容不属于正文，改字体不能碰
+                    if (isInTextBox(runs[i]) || isInDeletedRevision(runs[i])) continue
                     setRunFont(runs[i], font, latinFont)
+                }
+                // 段落标记跟随字体，避免段末残留大字把行高撑开（COM 的 Range.Font 会同步）
+                const markRPr = directChild(pPr, 'rPr')
+                if (!runPropsMatch(markRPr, font, latinFont)) {
+                    applyRunProps(upsertChild(pPr, 'rPr', 34), font, latinFont)
                 }
             }
 
@@ -777,9 +819,9 @@
                         : rule === 3 ? 'atLeast' : 'auto'
                     setAttr(spacing, 'lineRule', ruleName)
                     // 只选了“单倍/1.5 倍/两倍”没给行距值时，WPS 自己会写 240/360/480；
-                    // 只写 lineRule 会退回默认单倍，把 1.5 倍和两倍吃成单倍
-                    if (typeof format.lineSpacing !== 'number') {
-                        setAttr(spacing, 'line', rule <= 2 ? 240 + 120 * rule : 240)
+                    // 固定值/最小值没给磅数时保持原值，不能擅自写成 12 磅
+                    if (typeof format.lineSpacing !== 'number' && rule <= 2) {
+                        setAttr(spacing, 'line', 240 + 120 * rule)
                     }
                 }
             }
@@ -1108,6 +1150,9 @@
         applyParagraph: applyParagraph,
         removeNumbering: removeNumbering,
         isInTable: isInTable,
+        isInTextBox: isInTextBox,
+        isInRevision: isInRevision,
+        isTabStop: isTabStop,
         modelParagraphCount: modelParagraphCount,
         paragraphStream: paragraphStream,
         localName: localName,

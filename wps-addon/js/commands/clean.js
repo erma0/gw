@@ -100,6 +100,8 @@
                         console.warn('清理失败', name, e)
                         errors.push({ name: name, message: e && e.message ? e.message : String(e) })
                         timings.push({ name: name, ms: Date.now() - itemStart, failed: true })
+                        // 文档恢复失败等致命错误必须中断，不能继续改后面的内容
+                        if (e && e.fatal) throw e
                     }
                 })
             })
@@ -150,7 +152,10 @@
         }
         const tabs = xml.descendants(session.documentNode, 'tab')
         for (let i = tabs.length - 1; i >= 0; i--) {
-            removeXmlNode(tabs[i])
+            const tab = tabs[i]
+            // 制表位定义和文本框内的制表符不是正文空白，删掉会破坏缩进和版头
+            if (xml.isTabStop(tab) || xml.isInTextBox(tab)) continue
+            removeXmlNode(tab)
             count++
         }
         return count
@@ -620,11 +625,17 @@
             for (let i = paragraphs.Count; i >= 1; i--) {
                 if (i === paragraphs.Count) continue
                 const paragraph = paragraphs.Item(i)
-                if (paragraph.Range.Text.replace(/[\s\u3000]/g, '')) continue
+                const text = paragraph.Range.Text || ''
+                // 分页符、软换行和制表符单独成段时不算空行，删掉会改变分页或缩进
+                if (/[\f\v\t]/.test(text)) continue
+                if (text.replace(/[\s\u3000]/g, '')) continue
                 try {
                     if (paragraph.Range.Information(api.ENUM.informationInTable)) continue
                 } catch (e) { }
                 if (paragraph.Range.InlineShapes.Count > 0) continue
+                try {
+                    if (paragraph.Range.Bookmarks && paragraph.Range.Bookmarks.Count > 0) continue
+                } catch (e) { }
                 paragraph.Range.Delete()
             }
         })

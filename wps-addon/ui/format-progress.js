@@ -103,9 +103,12 @@
     $('cancel').addEventListener('click', cancel)
     $('close').addEventListener('click', closeWindow)
     window.addEventListener('beforeunload', function () {
-        // 关窗即取消，避免后台排版继续执行
+        // 关窗即取消，避免后台排版继续执行；任务已完成或已清理时不再写取消标记
         try {
-            if (!closed && lastState === '' && storage) storage.setItem(CANCEL_KEY, '1')
+            if (closed || lastState !== '' || !storage) return
+            const job = readJob()
+            if (!job || job.state !== 'running') return
+            storage.setItem(CANCEL_KEY, '1')
         } catch (e) { }
     })
 

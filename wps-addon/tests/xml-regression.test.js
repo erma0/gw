@@ -65,6 +65,35 @@ test('回归矩阵：制表位定义与内联文本框不算正文', () => {
     assert.equal(xml.fullText(session.documentNode), '标题\n\t正文\n\n/')
 })
 
+test('样式施加：不碰文本框内文字和修订删除内容，段落标记同步字体', () => {
+    const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    const raw = documentXml(
+        '<w:p><w:r><w:t>正文</w:t></w:r>' +
+        '<w:r><w:drawing><wp:inline xmlns:wp="' + wp + '"><w:txbxContent>' + p('框内文字') +
+        '</w:txbxContent></wp:inline></w:drawing></w:r>' +
+        '<w:del w:id="1" w:author="a" w:date="2026-01-01T00:00:00Z"><w:r><w:delText>已删除</w:delText></w:r></w:del></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const paragraph = xml.paragraphs(session, true)[0]
+    const font = { name: '仿宋', size: 16, bold: false, italic: false }
+    xml.applyParagraph(paragraph, { paragraph: {} }, font, false, '', false)
+    const out = xml.serialize(session)
+
+    // 正文 run、图形锚点 run（无文字）和段落标记各一处；文本框和修订删除内容保持原样
+    assert.equal((out.match(/w:eastAsia="仿宋"/g) || []).length, 3)
+    assert.match(out, /txbxContent><w:p><w:r><w:t>框内文字/)
+    assert.match(out, /<w:del[^>]*><w:r><w:delText>已删除/)
+})
+
+test('样式施加：固定值未填磅数时不擅自写 12 磅', () => {
+    const { xml, session } = loadDoc(documentXml(p('正文')))
+    const paragraph = xml.paragraphs(session, true)[0]
+    xml.applyParagraph(paragraph, { paragraph: { lineSpacingRule: 4 } }, null, true, '', false)
+    const out = xml.serialize(session)
+    assert.match(out, /w:lineRule="exact"/)
+    assert.ok(!/w:line="240"/.test(out), '固定值缺省时不能写 240')
+})
+
 test('段落级改写：同一 run 内替换保留格式', () => {
     const raw = documentXml(
         '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>（1）</w:t></w:r></w:p>'

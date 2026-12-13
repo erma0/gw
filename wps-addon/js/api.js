@@ -23,6 +23,8 @@
         sectionBreakNextPage: 2,
         collapseEnd: 0,
         exportFormatPdf: 17,
+        selectionNone: 0,
+        selectionInsertionPoint: 1,
         selectionNormal: 2,
         fieldPage: 33,
         fieldHyperlink: 88,
@@ -425,18 +427,28 @@
     }
 
     function openUrl(url) {
-        try {
-            getApp().OAAssist.ShellExecute(url)
-        } catch (e) {
-            global.open(url)
+        const target = String(url || '')
+        if (!/^https?:\/\//i.test(target)) {
+            try { console.warn('拒绝打开非 http(s) 链接：' + target) } catch (e) { }
+            return false
         }
+        try {
+            getApp().OAAssist.ShellExecute(target)
+        } catch (e) {
+            global.open(target)
+        }
+        return true
     }
 
     function hasSelection(target) {
         let selection = target
         if (!selection) selection = getSelection()
         if (!selection) return false
-        if (typeof selection.Type === 'number') return selection.Type === ENUM.selectionNormal
+        if (typeof selection.Type === 'number') {
+            // 0=无选区，1=插入点；文本、单元格、行列、块等其余类型都算选区
+            return selection.Type !== ENUM.selectionNone &&
+                selection.Type !== ENUM.selectionInsertionPoint
+        }
         return !!(selection.Characters && selection.Characters.Count > 1)
     }
 
@@ -580,6 +592,8 @@
     let usageLogError = ''
     let perfLogError = ''
     let perfLogPruned = ''
+    // 日志文件大小缓存：避免每次点击都 stat 一遍，只在本窗口首次写入时读一次
+    const logSizeCache = {}
 
     function pad2(value) {
         return value < 10 ? '0' + value : String(value)
@@ -646,12 +660,21 @@
     }
 
     function logFileSize(fs, path) {
+        if (Object.prototype.hasOwnProperty.call(logSizeCache, path)) return logSizeCache[path]
+        let size = 0
         try {
             const stat = fs.stat(path)
-            return Number(stat && stat.size) || 0
+            size = Number(stat && stat.size) || 0
         } catch (e) {
-            return 0
+            size = 0
         }
+        logSizeCache[path] = size
+        return size
+    }
+
+    function bumpLogSize(path, text) {
+        if (!Object.prototype.hasOwnProperty.call(logSizeCache, path)) return
+        logSizeCache[path] += String(text || '').length
     }
 
     function chooseLogFile(fs, day, prefix) {
@@ -706,6 +729,7 @@
             const file = chooseLogFile(fs, day)
             perfLogFile = file
             if (!appendLogText(fs, file, line + '\r\n')) throw new Error('写入失败')
+            bumpLogSize(file, line + '\r\n')
             perfLogError = ''
         } catch (e) {
             perfLogError = (e && e.message) ? e.message : String(e)
@@ -737,6 +761,7 @@
             const file = chooseLogFile(fs, day, 'usage')
             usageLogFile = file
             if (!appendLogText(fs, file, line + '\r\n')) throw new Error('写入失败')
+            bumpLogSize(file, line + '\r\n')
             usageLogError = ''
         } catch (e) {
             usageLogError = (e && e.message) ? e.message : String(e)

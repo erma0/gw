@@ -25,11 +25,11 @@ if ($Refresh -or -not (Test-Path $navPath)) {
 }
 
 $html = [IO.File]::ReadAllText($navPath)
-$matches = [regex]::Matches($html, '<a href="([^"]+)" target="content" title="([^"]+)">')
-$links = foreach ($match in $matches) {
+$linkMatches = [regex]::Matches($html, '<a href="([^"]+)" target="content" title="([^"]+)">')
+$links = foreach ($linkMatch in $linkMatches) {
     [pscustomobject]@{
-        Title = $match.Groups[2].Value
-        Url = $docRoot + $match.Groups[1].Value
+        Title = $linkMatch.Groups[2].Value
+        Url = $docRoot + $linkMatch.Groups[1].Value
     }
 }
 
