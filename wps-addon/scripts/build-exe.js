@@ -64,6 +64,13 @@ try {
     fail('找不到 7zip-bin，请先执行 npm install')
 }
 
+// npm 在部分 Linux 环境不会保留二进制可执行位，显式补一下
+if (process.platform !== 'win32') {
+    try {
+        fs.chmodSync(sevenZip, 0o755)
+    } catch (error) {}
+}
+
 fs.rmSync(WORK_DIR, { recursive: true, force: true })
 fs.mkdirSync(ADDON_DIR, { recursive: true })
 fs.cpSync(DIST, ADDON_DIR, { recursive: true })
@@ -92,7 +99,7 @@ try {
         { cwd: PAYLOAD, stdio: 'pipe' }
     )
 } catch (error) {
-    const details = [error.stdout, error.stderr]
+    const details = [error.message, error.stdout, error.stderr]
         .filter(Boolean)
         .map((item) => String(item).trim())
         .filter(Boolean)
