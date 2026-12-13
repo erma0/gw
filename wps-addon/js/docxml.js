@@ -224,13 +224,23 @@
 
     // WPS 会把嵌入图形算成一个 "/" 字符写进 Range.Text，浮动图形不算。
     // 2026-12-10 实机核对：图片回归测试.docx 的 Content.Text 比正文多一个 "/"，位置就在 inline 图形处。
+    // 内联文本框同样包在 drawing/inline 里，但 Range.Text 不会为它多算字符，必须排除。
     function inlineShapeMark(node) {
         if (localName(node) !== 'drawing') return ''
         const all = node.getElementsByTagName ? node.getElementsByTagName('*') : []
+        let inline = false
         for (let i = 0; i < all.length; i++) {
-            if (localName(all[i]) === 'inline') return '/'
+            const name = localName(all[i])
+            if (name === 'txbxContent') return ''
+            if (name === 'inline') inline = true
         }
-        return ''
+        return inline ? '/' : ''
+    }
+
+    // w:pPr/w:tabs 里的 w:tab 是制表位定义，不是正文制表符，Range.Text 不会为它多算字符。
+    function isTabStop(node) {
+        const parent = node.parentNode
+        return !!parent && localName(parent) === 'tabs'
     }
 
     function paragraphText(paragraph) {
@@ -240,8 +250,9 @@
             if (isInTextBox(items[i])) continue
             const name = localName(items[i])
             if (name === 't') text += items[i].textContent || ''
-            else if (name === 'tab') text += '\t'
-            else if (name === 'br' || name === 'cr') text += '\n'
+            else if (name === 'tab') {
+                if (!isTabStop(items[i])) text += '\t'
+            } else if (name === 'br' || name === 'cr') text += '\n'
             else if (name === 'noBreakHyphen') text += '-'
             else if (name === 'drawing') text += inlineShapeMark(items[i])
         }

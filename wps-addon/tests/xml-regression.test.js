@@ -44,6 +44,27 @@ test('回归矩阵：纯文本段落走快路径且文本可往返', () => {
     assert.equal(xml.fullText(session.documentNode), '已替换\n第二段')
 })
 
+test('回归矩阵：制表位定义与内联文本框不算正文', () => {
+    const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    const wps = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape'
+    const a = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+    const pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
+    const raw = documentXml(
+        '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="420"/></w:tabs></w:pPr>' +
+        '<w:r><w:t>标题</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:tab/><w:t>正文</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:drawing><wp:inline xmlns:wp="' + wp + '">' +
+        '<wps:txbx xmlns:wps="' + wps + '"><w:txbxContent>' + p('框内文字') + '</w:txbxContent></wps:txbx>' +
+        '</wp:inline></w:drawing></w:r></w:p>' +
+        '<w:p><w:r><w:drawing><wp:inline xmlns:wp="' + wp + '">' +
+        '<a:graphic xmlns:a="' + a + '"><pic:pic xmlns:pic="' + pic + '"/></a:graphic>' +
+        '</wp:inline></w:drawing></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    // 制表位定义不是正文制表符；文本框不算 "/"；内联图片才算 "/"
+    assert.equal(xml.fullText(session.documentNode), '标题\n\t正文\n\n/')
+})
+
 test('段落级改写：同一 run 内替换保留格式', () => {
     const raw = documentXml(
         '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>（1）</w:t></w:r></w:p>'
