@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wps-addon
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wps-addon/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Verify
+        run: npm run verify
+
+      - name: Check version
+        run: |
+          node -e "const p=require('./package.json'); const tag=process.env.GITHUB_REF_NAME.replace(/^v/, ''); if (p.version !== tag) { console.error('package.json 版本 ' + p.version + ' 与 tag ' + process.env.GITHUB_REF_NAME + ' 不一致'); process.exit(1) }"
+
+      # 产物是 Windows exe；在 Linux runner 上交叉打包，
+      # 7z SFX 只是数据拼接，不需要 Windows 编译环境。
+      - name: Build Windows installer
+        run: node scripts/build-exe.js --out "$GITHUB_WORKSPACE/wps-addon-${GITHUB_REF_NAME}.exe"
+
+      - name: Package
+        working-directory: wps-addon/dist
+        run: |
+          zip -r "$GITHUB_WORKSPACE/wps-addon-${GITHUB_REF_NAME}.zip" *
+          zip -j "$GITHUB_WORKSPACE/wps-addon-${GITHUB_REF_NAME}.zip" "$GITHUB_WORKSPACE/LICENSE"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            wps-addon-${{ github.ref_name }}.zip
+            wps-addon-${{ github.ref_name }}.exe
+          body: |
+            小恐龙公文排版助手 WPS 版 ${{ github.ref_name }}（Windows 10 / 11 + WPS 文字）。
+
+            安装：下载 `wps-addon-${{ github.ref_name }}.exe`，关闭 WPS，双击安装，重启 WPS。
+
+            备用：下载 `wps-addon-${{ github.ref_name }}.zip`，新建 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-addon_版本号` 文件夹，把 zip 内容解压进去，并在 `publish.xml` 里补一条 `<jsplugin>` 记录。
+
+            完整说明、功能列表和开发命令见仓库 README。
