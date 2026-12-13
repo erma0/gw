@@ -179,7 +179,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 - 提交信息用 `feat(wps): ...` 或 `fix(wps): ...`。
 - 一个独立功能或修复一个 commit，完成后推送。
 - 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
-- CI 在 push `main`、`feat/**` 和 PR 时跑 check、test、build、build:exe，并校验 `install-exe.ps1` 语法和 exe 内容；推送 `v*` 标签会构建 `wps-addon-vX.Y.Z.exe`、自包含 `wps-addon-vX.Y.Z.zip`、`SHA256SUMS.txt`，并创建 Release 和 GitHub Pages 在线安装页。
+- CI 在 push `main` 和 PR 时跑 check、test、build、build:exe，并校验 `install-exe.ps1` 语法和 exe 内容；推送 `v*` 标签会构建 `wps-addon-vX.Y.Z.exe`、自包含 `wps-addon-vX.Y.Z.zip`、`SHA256SUMS.txt`，并创建 Release 和 GitHub Pages 在线安装页。
 
 ## 发布
 
