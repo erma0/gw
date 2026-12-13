@@ -157,11 +157,7 @@
                     </menu>
                     <button id="btnRemoveTrailingBlank" label="删表后空页" getImage="GetImage" onAction="OnAction" screentip="压缩表格后的空白页" supertip="将表后空段行距和字号设为 1 磅。" />
                     <button id="btnRemoveGhost" label="删幽灵字符" getImage="GetImage" onAction="OnAction" screentip="删除零宽字符和不可见字符" supertip="清理从网页复制产生的干扰字符。" />
-                    <menu id="mnuAutoReplace" label="自动替换" getImage="GetImage" screentip="执行或编辑自动替换规则" supertip="替换规则统一放在列表中，内置规则可编辑、可恢复。" >
-                        <button id="btnAutoReplace" label="执行自动替换" getImage="GetImage" onAction="OnAction" screentip="按规则列表批量替换" supertip="有选区只处理选区；未选范围会先确认再处理全文。" />
-                        <button id="btnReplaceRules" label="编辑替换规则…" getImage="GetImage" onAction="OnAction" screentip="编辑替换规则" supertip="每行一条，格式：查找 =&gt; 替换；行首 * 表示通配符。" />
-                        <button id="btnRestoreReplaceRules" label="恢复内置规则" getImage="GetImage" onAction="OnAction" screentip="恢复内置规则" supertip="会覆盖当前全部规则。" />
-                    </menu>
+                    <button id="btnCustomReplace" label="自定义替换" getImage="GetImage" onAction="OnAction" screentip="按自定义规则批量替换" supertip="在弹窗里逐行设置查找和替换内容，勾选 * 使用通配符；有选区只处理选区。" />
                 </group>
 
                 <group id="grpExport" label="导出与保护">
@@ -191,6 +187,7 @@
                         <menuSeparator id="sepOptions1" />
                         <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" screentip="朗读所选文字或全文" supertip="再次点击可停止。" />
                         <button id="btnSelectPage" label="选中当前页" getImage="GetImage" onAction="OnAction" screentip="选中当前页内容" supertip="便于对整页执行格式或清理操作。" />
+                        <button id="btnCheckUpdate" label="检查更新" getImage="GetImage" onAction="OnAction" screentip="检查 GitHub 上的新版本" supertip="读取最新 Release；有新版本时打开下载页面。" />
                         <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" screentip="打开 GitHub 使用说明" supertip="在 GitHub 查看 README 使用说明。" />
                         <button id="btnFeedback" label="反馈" getImage="GetImage" onAction="OnAction" screentip="提交问题或建议" supertip="打开 GitHub Issues 页面。" />
                     </menu>

@@ -20,13 +20,6 @@
         api.notify(message)
     }
 
-    // 1–3 秒内的操作不弹 HTML 窗，标题栏提示不会白屏
-    function notifyQuick(message) {
-        if (batchDepth > 0) return
-        if (api.notifyQuick) api.notifyQuick(message)
-        else api.notify(message)
-    }
-
     function isChineseChar(ch) {
         return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(ch)
     }
@@ -597,7 +590,7 @@
         const find = target.Find
         find.ClearFormatting()
         find.Replacement.ClearFormatting()
-        find.Execute(findText, false, false, wildcard, false, false, true, selectionOnly ? 0 : 1, false, replaceText, 2)
+        return !!find.Execute(findText, false, false, wildcard, false, false, true, selectionOnly ? 0 : 1, false, replaceText, 2)
     }
 
     function removeAllSpaces() {
@@ -679,7 +672,6 @@
     }
 
     function punctuationToChinese() {
-        if (!hasSelectionOrConfirm('标点符号英转中')) return
         const started = Date.now()
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
@@ -694,8 +686,7 @@
         if (!selectionOnly) {
             const xmlCount = runXmlSingle('punctuationToChinese', '标点符号英转中')
             if (xmlCount !== null) {
-                if (xmlCount) notifyQuick('已转换 ' + xmlCount + ' 处标点')
-                else notifyQuick('未发现需要转换为中文的标点')
+                if (!xmlCount) notify('未发现需要转换为中文的标点')
                 if (api.perfLog) api.perfLog('标点符号英转中', Date.now() - started, 'XML ' + xmlCount + '处')
                 return
             }
@@ -738,14 +729,12 @@
         if (!spec) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
-        if (!selectionOnly && !confirmIf('您未选定范围，将转换全文中的括号（仅数字、年份或日期）。\n继续执行？')) return
 
         const xmlCount = runXmlRewrite('括号转换', function (text) {
             return bracketEdits(text, spec)
         })
         if (xmlCount !== null) {
-            if (xmlCount) notify('已转换 ' + xmlCount + ' 处括号为' + spec.label)
-            else notify('未找到可转换的括号')
+            if (!xmlCount) notify('未找到可转换的括号')
             return
         }
 
@@ -781,8 +770,7 @@
             }
         })
 
-        if (count) notify('已转换 ' + count + ' 处括号为' + spec.label)
-        else notify('未找到可转换的括号')
+        if (!count) notify('未找到可转换的括号')
     }
 
     function convertBracketsToSix() {
@@ -797,20 +785,24 @@
         convertBrackets('ascii')
     }
 
-    function resetReplaceRules() {
-        if (!confirmIf('将替换规则恢复为内置规则，现有自定义规则会被覆盖。\n继续执行？')) return
-        const builtin = (global.GwSettings && global.GwSettings.BUILTIN_REPLACE_RULES) || []
-        if (!builtin.length) {
-            notify('内置替换规则不可用')
-            return
-        }
+    function autoReplace() {
         const settings = api.getSettings()
-        settings.replaceRules = builtin.slice()
-        settings.replaceRulesMigrated = true
-        if (global.GwSettings && typeof global.GwSettings.save === 'function') {
-            global.GwSettings.save(settings)
-        }
-        notify('已恢复内置替换规则')
+        const rules = parseCustomRules((settings.replaceRules || []).join('\n'))
+        if (!rules.length) return { total: 0, hits: 0 }
+
+        const selection = api.getSelection()
+        const selectionOnly = api.hasSelection(selection)
+        const target = selectionOnly ? selection.Range : api.getDocument().Content
+        let text = ''
+        try { text = target.Text } catch (e) { }
+        let hits = 0
+        bulk('自定义替换', function () {
+            rules.forEach(function (rule) {
+                if (!rule.wildcard && text && rule.find && text.indexOf(rule.find) < 0) return
+                if (wordReplace(rule.wildcard, rule.find, rule.replace, selectionOnly)) hits++
+            })
+        })
+        return { total: rules.length, hits: hits, selectionOnly: selectionOnly }
     }
 
     function removePageBreaks() {
@@ -1049,13 +1041,11 @@
     }
 
     function addSpaceBetweenChineseAndLatin() {
-        if (!hasSelectionOrConfirm('中英文之间加空格')) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         const xmlCount = runXmlRewrite('中英文之间加空格', addSpaceEdits)
         if (xmlCount !== null) {
-            if (xmlCount) notifyQuick('已添加 ' + xmlCount + ' 处空格')
-            else notifyQuick('未发现需要加空格的中英文边界')
+            if (!xmlCount) notify('未发现需要加空格的中英文边界')
             return { summary: '已添加 ' + xmlCount + ' 处空格' }
         }
 
@@ -1074,7 +1064,7 @@
             }
         }
         if (!positions.length) {
-            notifyQuick('未发现需要加空格的中英文边界')
+            notify('未发现需要加空格的中英文边界')
             return
         }
 
@@ -1084,7 +1074,6 @@
                     doc.Range(start + positions[i], start + positions[i]).Text = ' '
                 }
             })
-            notifyQuick('已添加 ' + positions.length + ' 处空格')
             return { summary: '已添加 ' + positions.length + ' 处空格' }
         }
 
@@ -1093,13 +1082,11 @@
     }
 
     function removeSpaceBetweenChineseAndLatin() {
-        if (!hasSelectionOrConfirm('中英文之间去空格')) return
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         const xmlCount = runXmlRewrite('中英文之间去空格', removeSpaceEdits)
         if (xmlCount !== null) {
-            if (xmlCount) notifyQuick('已删除 ' + xmlCount + ' 处空格')
-            else notifyQuick('未发现中英文之间的空格')
+            if (!xmlCount) notify('未发现中英文之间的空格')
             return { summary: '已删除 ' + xmlCount + ' 处空格' }
         }
 
@@ -1123,7 +1110,7 @@
             i = end - 1
         }
         if (!ranges.length) {
-            notifyQuick('未发现中英文之间的空格')
+            notify('未发现中英文之间的空格')
             return
         }
 
@@ -1133,7 +1120,6 @@
                     doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
                 }
             })
-            notifyQuick('已删除 ' + ranges.length + ' 处空格')
             return { summary: '已删除 ' + ranges.length + ' 处空格' }
         }
 
@@ -1183,7 +1169,6 @@
     }
 
     function punctuationToEnglish() {
-        if (!hasSelectionOrConfirm('标点符号中转英')) return
         const started = Date.now()
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
@@ -1199,12 +1184,8 @@
         if (xmlCount !== null) {
             if (api.perfLog) api.perfLog('标点符号中转英', Date.now() - started,
                 'XML ' + xmlCount + '处')
-            if (xmlCount) {
-                notifyQuick('已转换 ' + xmlCount + ' 处标点')
-                return { summary: '标点符号已转换为英文' }
-            }
-            notifyQuick('未发现需要转换为英文的标点')
-            return
+            if (!xmlCount) notify('未发现需要转换为英文的标点')
+            return { summary: '标点符号已转换为英文' }
         }
 
         function work() {
@@ -1230,30 +1211,6 @@
             total: 0,
             text: '正在转换标点…'
         })
-    }
-
-    function autoReplace() {
-        const settings = api.getSettings()
-        const rules = parseCustomRules((settings.replaceRules || []).join('\n'))
-        if (!rules.length) {
-            notify('没有可执行的替换规则，请在「编辑替换规则」中添加或恢复内置规则')
-            return
-        }
-
-        const selection = api.getSelection()
-        const selectionOnly = api.hasSelection(selection)
-        if (!selectionOnly && !confirmIf('您未选定范围，将对全文执行自动替换。\n继续执行？')) return
-
-        const target = selectionOnly ? selection.Range : api.getDocument().Content
-        let text = ''
-        try { text = target.Text } catch (e) { }
-        bulk('自动替换', function () {
-            rules.forEach(function (rule) {
-                if (!rule.wildcard && text && rule.find && text.indexOf(rule.find) < 0) return
-                wordReplace(rule.wildcard, rule.find, rule.replace, selectionOnly)
-            })
-        })
-        notify('自动替换完成，共 ' + rules.length + ' 条规则')
     }
 
     function clearHeaderFooter(kind) {
@@ -1316,7 +1273,6 @@
         convertBracketsToSix: convertBracketsToSix,
         convertBracketsToSquare: convertBracketsToSquare,
         convertBracketsToAscii: convertBracketsToAscii,
-        resetReplaceRules: resetReplaceRules,
         autoReplace: autoReplace,
         runBatch: runBatch,
         openCleanGuide: openCleanGuide

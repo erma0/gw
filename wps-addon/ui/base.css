@@ -694,6 +694,57 @@ button:disabled {
     font-size: 12px;
 }
 
+/* 替换规则 */
+.rule-head,
+.rule-row {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) 14px minmax(0, 1fr) 28px;
+    align-items: center;
+    gap: 8px;
+}
+
+.rule-head {
+    padding: 0 2px 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.rule-row .wild {
+    justify-content: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.rule-row input[type="text"],
+.rule-row .rule-del {
+    width: 100%;
+}
+
+.rule-arrow {
+    color: var(--muted);
+    text-align: center;
+}
+
+.rule-row .rule-del {
+    height: 28px;
+    padding: 0;
+    color: var(--muted);
+}
+
+.rule-row .rule-del:hover {
+    color: var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-soft);
+}
+
 /* 提示与状态 */
 .status {
     color: var(--success);

@@ -244,7 +244,7 @@ test('清理命令：三种数字括号互转，非数字括号不动', () => {
         [17, 20, '〔1〕'],
         [10, 16, '〔2026〕']
     ])
-    assert.equal(six.messages.length, 1)
+    assert.equal(six.messages.length, 0)
 
     const square = run('convertBracketsToSquare', '〔2026〕、[1]和[注]')
     assert.deepEqual(square.replaced, [
@@ -268,6 +268,7 @@ test('清理命令：三种数字括号互转，非数字括号不动', () => {
 
     const longNumber = run('convertBracketsToSix', '[123456789]')
     assert.equal(longNumber.replaced.length, 0)
+    assert.match(longNumber.messages[0], /未找到可转换的括号/)
 })
 
 test('编号互转：全文括号转圆圈优先走 XML 段落改写', () => {
@@ -341,14 +342,14 @@ test('文字规范：中英文加空格全文优先走 XML 段落改写', () => 
     assert.equal(written.options.formatSample, 5)
 })
 
-test('自动替换：规则列表可为空，通配符规则可执行', () => {
+test('自定义替换：规则列表可为空，通配符规则可执行', () => {
     function run(settings) {
         const calls = []
         const messages = []
         const find = {
             ClearFormatting() { },
             Replacement: { ClearFormatting() { } },
-            Execute() { calls.push(Array.prototype.slice.call(arguments)) }
+            Execute() { calls.push(Array.prototype.slice.call(arguments)); return true }
         }
         const doc = { Content: { Text: '[2026]...', Find: find } }
         const sandbox = createSandbox({
@@ -363,18 +364,23 @@ test('自动替换：规则列表可为空，通配符规则可执行', () => {
             confirm() { return true }
         })
         loadScript(sandbox, 'js/commands/clean.js')
-        sandbox.GwClean.autoReplace()
-        return { calls: calls, messages: messages }
+        const result = sandbox.GwClean.autoReplace()
+        return { calls: calls, messages: messages, result: result }
     }
 
     const empty = run({ replaceRules: [] })
     assert.equal(empty.calls.length, 0)
-    assert.match(empty.messages[0], /没有可执行的替换规则/)
+    assert.deepEqual(empty.messages, [])
+    assert.equal(empty.result.total, 0)
+    assert.equal(empty.result.hits, 0)
 
     const custom = run({ replaceRules: ['[2026] => 〔2026〕'] })
     assert.equal(custom.calls.length, 1)
     assert.equal(custom.calls[0][0], '[2026]')
     assert.equal(custom.calls[0][9], '〔2026〕')
+    assert.equal(custom.result.total, 1)
+    assert.equal(custom.result.hits, 1)
+    assert.equal(custom.result.selectionOnly, false)
 
     const wildcard = run({ replaceRules: ['* \\[([0-9]{1,8})\\] => 〔\\1〕'] })
     assert.equal(wildcard.calls.length, 1)
@@ -438,7 +444,7 @@ test('中英文去空格：连续空格按整段删除', () => {
     sandbox.GwClean.removeSpaceBetweenChineseAndLatin()
 
     assert.deepEqual(deleted, [[2, 5, '']])
-    assert.equal(app.StatusBar, '已删除 1 处空格')
+    assert.equal(app.StatusBar, '')
 })
 
 
@@ -1091,7 +1097,7 @@ test('标点英转中：单项走 XML 并写回', () => {    const W = 'http://s
 
     sandbox.GwClean.punctuationToChinese()
     assert.equal(doc.Content.Text.replace(/\r$/, ''), '中文，Test。测试')
-    assert.ok(messages.some(function (message) { return /已转换/.test(message) }))
+    assert.ok(!messages.some(function (message) { return /已转换/.test(message) }), '结果可见的成功操作不再提示')
 })
 
 test('XML 快路径不再按段数分流：单段文档也解析', () => {

@@ -51,13 +51,12 @@
         btnDeleteShapes: 'trash-2',
         btnRemoveTrailingBlank: 'file-minus',
         btnRemoveGhost: 'ghost',
-        btnAutoReplace: 'replace',
-        btnRestoreReplaceRules: 'rotate-ccw',
+        btnCustomReplace: 'replace',
         btnGeneralSettings: 'sparkles',
-        btnReplaceRules: 'replace',
         mnuCopy: 'file-text',
         btnSpeak: 'volume-2',
         btnHelp: 'circle-help',
+        btnCheckUpdate: 'rotate-ccw',
         btnFeedback: 'message-square',
         mnuFontPreset: 'replace',
         mnuNumberConvert: 'replace',
@@ -65,7 +64,6 @@
         mnuGongwenParts: 'flag',
         mnuSymbols: 'omega',
         mnuPageNumber: 'file-digit',
-        mnuAutoReplace: 'replace',
         mnuChineseLatin: 'languages',
         mnuClean: 'sparkles',
         btnCleanGuide: 'wand-sparkles',
@@ -111,8 +109,6 @@
         btnDlgFonts: function () { global.GwLayout.openSettings('fonts') },
         btnDlgPage: function () { global.GwLayout.openSettings('page') },
         btnGeneralSettings: function () { global.GwLayout.openGeneralSettings() },
-        btnReplaceRules: function () { global.GwLayout.openReplaceSettings() },
-        btnRestoreReplaceRules: function () { global.GwClean.resetReplaceRules() },
 
         btnH1: function () { global.GwHeading.setLevel(1) },
         btnH2: function () { global.GwHeading.setLevel(2) },
@@ -171,7 +167,7 @@
 
         btnRemoveTrailingBlank: function () { global.GwQuick.removeTrailingBlankPage() },
         btnRemoveGhost: function () { global.GwQuick.removeGhostChars() },
-        btnAutoReplace: function () { global.GwClean.autoReplace() },
+        btnCustomReplace: function () { global.GwLayout.openReplaceSettings() },
 
         btnPdf: function () { global.GwExport.savePdfCopy() },
         btnDoc: function () { global.GwExport.saveDocCopy() },
@@ -179,6 +175,7 @@
         btnCurrentPageImage: function () { global.GwExport.saveCurrentPageImage() },
 
         btnSpeak: function () { global.GwQuick.speakSelection() },
+        btnCheckUpdate: function () { global.GwUpdate.check({ manual: true }) },
         btnHelp: function () { global.GwQuick.openHelp() },
         btnFeedback: function () { global.GwQuick.openFeedback() }
     }

@@ -1,50 +1,167 @@
 (function () {
     const $ = function (id) { return document.getElementById(id) }
     const settings = GwSettings.get()
+    const list = $('rules')
     let dirty = false
 
-    function showError(message) {
-        $('error').textContent = message || ''
+    function setError(message) {
+        const box = $('error')
+        box.textContent = message || ''
+        box.hidden = !message
     }
 
-    function save() {
-        const lines = $('replaceRules').value
-            .split(/\r?\n/)
-            .map(function (line) { return line.trim() })
-            .filter(function (line) { return line.length > 0 })
-        const invalid = lines.find(function (line) {
-            const left = line.substring(0, line.indexOf('=>')).trim()
-            return line.indexOf('=>') <= 0 || !left.replace(/^\*/, '').trim()
+    function setStatus(message) {
+        $('status').textContent = message || ''
+    }
+
+    function markDirty() {
+        dirty = true
+        setError('')
+        setStatus('')
+    }
+
+    // 设置里仍按 “* 查找 => 替换” 存字符串，弹窗里拆成两个输入框
+    function parseLine(line) {
+        const text = String(line || '').trim()
+        const index = text.indexOf('=>')
+        if (index <= 0) return null
+        let find = text.substring(0, index).trim()
+        const wildcard = find.charAt(0) === '*'
+        if (wildcard) find = find.substring(1).trim()
+        if (!find) return null
+        return { wildcard: wildcard, find: find, replace: text.substring(index + 2).trim() }
+    }
+
+    function addRow(rule, focus) {
+        const row = document.createElement('div')
+        row.className = 'rule-row'
+
+        const wild = document.createElement('label')
+        wild.className = 'check wild'
+        wild.title = '按 Word 通配符解析查找内容'
+        const checkbox = document.createElement('input')
+        checkbox.type = 'checkbox'
+        checkbox.checked = !!(rule && rule.wildcard)
+        const star = document.createElement('span')
+        star.textContent = '*'
+        wild.appendChild(checkbox)
+        wild.appendChild(star)
+
+        const find = document.createElement('input')
+        find.type = 'text'
+        find.className = 'rule-find'
+        find.placeholder = '查找内容'
+        find.value = rule ? rule.find : ''
+
+        const arrow = document.createElement('span')
+        arrow.className = 'rule-arrow'
+        arrow.textContent = '→'
+
+        const replace = document.createElement('input')
+        replace.type = 'text'
+        replace.className = 'rule-replace'
+        replace.placeholder = '替换为'
+        replace.value = rule ? rule.replace : ''
+
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'ghost rule-del'
+        remove.title = '删除这一行'
+        remove.textContent = '×'
+        remove.addEventListener('click', function () {
+            row.parentNode.removeChild(row)
+            markDirty()
         })
-        if (invalid) {
-            showError('替换规则格式有误：' + invalid + '\n请使用“查找 => 替换”的格式')
-            $('replaceRules').focus()
-            return
-        }
-        showError('')
-        settings.replaceRules = lines
-        GwSettings.save(settings)
-        dirty = false
-        window.close()
+
+        row.appendChild(wild)
+        row.appendChild(find)
+        row.appendChild(arrow)
+        row.appendChild(replace)
+        row.appendChild(remove)
+        list.appendChild(row)
+        if (focus) find.focus()
     }
 
-    function cancel() {
+    function rows() {
+        return Array.prototype.map.call(list.querySelectorAll('.rule-row'), function (row) {
+            return {
+                wildcard: row.querySelector('input[type="checkbox"]').checked,
+                find: row.querySelector('.rule-find').value.trim(),
+                replace: row.querySelector('.rule-replace').value
+            }
+        })
+    }
+
+    function ruleLines(items) {
+        return items.filter(function (item) {
+            return item.find
+        }).map(function (item) {
+            return (item.wildcard ? '* ' : '') + item.find + ' => ' + String(item.replace).trim()
+        })
+    }
+
+    function close() {
         if (dirty && !confirm('有未保存的修改，确定关闭？')) return
         window.close()
     }
 
-    function resetRules() {
-        if (!confirm('将恢复为内置规则，当前编辑内容会被覆盖。\n继续？')) return
-        const builtin = GwSettings.BUILTIN_REPLACE_RULES || []
-        $('replaceRules').value = builtin.join('\n')
-        dirty = true
+    function run() {
+        const items = rows()
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].find || !items[i].replace.trim()) continue
+            setError('第 ' + (i + 1) + ' 行缺少查找内容')
+            return
+        }
+        const lines = ruleLines(items)
+        if (!lines.length) {
+            setError('请先添加替换规则')
+            return
+        }
+        setError('')
+        settings.replaceRules = lines
+        settings.replaceRulesMigrated = true
+        GwSettings.save(settings)
+        dirty = false
+
+        let result = null
+        try {
+            result = window.GwClean.autoReplace() || { total: 0, hits: 0 }
+        } catch (e) {
+            setStatus('')
+            setError('替换失败：' + ((e && e.message) || e))
+            return
+        }
+        setStatus('已执行 ' + result.total + ' 条规则，命中 ' + result.hits + ' 条' +
+            (result.selectionOnly ? '（选区）' : '（全文）'))
     }
 
-    $('replaceRules').value = (settings.replaceRules || []).join('\n')
-    document.addEventListener('input', function () { dirty = true; showError('') })
-    document.addEventListener('change', function () { dirty = true; showError('') })
-    $('resetRules').addEventListener('click', resetRules)
-    $('save').addEventListener('click', save)
-    $('cancel').addEventListener('click', cancel)
-    if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: cancel })
+    function restoreBuiltin() {
+        if (!confirm('将恢复为内置规则，当前规则会被覆盖。\n继续？')) return
+        const builtin = GwSettings.BUILTIN_REPLACE_RULES || []
+        list.innerHTML = ''
+        builtin.forEach(function (line) {
+            const rule = parseLine(line)
+            if (rule) addRow(rule, false)
+        })
+        if (!list.children.length) addRow(null, false)
+        markDirty()
+    }
+
+    const saved = settings.replaceRules || []
+    saved.forEach(function (line) {
+        const rule = parseLine(line)
+        if (rule) addRow(rule, false)
+    })
+    if (!list.children.length) addRow(null, false)
+
+    document.addEventListener('input', markDirty)
+    document.addEventListener('change', markDirty)
+    $('addRule').addEventListener('click', function () {
+        addRow(null, true)
+        markDirty()
+    })
+    $('resetRules').addEventListener('click', restoreBuiltin)
+    $('run').addEventListener('click', run)
+    $('close').addEventListener('click', close)
+    if (window.GwDialog) window.GwDialog.bind({ save: run, cancel: close })
 })(window)

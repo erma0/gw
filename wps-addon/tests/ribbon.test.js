@@ -41,6 +41,7 @@ function loadRibbon(overrides, extraGlobals) {
         GwClean: callable,
         GwExport: callable,
         GwSecurity: callable,
+        GwUpdate: callable,
         GwSettings: {
             get() { return { replaceRules: [] } }
         }
@@ -150,10 +151,12 @@ test('功能区：常规设置与辅助工具合并为单个选项菜单', () =>
     assert.ok(!xml.includes('grpHelp'), '不再保留单独的辅助组')
     assert.ok(!xml.includes('grpSettings'), '不再保留单独的设置组')
     assert.ok(!xml.includes('mnuHelp'), '辅助工具菜单并入选项菜单')
-    const order = ['btnGeneralSettings', 'btnSpeak', 'btnSelectPage', 'btnHelp', 'btnFeedback']
+    const order = ['btnGeneralSettings', 'btnSpeak', 'btnSelectPage', 'btnCheckUpdate', 'btnHelp', 'btnFeedback']
     order.forEach(function (id) {
         assert.match(menu, new RegExp('id="' + id + '"'), '选项菜单缺少 ' + id)
     })
+    assert.ok(menu.indexOf('id="btnCheckUpdate"') < menu.indexOf('id="btnHelp"'),
+        '检查更新应位于帮助之前')
     assert.ok(menu.indexOf('id="btnGeneralSettings"') < menu.indexOf('id="sepOptions1"'),
         '常规设置应位于分隔线之前')
     assert.ok(menu.indexOf('id="sepOptions1"') < menu.indexOf('id="btnSpeak"'),
@@ -252,11 +255,9 @@ test('功能区：选中当前页归选项、删除浮动图形归批量清理',
         '删除浮动图形应紧挨删除嵌入图片')
     assert.ok(!cleanMenu.includes('id="btnPageRemove"'), '删除页码应移到页码菜单')
 
-    assert.match(clean, /id="mnuAutoReplace"[^>]*label="自动替换"/)
-    const autoMenu = clean.match(/<menu id="mnuAutoReplace"[\s\S]*?<\/menu>/)[0]
-    assert.equal((autoMenu.match(/<button\b/g) || []).length, 3)
-    assert.match(autoMenu, /id="btnAutoReplace"[^>]*label="执行自动替换"/)
-    assert.match(autoMenu, /id="btnRestoreReplaceRules"/)
+    assert.match(clean, /id="btnCustomReplace"[^>]*label="自定义替换"/)
+    assert.ok(!clean.includes('mnuAutoReplace'), '自定义替换不再用二级菜单')
+    assert.ok(!clean.includes('btnReplaceRules'))
 })
 
 test('功能区：导出组用副本菜单统一 PDF、DOC 和图片副本', () => {

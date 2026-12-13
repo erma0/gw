@@ -1,108 +1,118 @@
-# 项目开发约定
+# 开发约定
 
-本文件面向在本仓库工作的开发者和 AI Agent。项目主线是 WPS 版公文排版加载项；原 Word/VSTO 与 VBA 资料已移入 `legacy/`，只读参考。
+本文件面向在本仓库工作的开发者和 AI Agent。用户向的功能说明在 [README.md](README.md)，这里只讲代码怎么组织、怎么改、怎么验。
 
-## 项目定位
+## 仓库构成
 
 - `wps-addon/`：唯一主线，WPS JSAPI + wpsjs + Vite。
-- `legacy/src/`：原 VSTO 工程，只读，用于对照行为，不参与构建。
-- `legacy/VBA Script/`、`legacy/VBA指南.md`、`legacy/img/`：原版 VBA 资料；WPS 版不支持 VBA，仅作历史参考。
-- `scripts/wps-api-lookup.ps1`：WPS 旧版文档目录查询工具。
-- `samples/测试文件.docx`：本地回归样本，已忽略，不提交。
+- `legacy/`：本机可选的对照资料，原 VSTO 工程和 VBA 脚本，已忽略、不提交；原版见上游仓库。
+- `scripts/wps-api-lookup.ps1`：WPS 官方文档目录查询工具。
+- `samples/`：本地回归样本，已被 `.gitignore` 忽略，不提交。
 
-功能现状以 `README.md` 为准，不再单独维护功能矩阵文档。
+功能现状以 README 为准，不另设功能矩阵。
 
 ## 环境与命令
 
-在 `wps-addon/` 下执行：
+Windows + WPS 文字，Node.js 18 以上。在 `wps-addon/` 下执行：
 
 ```powershell
 npm install
-npm run check    # node --check 全部 JS
-npm test
-npm run build
+npm run check     # node --check 全部 JS
+npm test          # 单元与回归测试
+npm run build     # 构建到 dist/
+npm run build:exe # 构建 Windows 自解压安装包
+npm run verify    # check + test + build，一次跑完
 ```
 
-或一次完成语法检查、测试和构建：
+`npm run build:exe` 依赖 `dist/`。安装包输出到 `wps-addon-build/wps-addon-<version>.exe`；安装时把加载项复制到 `%APPDATA%\kingsoft\wps\jsaddons`，合并 `publish.xml`，不覆盖其他加载项。CI 的 Ubuntu runner 也会跑这一步，验证打包脚本。
 
-```powershell
-npm run verify
-```
+构建和单元测试可以在 Linux 跑，但界面、字体、导出只在 Windows 版 WPS 实测过。
 
-日常调试双击 `wps-addon/debug.bat`，或在 `wps-addon/` 下执行 `npm run debug`，两者走同一个脚本，已内置 PATH 修正。
+日常调试双击 `wps-addon/debug.bat`，或执行 `npm run debug`，两者走同一个脚本，脚本内已修正 PATH。
 
-手动起调试时必须先修正 PATH，否则 wpsjs 调用的 `REG QUERY` 会命中 Python Impacket 的 `reg.py`：
+用 exe 装过之后再跑 `npm run debug`，`publish.xml` 会同时存在本地 `jsplugin` 和调试 `jspluginonline` 两条同名记录。调试前先删掉本地那条，或先卸载安装版；重新装 exe 时安装器会清掉调试条目。
+
+手动起调试必须先修正 PATH，否则 wpsjs 调用的 `REG QUERY` 会命中 Python Impacket 的 `reg.py`：
 
 ```powershell
 $env:PATH = "C:\Windows\System32;$env:PATH"
 npx wpsjs debug
 ```
 
-其他命令：
+打包与发布：
 
 ```powershell
-npx wpsjs build     # 离线插件包，输出到 wps-addon-build/
-npx wpsjs publish   # 在线发布，输出到 wps-addon-publish/
+npm run build:exe   # 本项目发布用：exe 安装包，合并 publish.xml
+npx wpsjs build     # 官方离线插件包，输出到 wps-addon-build/
+npx wpsjs publish   # 官方在线安装页，输出到 wps-addon-publish/，文件要自己托管
 ```
 
-WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发布走 `wpsjs publish` 或离线安装。
+WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publish.xml` 仍然有效。`wpsjs build --exe` 会整体覆盖 `publish.xml`，多加载项时会丢别人的登记，所以本项目改用 `scripts/install-exe.ps1` 做节点级合并，并清掉同名 `jspluginonline` 调试登记。改安装逻辑时保留这些行为。
+
+`wpsjs publish` 只生成静态文件，`wps-addon-build` 和 `publish.html` 要自己托管到静态服务器或 GitHub Pages，地址必须最终可访问。WPS 应用中心 / WebOffice 插件市场是另一条上架渠道，不是 wpsjs 加载项托管。
 
 ## 代码结构
 
 | 路径 | 作用 |
-|---|---|
-| `main.js` | 按顺序加载 settings、api、rules、commands、ribbon |
+| --- | --- |
+| `main.js` | 按顺序加载 settings、api、update、docxml、rules、commands、ribbon |
 | `ribbon.xml` | 功能区声明，回调统一走 `OnAction` |
 | `js/ribbon.js` | 按钮分发、图标映射 |
-| `js/api.js` | Application/Document/Selection、Undo、字体、路径、错误提示 |
+| `js/api.js` | Application / Document / Selection 封装、Undo、字体、路径、错误与提示 |
+| `js/update.js` | GitHub Release 检查、版本比较、启动静默检查和手动检查 |
 | `js/settings.js` | 唯一设置入口，localStorage |
+| `js/docxml.js` | XML 快路径：直接读写 `document.xml`，带结构校验和回退 |
 | `js/rules.js` | 规则化自动排版、默认规则、规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
 | `ui/rules.*` | 排版规则编辑页 |
 | `ui/settings.*` | 页面与字体设置 |
-| `ui/general.*` | 常规设置：朗读、图片清晰度、红头文号、表格排版 |
-| `ui/replace.*` | 自定义替换规则 |
-| `ui/font-size.js` | 中文字号与磅值映射 |
-| `ui/font-change.*` | 指定字体替换 |
+| `ui/general.*` | 常规设置：朗读、图片、红头文号、表格段落、启动时检查更新 |
+| `ui/replace.*` | 自定义替换规则与执行 |
+| `ui/font-change.*`、`ui/font-combo.js`、`ui/font-size.js` | 指定字体替换与字号映射 |
 | `ui/clean-guide.*` | 批量清理向导 |
 | `ui/password.*` | 文档保护与密码 |
 | `ui/seal.*` | 公章插入设置 |
-| `ui/pdf-import.*` | PDF 转图片插入 |
+| `ui/pdf-import.*`、`ui/pdf-loader.js` | PDF 转图片插入 |
+| `ui/image-export.*` | 图片副本与当前页导出 |
 | `ui/dialog.js` | 弹窗统一 Enter 保存、Esc 关闭 |
-| `ui/toast.*` | 无边框操作反馈浮层，自动关闭 |
-| `ui/format-progress.*` | 一键排版进度卡片，可取消 |
+| `ui/format-progress.*` | 批量任务进度卡片，可取消 |
 | `js/vendor/pdfjs/` | 离线 PDF 渲染库（PDF.js 3.11 legacy） |
 | `scripts/check-js.js` | 全量 JS 语法检查 |
+| `scripts/build-exe.js` | 组装 7z 自解压安装包 |
+| `scripts/install-exe.ps1` | 安装时复制文件、合并 `publish.xml` |
+| `scripts/install-exe.bat` | 自解压包入口，调用 PowerShell |
 
 新增功能按以下顺序接入：
 
 1. 在 `js/commands/` 实现命令并暴露 `GwXxx`。
-2. 在 `main.js` 加载该模块。
+2. 在 `main.js` 里加载该模块。
 3. 在 `ribbon.xml` 对应分组加按钮或菜单项，在 `js/ribbon.js` 的 `ACTIONS` 注册同名 id。
-4. 跑 `node --check`、`npm test`、`npm run build`，再到 WPS 实机验证。
+4. 跑 `npm run check`、`npm test`、`npm run build`，再到 WPS 实机验证。
 
 ## 实现约定
 
-- 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格或侧边栏；UI 文案短。
-- 控件图标统一用 `images/icons/*.png`，规格与来源见下文「图标」；功能区主按钮和菜单入口写 `getImage="GetImage"`；菜单内子项要么全部带图标、要么全部不带，保持同一菜单内文字对齐；未映射时返回空字符串，不使用占位图。
-- 不使用 `splitButton`，WPS 下其图标显示不稳定。
+- 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格或侧边栏；UI 文案要短。
+- 控件图标统一用 `images/icons/*.png`，规格见下文「图标」；主按钮和菜单入口写 `getImage="GetImage"`；菜单内子项要么全带图标、要么全不带，保持文字对齐；未映射时返回空字符串，不用占位图。
+- 不使用 `splitButton`，WPS 下图标显示不稳定。
 - 组右下角用 `<dialogBoxLauncher>` 放设置类入口（页面设置、排版规则、字体设置）。
 - 长列表放独立弹窗，Ribbon 只留入口，避免菜单过长。
 - 所有文档修改包在 `GwApi.withUndo(name, fn)` 里。
-- 破坏性操作先 `confirm`；未选中时明确提示将执行全文。
+- 破坏性操作先 `confirm`；文本规范类（中英文空格、标点、括号）未选中时直接处理全文，不再弹确认。
 - 设置统一走 `GwSettings.get()` / `GwSettings.save()`，不新增零散 localStorage key。
+- 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致，`tests/update.test.js` 会校验；仓库地址变更时同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。
 - 错误统一用 `GwApi.showError(err, title)`，不静默失败。
-- 操作反馈统一用 `GwApi.notify(text)`，不直接写 `StatusBar`。
-- 结果直接可见的成功操作不提示；只提示无操作结果、隐藏区域（页眉页脚/页码/样式）、文件路径、长任务以及失败或部分失败。
+- 操作反馈统一用 `GwApi.notify(text)`，只改窗口标题栏，不弹提示窗；不直接写 `StatusBar`。
+- 结果直接可见的成功操作不提示；只提示无操作结果、隐藏区域（页眉页脚 / 页码 / 样式）、文件路径、长任务以及失败或部分失败。
 - 大量操作前设置 `Application.ScreenUpdating = false`，`finally` 恢复。
-- 自动排版走规则驱动：规则包含 pattern、matchType、font、paragraph 和 builtin 标记；第一条命中的规则生效，未命中按正文规则处理。
+- 自动排版走规则驱动：规则包含 `pattern`、`matchType`、`font`、`paragraph` 和 `builtin` 标记；第一条命中的规则生效，未命中按正文规则处理。
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
 - 标题同时兼容自动编号（多级列表）和手工编号；文件标题居中，一至四级标题首行缩进 2 字符。
-- 旧 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
+- 上游 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
+- 改动涉及 XML 快路径时，必须保留写回前的结构校验和失败回退；新增场景同步补 `tests/xml-regression.test.js`。
 
 ### 图标
 
-- 只用 Lucide、Tabler 的官方 SVG，不手绘（GDI+、Canvas、System.Drawing 都不行），不改 path，不用 AI 生成图或截图代替。找不到语义完全对应的图形就换一个接近的官方图标，不自己造。
+- 只用 Lucide、Tabler 的官方 SVG，不手绘、不改 path，也不用 AI 生成图或截图代替；找不到语义对应的图标就换一个接近的官方图标。
 - 规格固定：32×32 RGBA、透明底、主色 `#1F5FBF`（31,95,191）。24 viewBox 的官方图标保持 `stroke-width="2"`，渲染到 32px 约 2.67px；不加背景、阴影、渐变。
 - 渲染在仓库外完成：从 `unpkg.com/lucide-static@latest/icons/<name>.svg` 或 `unpkg.com/@tabler/icons@latest/icons/outline/<name>.svg` 取 SVG，用 Chrome 无头模式输出 32×32 透明 PNG，仓库只提交 PNG，不放生成脚本。关键参数：`--window-size=32,32 --force-device-scale-factor=1 --default-background-color=00000000`。
 - 功能区按 16px 显示，必须缩到 16px 复核。`tests/icons.test.js` 会卡 32px、透明底、颜色和实心像素下限（`alpha>200` 不少于 50 个）；发丝线、整图半透明都会失败。
@@ -112,9 +122,9 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 先查本地类型声明：
 
-- `wps-addon/node_modules/wps-jsapi-declare/lib.wps.d.ts`（Word 对象模型）
-- `wps-addon/node_modules/wps-jsapi-declare/index.d.ts`（加载项能力、FileSystem、TaskPane、PluginStorage）
-- `wps-addon/node_modules/wps-jsapi-declare/addon.wps.d.ts`（ApiEvent 事件）
+- `node_modules/wps-jsapi-declare/lib.wps.d.ts`（Word 对象模型）
+- `node_modules/wps-jsapi-declare/index.d.ts`（加载项能力、FileSystem、TaskPane、PluginStorage）
+- `node_modules/wps-jsapi-declare/addon.wps.d.ts`（ApiEvent 事件）
 
 官方入口：
 
@@ -134,16 +144,16 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 .\scripts\wps-api-lookup.ps1 "Document 对象成员" -Open
 ```
 
-目录缓存到 `.cache/`，不要提交。类型声明和实机行为优先于可能过期的旧文档。
+目录缓存在 `.cache/`，不要提交。类型声明和实机行为优先于可能过期的旧文档。
 
 ## 已知限制
 
 - `VBProject` 不可用，原 VBA 注入无法迁移。
 - 没有可靠的 `SelectSimilarFormatting` 多区域选择，插件不再自绘入口，统一使用 WPS 原生「选择」菜单（排版组，紧挨格式刷）。
-- 图片副本默认用临时 PDF + 本地 PDF.js 渲染；标准清晰度改用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI，类型声明和 COM 实测可用，官方在线文档未单列）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页图片同样用原生 `SaveAsPNG`，不可用时回退高清图片副本。JS 无法解码 EMF。
+- 图片副本默认用临时 PDF + 本地 PDF.js；标准清晰度用 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI）。`Document.Pages` 实机返回 0，必须走 `ActivePane.Pages`；当前页同样走 `SaveAsPNG`，失败回退高清副本。JS 无法解码 EMF。
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
-- WPS 文字不支持 `Application.StatusBar`（官方文档标注"不再支持此属性"），状态栏提示不会显示；主页面操作反馈统一走 `GwApi.notify()`（无边框 toast 窗口 `ui/toast.html`，按文档隔离并带心跳），对话框页面写入待处理提示，关闭后由宿主补发 toast，无 `PluginStorage` 时才回退窗口标题。批量任务（含一键排版）统一走 `GwApi.runTask` 驱动 `ui/format-progress.html`（可取消，关窗即取消）。
-- Ribbon `keytip` 已按需求主动移除，并非兼容性问题；除明确要求外不要补回。
+- WPS 文字不支持 `Application.StatusBar`，操作反馈统一走 `GwApi.notify()`（只改窗口标题栏，不弹提示窗）。对话框由宿主补发提示；批量任务（含一键排版）走 `GwApi.runTask` + `ui/format-progress.html`，可取消。
+- Ribbon `keytip` 已按需求主动移除，不是兼容性问题；除明确要求外不要补回。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。
 - WPS 与 Word 行为不完全一致，关键接口先做特性检测和最小实机验证。
@@ -154,16 +164,31 @@ WPS 个人版 12.1.0.16910 之后限制旧的 oem.ini/jsplugins.xml 部署，发
 
 1. `npm run check` 通过。
 2. `npm test` 通过（规则识别、命令层、Ribbon 控件与图标一致性）。
-3. `npm run build` 通过。
-   - 也可以直接运行 `npm run verify`。
-4. WPS 实机加载，「公文助手」选项卡的 8 个分组和 3 个组启动器正常。
-5. 涉及的操作在选区/全文两种场景下各测一次。
-6. 撤销可用，无控制台报错。
-7. 功能有增减时同步更新 `README.md`。
-8. 涉及排版识别时，用本地 `samples/测试文件.docx` 做回归对比。
+3. `npm run build` 通过；也可以直接跑 `npm run verify`。
+4. 改到安装器或发布流程时，再跑 `npm run build:exe`，解包确认 `install.ps1`、`install.bat` 和 `xkl-gw-addon_<version>/` 都在。
+5. WPS 实机加载，「公文助手」选项卡的 8 个分组和 3 个组启动器正常。
+6. 涉及的操作在选区 / 全文两种场景下各测一次。
+7. 撤销可用，无控制台报错。
+8. 功能有增减时同步更新 `README.md`。
+9. 涉及排版识别时，用本地 `samples/测试文件.docx` 做回归对比。
 
 ## 提交
 
 - 提交信息用 `feat(wps): ...` 或 `fix(wps): ...`。
 - 一个独立功能或修复一个 commit，完成后推送。
-- 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`。
+- 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
+- CI 在 push `main` 和 PR 时跑 check、test、build、build:exe；推送 `v*` 标签会构建 `wps-addon-vX.Y.Z.exe` 和 `wps-addon-vX.Y.Z.zip` 并创建 Release。
+
+## 发布
+
+1. 确认 `wps-addon/package.json` 的 `version` 与要打的 tag 一致，例如 `2.0.0` 对应 `v2.0.0`；同时把 `js/update.js` 的 `CURRENT_VERSION` 改成同一个值。
+2. 本地跑 `npm run verify` 和 `npm run build:exe`，确认测试、构建、安装包都正常。
+3. 提交并推送 `main`。
+4. 打 tag 并推送：
+
+```powershell
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+5. Release workflow 会重新跑 `verify`，构建 exe / zip 并创建 GitHub Release。

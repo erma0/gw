@@ -14,7 +14,7 @@
     }
 
     function openReplaceSettings() {
-        api.showDialog('/ui/replace.html', '替换规则', 520, 420)
+        api.showDialog('/ui/replace.html', '自定义替换', 560, 460)
     }
 
     function applyPageSetup(options) {
