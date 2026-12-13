@@ -14,6 +14,7 @@
         $('imageFormat').value = general.imageFormat === 'jpg' ? 'jpg' : 'png'
         $('redHeaderNumber').checked = general.redHeaderNumber !== false
         $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
+        $('autoCheckUpdate').checked = general.autoCheckUpdate !== false
         showError('')
     }
 
@@ -31,6 +32,7 @@
         settings.general.imageFormat = $('imageFormat').value === 'jpg' ? 'jpg' : 'png'
         settings.general.redHeaderNumber = $('redHeaderNumber').checked
         settings.rulesIncludeTables = $('rulesIncludeTables').checked
+        settings.general.autoCheckUpdate = $('autoCheckUpdate').checked
         GwSettings.save(settings)
         dirty = false
         window.close()

@@ -42,7 +42,8 @@
             redHeaderNumber: true,
             imageScale: 0,
             imageFormat: 'png',
-            speakRate: 1
+            speakRate: 1,
+            autoCheckUpdate: true
         },
         seal: {
             path: '',

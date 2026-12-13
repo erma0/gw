@@ -3,6 +3,7 @@ window.GW_LOAD_STARTED = Date.now();
 
 document.write("<script type='text/javascript' src='js/settings.js'></script>");
 document.write("<script type='text/javascript' src='js/api.js'></script>");
+document.write("<script type='text/javascript' src='js/update.js'></script>");
 document.write("<script type='text/javascript' src='js/docxml.js'></script>");
 document.write("<script type='text/javascript' src='js/rules.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/layout.js'></script>");
@@ -21,4 +22,9 @@ document.write("<script type='text/javascript' src='js/ribbon.js'></script>");
 // 真实加载耗时，替代原来写死的 0；只有确认 <50ms 才值得考虑合并 document.write。
 if (window.GwApi && typeof window.GwApi.perfLog === 'function') {
     window.GwApi.perfLog('插件加载', Date.now() - window.GW_LOAD_STARTED);
+}
+
+// 启动后静默检查一次 GitHub Release；手动检查走「选项 → 检查更新」。
+if (window.GwUpdate && typeof window.GwUpdate.schedule === 'function') {
+    window.GwUpdate.schedule();
 }

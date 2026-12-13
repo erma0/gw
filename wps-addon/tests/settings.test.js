@@ -72,6 +72,12 @@ test('字体默认值：新安装西文和数字都是 Times New Roman', () => {
     assert.equal(settings.get().general.numberFont, 'Times New Roman')
 })
 
+test('更新检查：默认开启，旧设置自动补默认值，显式关闭会保留', () => {
+    assert.equal(loadSettings(null).get().general.autoCheckUpdate, true)
+    assert.equal(loadSettings({ version: 3, general: { latinFont: '仿宋' } }).get().general.autoCheckUpdate, true)
+    assert.equal(loadSettings({ version: 3, general: { autoCheckUpdate: false } }).get().general.autoCheckUpdate, false)
+})
+
 test('字体预设：按公文标准核对字体与字号', () => {
     const fonts = loadSettings(null).get().fonts
     const expected = {
