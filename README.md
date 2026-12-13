@@ -131,7 +131,7 @@
 
 ### 在线安装（实验）
 
-如果网络能访问 GitHub Pages，可以打开 [在线安装页](https://erma0.github.io/gw/) 点安装。页面会把在线加载项写入 `publish.xml`，适合快速试用；当前托管在 GitHub Pages，中国大陆访问可能不稳定，日常使用仍建议 exe 本地安装。
+如果网络能访问 GitHub Pages，可以打开 [在线安装页](https://erma0.github.io/gw/) 点安装（首次 `v*` 发布后生效）。页面会把在线加载项写入 `publish.xml`，适合快速试用；当前托管在 GitHub Pages，中国大陆访问可能不稳定，日常使用仍建议 exe 本地安装。
 
 ### 从源码构建
 
