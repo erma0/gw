@@ -158,9 +158,20 @@
         }
         if (text.length > 20000) text = text.substring(0, 20000)
 
+        const settings = api.getSettings()
         const utterance = new global.SpeechSynthesisUtterance(text)
         utterance.lang = 'zh-CN'
-        utterance.rate = Number(api.getSettings().general.speakRate) || 1
+        utterance.rate = Number(settings.general.speakRate) || 1
+        const voiceName = String(settings.general.speakVoice || '')
+        if (voiceName && typeof synth.getVoices === 'function') {
+            const voices = synth.getVoices() || []
+            for (let i = 0; i < voices.length; i++) {
+                if (voices[i].name === voiceName) {
+                    utterance.voice = voices[i]
+                    break
+                }
+            }
+        }
         synth.cancel()
         synth.speak(utterance)
         api.notify('正在朗读，再次点击可停止')

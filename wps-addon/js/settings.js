@@ -43,6 +43,7 @@
             imageScale: 0,
             imageFormat: 'png',
             speakRate: 1,
+            speakVoice: '',
             autoCheckUpdate: true
         },
         seal: {
