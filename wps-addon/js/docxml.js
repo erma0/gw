@@ -1,0 +1,1169 @@
+(function (global) {
+    const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const PKG_NS = 'http://schemas.microsoft.com/office/2006/xmlPackage'
+    const XML_NS = 'http://www.w3.org/XML/1998/namespace'
+    const MAX_XML_BYTES = 20 * 1024 * 1024
+    // 不再按段数分流：22 段实测 XML 28–46ms，和旧路径的几十毫秒差对单击体验没有影响。
+    // 极小文档直接走 XML，只有写回校验失败时才回退旧路径。
+
+    // 记录一次 apply/transform 内是否真的改动了 DOM，供“零变化跳写回”使用
+    let changeDepth = 0
+    let changeFlag = false
+
+    function markChange() {
+        if (changeDepth > 0) changeFlag = true
+    }
+
+    function beginChange() {
+        if (changeDepth === 0) changeFlag = false
+        changeDepth++
+    }
+
+    function endChange() {
+        if (changeDepth > 0) changeDepth--
+        if (changeDepth === 0) {
+            const changed = changeFlag
+            changeFlag = false
+            return changed
+        }
+        return false
+    }
+
+    function localName(node) {
+        if (!node) return ''
+        return node.localName || String(node.nodeName || '').replace(/^.*:/, '')
+    }
+
+    function elementChildren(node) {
+        const list = []
+        if (!node) return list
+        for (let i = 0; i < node.childNodes.length; i++) {
+            if (node.childNodes[i].nodeType === 1) list.push(node.childNodes[i])
+        }
+        return list
+    }
+
+    function directChild(node, name) {
+        const children = elementChildren(node)
+        for (let i = 0; i < children.length; i++) {
+            if (localName(children[i]) === name) return children[i]
+        }
+        return null
+    }
+
+    function descendants(node, name) {
+        const list = []
+        if (!node || typeof node.getElementsByTagNameNS !== 'function') return list
+        const items = node.getElementsByTagNameNS(W_NS, name)
+        for (let i = 0; i < items.length; i++) list.push(items[i])
+        return list
+    }
+
+    function attr(node, name) {
+        if (!node) return ''
+        try {
+            const value = node.getAttributeNS(W_NS, name)
+            if (value !== null && value !== undefined) return value
+        } catch (e) { }
+        try { return node.getAttribute('w:' + name) || '' } catch (e) { return '' }
+    }
+
+    function setAttr(node, name, value) {
+        if (!node) return false
+        const next = String(value)
+        if (attr(node, name) === next) return false
+        markChange()
+        try {
+            node.setAttributeNS(W_NS, 'w:' + name, next)
+            return true
+        } catch (e) {
+            try { node.setAttribute('w:' + name, next); return true } catch (err) { }
+        }
+        return false
+    }
+
+    function hasAttr(node, name) {
+        if (!node) return false
+        try {
+            if (typeof node.hasAttributeNS === 'function' && node.hasAttributeNS(W_NS, name)) return true
+        } catch (e) { }
+        try {
+            const value = node.getAttribute('w:' + name)
+            return value !== null && value !== undefined && value !== ''
+        } catch (e) { return false }
+    }
+
+    function removeAttr(node, name) {
+        if (!hasAttr(node, name)) return false
+        markChange()
+        try { node.removeAttributeNS(W_NS, name) } catch (e) { }
+        try { node.removeAttribute('w:' + name) } catch (e) { }
+        return true
+    }
+
+    function create(node, name) {
+        markChange()
+        const prefix = node && node.prefix ? node.prefix : 'w'
+        try {
+            return node.ownerDocument.createElementNS(W_NS, prefix + ':' + name)
+        } catch (e) {
+            return node.ownerDocument.createElement('w:' + name)
+        }
+    }
+
+    function pPrOrder(name) {
+        const order = {
+            pStyle: 1, keepNext: 2, keepLines: 3, pageBreakBefore: 4, framePr: 5,
+            widowControl: 6, numPr: 7, suppressLineNumbers: 8, pBdr: 9, shd: 10,
+            tabs: 11, suppressAutoHyphens: 12, kinsoku: 13, wordWrap: 14,
+            overflowPunct: 15, topLinePunct: 16, autoSpaceDE: 17, autoSpaceDN: 18,
+            bidi: 19, adjustRightInd: 20, snapToGrid: 21, spacing: 22, ind: 23,
+            contextualSpacing: 24, mirrorIndents: 25, suppressOverlap: 26, jc: 27,
+            textDirection: 28, textAlignment: 29, textboxTightWrap: 30,
+            outlineLvl: 31, divId: 32, cnfStyle: 33, rPr: 34, sectPr: 35,
+            pPrChange: 36
+        }
+        return order[name] || 100
+    }
+
+    function rPrOrder(name) {
+        const order = {
+            rStyle: 1, rFonts: 2, b: 3, bCs: 4, i: 5, iCs: 6, caps: 7, smallCaps: 8,
+            strike: 9, dstrike: 10, outline: 11, shadow: 12, emboss: 13, imprint: 14,
+            noProof: 15, snapToGrid: 16, vanish: 17, webHidden: 18, color: 19,
+            spacing: 20, w: 21, kern: 22, position: 23, sz: 24, szCs: 25,
+            highlight: 26, u: 27, effect: 28, bdr: 29, shd: 30, fitText: 31,
+            vertAlign: 32, rtl: 33, cs: 34, em: 35, lang: 36,
+            eastAsianLayout: 37, specVanish: 38, oMath: 39, rPrChange: 40
+        }
+        return order[name] || 100
+    }
+
+    // rPr 的子元素顺序与 pPr 不同，按父节点选顺序表，避免 rFonts 落到 sz 之后。
+    function childOrder(parent, name, fallback) {
+        const order = localName(parent) === 'rPr' ? rPrOrder(name) : pPrOrder(name)
+        if (order !== 100) return order
+        return fallback || 100
+    }
+
+    function upsertChild(parent, name, order) {
+        let node = directChild(parent, name)
+        if (node) return node
+        node = create(parent, name)
+        const target = childOrder(parent, name, order)
+        const children = elementChildren(parent)
+        for (let i = 0; i < children.length; i++) {
+            if (childOrder(parent, localName(children[i])) > target) {
+                parent.insertBefore(node, children[i])
+                return node
+            }
+        }
+        parent.appendChild(node)
+        return node
+    }
+
+    function ensurePPr(paragraph) {
+        let pPr = directChild(paragraph, 'pPr')
+        if (pPr) return pPr
+        pPr = create(paragraph, 'pPr')
+        paragraph.insertBefore(pPr, paragraph.firstChild)
+        return pPr
+    }
+
+    function ensureRPr(run) {
+        let rPr = directChild(run, 'rPr')
+        if (rPr) return rPr
+        rPr = create(run, 'rPr')
+        run.insertBefore(rPr, run.firstChild)
+        return rPr
+    }
+
+    function isInTable(node) {
+        let parent = node.parentNode
+        while (parent) {
+            if (localName(parent) === 'tbl') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    function isInTextBox(node) {
+        let parent = node.parentNode
+        while (parent) {
+            if (localName(parent) === 'txbxContent') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    function isInRevisionOrField(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (name === 'ins' || name === 'del' || name === 'moveFrom' || name === 'moveTo' ||
+                name === 'fldSimple' || name === 'txbxContent') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    function hasNumbering(paragraph) {
+        const pPr = directChild(paragraph, 'pPr')
+        return !!(pPr && directChild(pPr, 'numPr'))
+    }
+
+    function removeNumbering(paragraph) {
+        const pPr = directChild(paragraph, 'pPr')
+        if (!pPr) return
+        const numPr = directChild(pPr, 'numPr')
+        if (numPr) {
+            pPr.removeChild(numPr)
+            markChange()
+        }
+    }
+
+    // WPS 会把嵌入图形算成一个 "/" 字符写进 Range.Text，浮动图形不算。
+    // 2026-12-10 实机核对：图片回归测试.docx 的 Content.Text 比正文多一个 "/"，位置就在 inline 图形处。
+    // 内联文本框同样包在 drawing/inline 里，但 Range.Text 不会为它多算字符，必须排除。
+    function inlineShapeMark(node) {
+        if (localName(node) !== 'drawing') return ''
+        const all = node.getElementsByTagName ? node.getElementsByTagName('*') : []
+        let inline = false
+        for (let i = 0; i < all.length; i++) {
+            const name = localName(all[i])
+            if (name === 'txbxContent') return ''
+            if (name === 'inline') inline = true
+        }
+        return inline ? '/' : ''
+    }
+
+    // w:pPr/w:tabs 里的 w:tab 是制表位定义，不是正文制表符，Range.Text 不会为它多算字符。
+    function isTabStop(node) {
+        const parent = node.parentNode
+        return !!parent && localName(parent) === 'tabs'
+    }
+
+    function paragraphText(paragraph) {
+        let text = ''
+        const items = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, '*') : []
+        for (let i = 0; i < items.length; i++) {
+            if (isInTextBox(items[i])) continue
+            const name = localName(items[i])
+            if (name === 't') text += items[i].textContent || ''
+            else if (name === 'tab') {
+                if (!isTabStop(items[i])) text += '\t'
+            } else if (name === 'br' || name === 'cr') text += '\n'
+            else if (name === 'noBreakHyphen') text += '-'
+            else if (name === 'drawing') text += inlineShapeMark(items[i])
+        }
+        return text
+    }
+
+    // 只在修订记录（ins/del/move*）里，改字体不能碰历史
+    function isInRevision(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (name === 'ins' || name === 'del' || name === 'moveFrom' || name === 'moveTo') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    // 修订里已删除的内容只保留历史，排版时不能改；ins/moveTo 是可见内容，仍需处理
+    function isInDeletedRevision(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (name === 'del' || name === 'moveFrom') return true
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    // 格式变更历史（rPrChange/pPrChange 等）里存的是旧格式，改了会污染撤销与修订
+    function isInPrChange(node) {
+        let parent = node.parentNode
+        while (parent) {
+            const name = localName(parent)
+            if (/^(?:rPr|pPr|sectPr|tblPr|trPr|tcPr)Change$/.test(name)) return true
+            if (name === 'body') return false
+            parent = parent.parentNode
+        }
+        return false
+    }
+
+    function fullText(documentNode) {
+        const paragraphs = descendants(documentNode, 'p')
+        const rowEnds = rowEndParagraphs(documentNode)
+        const lines = []
+        for (let i = 0; i < paragraphs.length; i++) {
+            if (isInTextBox(paragraphs[i])) continue
+            lines.push(paragraphText(paragraphs[i]))
+            // WPS 在表格行末额外算一个空段落，文本口径也要跟着补一行
+            if (rowEnds.has(paragraphs[i])) lines.push('')
+        }
+        return lines.join('\n').replace(/\r/g, '\n')
+    }
+
+    // XML 文本（段落/换行/单元格标记都归一为 \n）与 COM Range.Text 的口径对齐
+    function normalizeText(value) {
+        return String(value === null || value === undefined ? '' : value)
+            .replace(/\r\u0007/g, '\n')
+            .replace(/\u2011/g, '-')
+            .replace(/[\r\v\f\u0007]/g, '\n')
+            .replace(/\n+$/, '')
+    }
+
+    function findPackagePart(pkgDoc) {
+        if (typeof pkgDoc.getElementsByTagNameNS === 'function') {
+            const parts = pkgDoc.getElementsByTagNameNS(PKG_NS, 'part')
+            for (let i = 0; i < parts.length; i++) {
+                let name = ''
+                try { name = parts[i].getAttributeNS(PKG_NS, 'name') || '' } catch (e) { }
+                if (!name) {
+                    try { name = parts[i].getAttribute('pkg:name') || '' } catch (e) { }
+                }
+                if (name === '/word/document.xml') return parts[i]
+            }
+        }
+        const all = pkgDoc.getElementsByTagName ? pkgDoc.getElementsByTagName('*') : []
+        for (let i = 0; i < all.length; i++) {
+            if (localName(all[i]) !== 'part') continue
+            let name = ''
+            try { name = all[i].getAttribute('pkg:name') || all[i].getAttributeNS(PKG_NS, 'name') || '' } catch (e) { }
+            if (name === '/word/document.xml') return all[i]
+        }
+        return null
+    }
+
+    function escapeRegExp(text) {
+        return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    }
+
+    // 从 Flat OPC 原始字符串里切出 /word/document.xml，不解析整包。
+    // 只做实验路径；切取失败时 open() 会回退整包解析。
+    function extractDocumentPart(raw) {
+        const nameMatch = /(?:[A-Za-z_][\w.-]*:)?name\s*=\s*["']\/word\/document\.xml["']/.exec(raw)
+        if (!nameMatch) return null
+        let partStart = raw.lastIndexOf('<', nameMatch.index)
+        if (partStart < 0) return null
+        const partOpenEnd = raw.indexOf('>', partStart)
+        if (partOpenEnd < 0) return null
+        const partOpen = raw.slice(partStart, partOpenEnd + 1)
+        const partTag = /^<([A-Za-z_][\w.-]*:)?part\b/.exec(partOpen)
+        if (!partTag) return null
+        const partPrefix = partTag[1] || ''
+        const partClose = raw.indexOf('</' + partPrefix + 'part>', partOpenEnd)
+        if (partClose < 0) return null
+
+        const xmlDataOpen = new RegExp('<' + escapeRegExp(partPrefix) + 'xmlData\\b')
+        const xmlDataMatch = xmlDataOpen.exec(raw.slice(partOpenEnd, partClose))
+        if (!xmlDataMatch) return null
+        const xmlDataStart = partOpenEnd + xmlDataMatch.index
+        const xmlDataOpenEnd = raw.indexOf('>', xmlDataStart)
+        if (xmlDataOpenEnd < 0) return null
+        const xmlDataClose = raw.indexOf('</' + partPrefix + 'xmlData>', xmlDataOpenEnd)
+        if (xmlDataClose < 0) return null
+
+        const docOpen = /<([A-Za-z_][\w.-]*:)?document\b/g
+        docOpen.lastIndex = xmlDataOpenEnd
+        const docMatch = docOpen.exec(raw)
+        if (!docMatch || docMatch.index >= xmlDataClose) return null
+        const docPrefix = docMatch[1] || ''
+        const docOpenEnd = raw.indexOf('>', docMatch.index)
+        if (docOpenEnd < 0) return null
+        const docCloseTag = '</' + docPrefix + 'document>'
+        const docClose = raw.indexOf(docCloseTag, docOpenEnd)
+        if (docClose < 0 || docClose >= xmlDataClose) return null
+
+        const xml = raw.slice(docMatch.index, docClose + docCloseTag.length)
+        return {
+            start: docMatch.index,
+            end: docClose + docCloseTag.length,
+            xml: xml,
+            prefix: docPrefix
+        }
+    }
+
+    function replaceDocumentPart(raw, part, documentXml) {
+        if (!part || part.start < 0 || part.end < part.start) return null
+        return raw.slice(0, part.start) + documentXml + raw.slice(part.end)
+    }
+
+    function parseXml(text) {
+        if (!text || typeof text !== 'string') throw new Error('文档 XML 为空')
+        if (text.length > MAX_XML_BYTES) throw new Error('文档 XML 超过快路径上限')
+        const parser = new DOMParser()
+        const doc = parser.parseFromString(text, 'application/xml')
+        if (!doc || !doc.documentElement) throw new Error('文档 XML 解析失败')
+        const errors = doc.getElementsByTagName('parsererror')
+        if (errors && errors.length) throw new Error('文档 XML 格式错误')
+        return doc
+    }
+
+    function open(options) {
+        const opts = options || {}
+        const api = global.GwApi
+        const doc = api.getDocument()
+        const content = doc.Content
+        let raw = ''
+        try { raw = content.WordOpenXML } catch (e) { }
+        if (!raw) {
+            try { raw = doc.WordOpenXML } catch (e) { }
+        }
+        if (!raw) throw new Error('当前 WPS 版本不支持 WordOpenXML')
+        if (raw.length > MAX_XML_BYTES) throw new Error('文档 XML 超过快路径上限')
+        // P1.1 实验开关：默认走整包；控制台置 GW_XML_DOCUMENT_ONLY=true 可做 A/B。
+        const documentOnlyRequested = opts.documentOnly === true || global.GW_XML_DOCUMENT_ONLY === true
+        let pkgDoc = null
+        let documentNode = null
+        let packageMode = false
+        let documentOnly = false
+        let documentPart = null
+        if (documentOnlyRequested) {
+            const part = extractDocumentPart(raw)
+            if (part) {
+                try {
+                    const partDoc = parseXml(part.xml)
+                    if (partDoc && localName(partDoc.documentElement) === 'document') {
+                        documentNode = partDoc.documentElement
+                        packageMode = true
+                        documentOnly = true
+                        documentPart = part
+                    }
+                } catch (e) { }
+            }
+        }
+        if (!documentNode) {
+            pkgDoc = parseXml(raw)
+            const root = pkgDoc.documentElement
+            if (localName(root) === 'document') {
+                documentNode = root
+            } else {
+                const part = findPackagePart(pkgDoc)
+                if (!part) throw new Error('未找到 /word/document.xml')
+                const xmlData = directChild(part, 'xmlData')
+                const children = elementChildren(xmlData)
+                documentNode = children[0] || null
+                packageMode = true
+            }
+        }
+        if (!documentNode || localName(documentNode) !== 'document') {
+            throw new Error('文档 XML 根节点异常')
+        }
+        return {
+            pkgDoc: pkgDoc,
+            documentNode: documentNode,
+            packageMode: packageMode,
+            documentOnly: documentOnly,
+            documentPart: documentPart,
+            parseMode: documentOnly ? 'document' : (packageMode ? 'package' : 'document'),
+            raw: raw,
+            textBefore: fullText(documentNode),
+            paragraphsBefore: modelParagraphCount(documentNode),
+            dirty: false
+        }
+    }
+
+    function serialize(session) {
+        if (!session) throw new Error('文档 XML 会话为空')
+        const serializer = new XMLSerializer()
+        if (session.packageMode) {
+            if (session.documentOnly) {
+                const documentXml = serializer.serializeToString(session.documentNode)
+                const replaced = replaceDocumentPart(session.raw, session.documentPart, documentXml)
+                if (!replaced) throw new Error('document.xml 部件替换失败')
+                return replaced
+            }
+            return serializer.serializeToString(session.pkgDoc)
+        }
+        return serializer.serializeToString(session.documentNode)
+    }
+
+    function paragraphs(session, includeTables) {
+        const list = []
+        const items = descendants(session.documentNode, 'p')
+        for (let i = 0; i < items.length; i++) {
+            if (isInTextBox(items[i])) continue
+            if (!includeTables && isInTable(items[i])) continue
+            list.push(items[i])
+        }
+        return list
+    }
+
+    // 字体替换的 XML 实现，只动 document.xml 里显式声明的 rFonts；选区仍走旧路径。
+    // eastAsia 模式对应“替换字体”（仿宋_GB2312 → 仿宋），逐 rFonts 精确匹配；
+    // ascii 模式对应“西文/数字字体替换”，只处理含目标字符的 run，CJK 字体不受影响。
+    function remapFonts(session, spec) {
+        const opts = spec || {}
+        if (!session) return { runs: 0, fonts: 0 }
+        let changedFonts = 0
+        let changedRuns = 0
+
+        if (opts.eastAsiaFrom && opts.eastAsiaTo) {
+            const fonts = descendants(session.documentNode, 'rFonts')
+            for (let i = 0; i < fonts.length; i++) {
+                const node = fonts[i]
+                if (isInPrChange(node) || isInTextBox(node) || isInRevision(node)) continue
+                if (attr(node, 'eastAsia') !== opts.eastAsiaFrom) continue
+                if (setAttr(node, 'eastAsia', opts.eastAsiaTo)) changedFonts++
+            }
+            if (changedFonts) session.dirty = true
+            return { runs: 0, fonts: changedFonts }
+        }
+
+        if (opts.asciiTo && opts.charPattern) {
+            const pattern = new RegExp(opts.charPattern)
+            const runs = descendants(session.documentNode, 'r')
+            for (let i = 0; i < runs.length; i++) {
+                const run = runs[i]
+                if (isInRevision(run) || isInTextBox(run)) continue
+                const text = paragraphText(run)
+                if (!text || !pattern.test(text)) continue
+                const rPr = ensureRPr(run)
+                const rFonts = upsertChild(rPr, 'rFonts', 1)
+                let changed = false
+                if (setAttr(rFonts, 'ascii', opts.asciiTo)) changed = true
+                if (setAttr(rFonts, 'hAnsi', opts.asciiTo)) changed = true
+                if (changed) changedRuns++
+            }
+            if (changedRuns) session.dirty = true
+            return { runs: changedRuns, fonts: changedRuns }
+        }
+
+        return { runs: 0, fonts: 0 }
+    }
+
+    function countParagraphs(documentNode) {
+        let count = 0
+        const items = descendants(documentNode, 'p')
+        for (let i = 0; i < items.length; i++) {
+            if (!isInTextBox(items[i])) count++
+        }
+        return count
+    }
+
+    function directChildren(node, name) {
+        const list = []
+        const children = elementChildren(node)
+        for (let i = 0; i < children.length; i++) {
+            if (localName(children[i]) === name) list.push(children[i])
+        }
+        return list
+    }
+
+    // WPS 的 Paragraphs 集合在每个表格行末额外算一个段落（Range.Text 为 \r\u0007），
+    // WordOpenXML 里没有对应节点。2026-12-10 实机核对：DOM 段落数 + 表格行数 = Paragraphs.Count
+    // （三行两列表格 13+3=16；两个表格 18+6=24）。这里返回这些行末锚点段落。
+    function rowEndParagraphs(documentNode) {
+        const set = new Set()
+        const rows = descendants(documentNode, 'tr')
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i]
+            if (isInTextBox(row)) continue
+            const cells = directChildren(row, 'tc')
+            for (let c = cells.length - 1; c >= 0; c--) {
+                const inside = descendants(cells[c], 'p')
+                let picked = null
+                for (let j = inside.length - 1; j >= 0; j--) {
+                    if (!isInTextBox(inside[j])) { picked = inside[j]; break }
+                }
+                if (picked) {
+                    set.add(picked)
+                    break
+                }
+            }
+        }
+        return set
+    }
+
+    // 与 Paragraphs.Count 对齐的段落数：DOM 段落 + 表格行末段落
+    function modelParagraphCount(documentNode) {
+        return countParagraphs(documentNode) + rowEndParagraphs(documentNode).size
+    }
+
+    // 按 WPS 段落顺序展开：表格行末段落用 null 占位，便于逐段比对
+    function paragraphStream(documentNode, includeTables) {
+        const items = []
+        const rowEnds = rowEndParagraphs(documentNode)
+        const list = descendants(documentNode, 'p')
+        for (let i = 0; i < list.length; i++) {
+            const paragraph = list[i]
+            if (isInTextBox(paragraph)) continue
+            if (!includeTables && isInTable(paragraph)) continue
+            items.push(paragraph)
+            if (rowEnds.has(paragraph)) items.push(null)
+        }
+        return items
+    }
+
+    function textNodes(node) {
+        const items = descendants(node, 't')
+        const list = []
+        for (let i = 0; i < items.length; i++) {
+            if (!isInRevisionOrField(items[i])) list.push(items[i])
+        }
+        return list
+    }
+
+    function transformText(session, mapper) {
+        if (!session) return { changes: 0, count: 0 }
+        const nodes = textNodes(session.documentNode)
+        let changes = 0
+        let count = 0
+        for (let i = 0; i < nodes.length; i++) {
+            const oldText = nodes[i].textContent || ''
+            const mapped = mapper(oldText)
+            if (!mapped || mapped.text === oldText) continue
+            nodes[i].textContent = mapped.text
+            if (session) session.dirty = true
+            changes++
+            count += Number(mapped.count) || 0
+        }
+        return { changes: changes, count: count }
+    }
+
+    // 段落级改写：planner(text) 返回 [{ start, end, text }]，只处理落在同一个 w:t 内的编辑。
+    // 任一处跨 run 就不落地，整篇返回 crossRun，交给旧 Find/COM 路径，避免拆散 run 格式。
+    function rewriteRuns(session, planner, options) {
+        if (!session || typeof planner !== 'function') return { changes: 0, count: 0, crossRun: false }
+        const opts = options || {}
+        const list = paragraphs(session, opts.includeTables !== false)
+        const plans = []
+        for (let i = 0; i < list.length; i++) {
+            const paragraph = list[i]
+            const nodes = textNodes(paragraph)
+            if (!nodes.length) continue
+            // 有修订/域/文本框节点时 textNodes 会少返回节点，位置无法对齐，直接跳过该段
+            const all = descendants(paragraph, 't')
+            if (all.length !== nodes.length) continue
+            let text = ''
+            const spans = []
+            for (let j = 0; j < nodes.length; j++) {
+                const value = nodes[j].textContent || ''
+                spans.push({ node: nodes[j], start: text.length, end: text.length + value.length })
+                text += value
+            }
+            if (!text) continue
+            const edits = planner(text)
+            if (!edits || !edits.length) continue
+            const normalized = []
+            for (let j = 0; j < edits.length; j++) {
+                const edit = edits[j] || {}
+                const start = Number(edit.start)
+                const end = Number(edit.end)
+                if (!isFinite(start) || !isFinite(end) || start < 0 || end < start || end > text.length) {
+                    return { changes: 0, count: 0, crossRun: true }
+                }
+                let span = null
+                for (let k = 0; k < spans.length; k++) {
+                    const item = spans[k]
+                    if (start === end) {
+                        // 插入点落在 run 边界时优先写左侧 run，避免把空格塞进下一个 run 的格式
+                        if (start >= item.start && start <= item.end) { span = item; break }
+                    } else if (start >= item.start && end <= item.end) {
+                        span = item; break
+                    }
+                }
+                if (!span) return { changes: 0, count: 0, crossRun: true }
+                normalized.push({
+                    node: span.node,
+                    start: start - span.start,
+                    end: end - span.start,
+                    text: edit.text == null ? '' : String(edit.text)
+                })
+            }
+            if (normalized.length) plans.push(normalized)
+        }
+        let changes = 0
+        for (let i = 0; i < plans.length; i++) {
+            const edits = plans[i].slice().sort(function (a, b) { return b.start - a.start })
+            for (let j = 0; j < edits.length; j++) {
+                const edit = edits[j]
+                const oldText = edit.node.textContent || ''
+                edit.node.textContent = oldText.slice(0, edit.start) + edit.text + oldText.slice(edit.end)
+                preserveSpace(edit.node)
+                changes++
+            }
+        }
+        if (changes) session.dirty = true
+        return { changes: changes, count: changes, crossRun: false }
+    }
+
+    function preserveSpace(node) {
+        const text = node.textContent || ''
+        try {
+            if (/^\s|\s$/.test(text)) node.setAttributeNS(XML_NS, 'xml:space', 'preserve')
+            else node.removeAttributeNS(XML_NS, 'space')
+        } catch (e) { }
+    }
+
+    function hasRiskyMarkup(session, options) {
+        if (!session) return true
+        const opts = options || {}
+        const names = []
+        if (!opts.allowRevisions) names.push('ins', 'del', 'moveFrom', 'moveTo')
+        if (!opts.allowComments) names.push('commentReference', 'commentRangeStart', 'commentRangeEnd')
+        if (!opts.allowFields) names.push('instrText', 'fldSimple')
+        if (!opts.allowDrawings) names.push('drawing', 'pict')
+        if (!opts.allowObjects) names.push('object')
+        if (!names.length) return false
+        const all = session.documentNode.getElementsByTagName ? session.documentNode.getElementsByTagName('*') : []
+        for (let i = 0; i < all.length; i++) {
+            if (names.indexOf(localName(all[i])) >= 0) return true
+        }
+        return false
+    }
+
+    function complexFieldTypes(session) {
+        if (!session) return []
+        const found = {}
+        const pattern = /(?:^|\s)(TOC|PAGEREF|REF|SEQ)\b/i
+        const instr = descendants(session.documentNode, 'instrText')
+        for (let i = 0; i < instr.length; i++) {
+            const match = String(instr[i].textContent || '').match(pattern)
+            if (match) found[match[1].toUpperCase()] = true
+        }
+        const simple = descendants(session.documentNode, 'fldSimple')
+        for (let i = 0; i < simple.length; i++) {
+            const match = String(attr(simple[i], 'instr') || '').match(pattern)
+            if (match) found[match[1].toUpperCase()] = true
+        }
+        return Object.keys(found)
+    }
+
+    function runPropsMatch(rPr, font, latinFont) {
+        if (!rPr || !font || !font.name) return false
+        const rFonts = directChild(rPr, 'rFonts')
+        if (!rFonts) return false
+        const latin = latinFont || font.name
+        if (attr(rFonts, 'ascii') !== latin || attr(rFonts, 'hAnsi') !== latin ||
+            attr(rFonts, 'eastAsia') !== font.name || attr(rFonts, 'cs') !== latin) return false
+        if (typeof font.size === 'number') {
+            const size = String(Math.round(font.size * 2))
+            const sz = directChild(rPr, 'sz')
+            const szCs = directChild(rPr, 'szCs')
+            if (!sz || attr(sz, 'val') !== size || !szCs || attr(szCs, 'val') !== size) return false
+        }
+        const bold = directChild(rPr, 'b')
+        const italic = directChild(rPr, 'i')
+        if (!bold || attr(bold, 'val') !== (font.bold ? '1' : '0')) return false
+        if (!italic || attr(italic, 'val') !== (font.italic ? '1' : '0')) return false
+        return true
+    }
+
+    function applyRunProps(rPr, font, latinFont) {
+        if (!font || !font.name) return
+        const rFonts = upsertChild(rPr, 'rFonts', 1)
+        const eastAsia = font.name
+        const latin = latinFont || font.name
+        setAttr(rFonts, 'ascii', latin)
+        setAttr(rFonts, 'hAnsi', latin)
+        setAttr(rFonts, 'eastAsia', eastAsia)
+        setAttr(rFonts, 'cs', latin)
+        if (typeof font.size === 'number') {
+            const size = String(Math.round(font.size * 2))
+            setAttr(upsertChild(rPr, 'sz', 4), 'val', size)
+            setAttr(upsertChild(rPr, 'szCs', 5), 'val', size)
+        }
+        const bold = upsertChild(rPr, 'b', 2)
+        setAttr(bold, 'val', font.bold ? '1' : '0')
+        const italic = upsertChild(rPr, 'i', 3)
+        setAttr(italic, 'val', font.italic ? '1' : '0')
+    }
+
+    function setRunFont(run, font, latinFont) {
+        if (!font || !font.name) return
+        applyRunProps(ensureRPr(run), font, latinFont)
+    }
+
+    function applyParagraph(paragraph, rule, font, paragraphOnly, latinFont, removeNumber) {
+        beginChange()
+        let changed = false
+        try {
+            const pPr = ensurePPr(paragraph)
+            const format = (rule && rule.paragraph) || {}
+            if (removeNumber) removeNumbering(paragraph)
+
+            if (!paragraphOnly && font) {
+                const runs = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, 'r') : []
+                for (let i = 0; i < runs.length; i++) {
+                    // 文本框内文字和修订删除内容不属于正文，改字体不能碰
+                    if (isInTextBox(runs[i]) || isInDeletedRevision(runs[i])) continue
+                    setRunFont(runs[i], font, latinFont)
+                }
+                // 段落标记跟随字体，避免段末残留大字把行高撑开（COM 的 Range.Font 会同步）
+                const markRPr = directChild(pPr, 'rPr')
+                if (!runPropsMatch(markRPr, font, latinFont)) {
+                    applyRunProps(upsertChild(pPr, 'rPr', 34), font, latinFont)
+                }
+            }
+
+            if (typeof format.spaceBefore === 'number' || typeof format.spaceAfter === 'number') {
+                const spacing = upsertChild(pPr, 'spacing', 22)
+                // rules 界面以“磅”为单位，OOXML w:before/w:after 的单位是 1/20 磅
+                if (typeof format.spaceBefore === 'number') setAttr(spacing, 'before', Math.round(format.spaceBefore * 20))
+                if (typeof format.spaceAfter === 'number') setAttr(spacing, 'after', Math.round(format.spaceAfter * 20))
+                removeAttr(spacing, 'beforeLines')
+                removeAttr(spacing, 'afterLines')
+                removeAttr(spacing, 'beforeAutospacing')
+                removeAttr(spacing, 'afterAutospacing')
+            }
+            if (typeof format.lineSpacingRule === 'number' || typeof format.lineSpacing === 'number') {
+                const spacing = upsertChild(pPr, 'spacing', 22)
+                if (typeof format.lineSpacing === 'number') setAttr(spacing, 'line', Math.round(format.lineSpacing * 20))
+                if (typeof format.lineSpacingRule === 'number') {
+                    const rule = format.lineSpacingRule
+                    const ruleName = rule === 4 ? 'exact'
+                        : rule === 3 ? 'atLeast' : 'auto'
+                    setAttr(spacing, 'lineRule', ruleName)
+                    // 只选了“单倍/1.5 倍/两倍”没给行距值时，WPS 自己会写 240/360/480；
+                    // 固定值/最小值没给磅数时保持原值，不能擅自写成 12 磅
+                    if (typeof format.lineSpacing !== 'number' && rule <= 2) {
+                        setAttr(spacing, 'line', 240 + 120 * rule)
+                    }
+                }
+            }
+            if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {
+                const ind = upsertChild(pPr, 'ind', 23)
+                setAttr(ind, 'leftChars', '0')
+                setAttr(ind, 'left', '0')
+                if (typeof format.firstLineIndent === 'number') {
+                    setAttr(ind, 'firstLineChars', String(Math.round(format.firstLineIndent * 100)))
+                    removeAttr(ind, 'firstLine')
+                    removeAttr(ind, 'hanging')
+                    removeAttr(ind, 'hangingChars')
+                }
+            }
+            if (typeof format.alignment === 'number') {
+                const map = { 0: 'left', 1: 'center', 2: 'right', 3: 'both' }
+                const jc = upsertChild(pPr, 'jc', 27)
+                setAttr(jc, 'val', map[format.alignment] || 'both')
+            }
+            if (typeof format.outlineLevel === 'number') {
+                const level = Math.max(0, Math.min(9, format.outlineLevel - 1))
+                setAttr(upsertChild(pPr, 'outlineLvl', 31), 'val', String(level))
+            }
+        } finally {
+            changed = endChange()
+        }
+        return changed
+    }
+
+    function safeCount(doc, name) {
+        try {
+            const value = doc && doc[name]
+            return value && typeof value.Count === 'number' ? value.Count : 0
+        } catch (e) {
+            return 0
+        }
+    }
+
+    function structureSnapshot(doc) {
+        return {
+            comments: safeCount(doc, 'Comments'),
+            revisions: safeCount(doc, 'Revisions'),
+            fields: safeCount(doc, 'Fields'),
+            inlineShapes: safeCount(doc, 'InlineShapes'),
+            shapes: safeCount(doc, 'Shapes'),
+            tables: safeCount(doc, 'Tables'),
+            bookmarks: safeCount(doc, 'Bookmarks'),
+            hyperlinks: safeCount(doc, 'Hyperlinks'),
+            sections: safeCount(doc, 'Sections')
+        }
+    }
+
+    function sameStructure(before, after, allowRevisionGrowth) {
+        const keys = ['comments', 'revisions', 'fields', 'inlineShapes', 'shapes', 'tables', 'bookmarks', 'hyperlinks', 'sections']
+        for (let i = 0; i < keys.length; i++) {
+            if (keys[i] === 'revisions' && allowRevisionGrowth) {
+                if (after.revisions < before.revisions) return false
+                continue
+            }
+            if (before[keys[i]] !== after[keys[i]]) return false
+        }
+        return true
+    }
+
+    // 段落级文本归一：去掉段末/单元格标记，保留软换行、制表符和普通文本
+    function normalizeParagraphText(value) {
+        let text = String(value === null || value === undefined ? '' : value)
+        text = text.replace(/\r\u0007/g, '')
+        text = text.replace(/[\r\u0007]+$/g, '')
+        text = text.replace(/\u2011/g, '-')
+        text = text.replace(/\r/g, '\n').replace(/\v/g, '\n').replace(/\f/g, '\n')
+        return text
+    }
+
+    // 整篇文本因表格单元格标记差一个换行时，用段落级比对兜底；
+    // 只在整篇比对失败且文档含表格时调用，避免正常写回付出 2101 次 COM 读取。
+    function paragraphTextsMatch(doc, session, expectedCount) {
+        if (!session) return false
+        const items = paragraphStream(session.documentNode, true)
+        if (!expectedCount || items.length !== expectedCount) return false
+        let actualCount = 0
+        try { actualCount = Number(doc.Paragraphs.Count) || 0 } catch (e) { return false }
+        if (actualCount !== items.length) return false
+        for (let i = 0; i < items.length; i++) {
+            let actual = ''
+            try { actual = doc.Paragraphs.Item(i + 1).Range.Text } catch (e) { return false }
+            const expected = items[i] ? normalizeParagraphText(paragraphText(items[i])) : ''
+            if (normalizeParagraphText(actual) !== expected) return false
+        }
+        return true
+    }
+
+    function ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, started, formatBefore, formatSample) {
+        function restored() {
+            try {
+                const count = Number(doc.Paragraphs.Count) || 0
+                const text = normalizeText(doc.Content.Text)
+                const structure = structureSnapshot(doc)
+                if (count !== beforeCount || text !== beforeComText ||
+                    !sameStructure(beforeStructure, structure, false)) return false
+                if (formatBefore && !sameFormat(formatBefore, captureFormatSample(doc, formatSample))) return false
+                return true
+            } catch (e) {
+                return false
+            }
+        }
+        if (restored()) return
+        try { doc.Undo() } catch (e) { }
+        if (restored()) return
+        if (api.perfLog) api.perfLog('XML写回回滚失败', Date.now() - started, reason)
+        const error = new Error('XML 写回失败且撤销未能恢复原文档：' + reason)
+        error.fatal = true
+        throw error
+    }
+
+    function safeValue(object, name) {
+        if (!object) return ''
+        try {
+            const value = object[name]
+            if (value === null || value === undefined) return ''
+            if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') return value
+            return String(value)
+        } catch (e) {
+            return ''
+        }
+    }
+
+    function captureFormatSample(doc, count) {
+        let total = 0
+        try { total = Number(doc.Paragraphs.Count) || 0 } catch (e) { return [] }
+        if (!total) return []
+        const size = Math.max(1, Math.min(Number(count) || 8, total))
+        const indexes = []
+        for (let i = 0; i < size; i++) {
+            const index = size === 1 ? 1 : 1 + Math.round(i * (total - 1) / (size - 1))
+            if (indexes.indexOf(index) < 0) indexes.push(index)
+        }
+        const sample = []
+        for (let i = 0; i < indexes.length; i++) {
+            let paragraph = null
+            try { paragraph = doc.Paragraphs.Item(indexes[i]) } catch (e) { paragraph = null }
+            const font = paragraph && paragraph.Range ? paragraph.Range.Font : null
+            const format = (paragraph && (paragraph.Format || (paragraph.Range && paragraph.Range.ParagraphFormat))) || null
+            sample.push({
+                index: indexes[i],
+                font: [
+                    safeValue(font, 'Name'), safeValue(font, 'NameFarEast'), safeValue(font, 'Size'),
+                    safeValue(font, 'Bold'), safeValue(font, 'Italic')
+                ],
+                paragraph: [
+                    safeValue(format, 'Alignment'), safeValue(format, 'SpaceBefore'),
+                    safeValue(format, 'SpaceAfter'), safeValue(format, 'FirstLineIndent'),
+                    safeValue(paragraph, 'OutlineLevel') || safeValue(format, 'OutlineLevel')
+                ]
+            })
+        }
+        return sample
+    }
+
+    function sameFormat(before, after) {
+        return JSON.stringify(before) === JSON.stringify(after)
+    }
+
+    function write(session, expectedText, options) {
+        const opts = options || {}
+        if (opts.skipIfUnchanged && session && session.dirty === false) {
+            return { skipped: true, beforeCount: null, afterCount: null, structure: null, timing: { totalMs: 0 } }
+        }
+        const api = global.GwApi
+        const doc = api.getDocument()
+        const writeStarted = Date.now()
+        const beforeCount = Number(doc.Paragraphs.Count) || 0
+        const beforeComText = normalizeText(doc.Content.Text)
+        const beforeText = normalizeText(typeof expectedText === 'string' ? expectedText : beforeComText)
+        const trackBefore = typeof doc.TrackRevisions === 'boolean' ? doc.TrackRevisions : null
+        if (trackBefore === true && !opts.allowTrackChanges) {
+            if (api.perfLog) api.perfLog('XML写回跳过', 0, '修订跟踪已开启')
+            throw new Error('修订跟踪已开启，XML 写回跳过')
+        }
+        const domNow = modelParagraphCount(session.documentNode)
+        const domBefore = typeof session.paragraphsBefore === 'number' ? session.paragraphsBefore : domNow
+        const expectedParagraphs = beforeCount + (domNow - domBefore)
+        const snapshotStart = Date.now()
+        const beforeStructure = structureSnapshot(doc)
+        const snapshotBeforeMs = Date.now() - snapshotStart
+        const formatStart = Date.now()
+        const formatBefore = opts.formatSample ? captureFormatSample(doc, opts.formatSample) : null
+        const formatBeforeMs = Date.now() - formatStart
+
+        function fail(reason, detail) {
+            if (api.perfLog) {
+                api.perfLog('XML写回校验失败', Date.now() - writeStarted,
+                    reason + (detail ? ' ' + detail : ''))
+            }
+            // 只有确认 Undo 已恢复原文档，才允许调用方回退旧路径；
+            // 撤销失败会抛出 fatal，由上层停止并提示，不能在已写入的文档上继续排版。
+            ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, writeStarted,
+                formatBefore, opts.formatSample)
+            throw new Error(reason)
+        }
+
+        try {
+            const serializeStart = Date.now()
+            const xml = serialize(session)
+            const serializeMs = Date.now() - serializeStart
+            const insertStart = Date.now()
+            try {
+                api.getDocument().Content.InsertXML(xml)
+            } catch (e) {
+                ensureRestored(doc, beforeComText, beforeCount, beforeStructure,
+                    'insert:' + ((e && e.message) || e), api, writeStarted,
+                    formatBefore, opts.formatSample)
+                if (api.perfLog) api.perfLog('XML写回失败', Date.now() - writeStarted, 'insert:' + ((e && e.message) || e))
+                throw e
+            }
+            const insertMs = Date.now() - insertStart
+            const countStart = Date.now()
+            let afterCountNow = Number(doc.Paragraphs.Count) || 0
+            // Content.InsertXML 有时会在正文末尾补一个空段落；按 DOM 期望段数精确对齐，
+            // 不能再用 beforeCount+1，否则删空行、清理等减少段落的操作会漏删。
+            if (afterCountNow === expectedParagraphs + 1) {
+                try {
+                    const last = doc.Paragraphs.Item(afterCountNow)
+                    let hasObject = false
+                    try { hasObject = Number(last.Range.InlineShapes.Count) > 0 } catch (ignore) { }
+                    if (!hasObject && !String(last.Range.Text || '').replace(/[\s\r\u0007\u3000]/g, '')) {
+                        last.Range.Delete()
+                        afterCountNow = Number(doc.Paragraphs.Count) || 0
+                    }
+                } catch (ignore) { }
+            }
+            const countMs = Date.now() - countStart
+            if (afterCountNow !== expectedParagraphs) {
+                fail('XML 写回后段落数不一致', 'expected=' + expectedParagraphs + ' after=' + afterCountNow)
+            }
+            const textStart = Date.now()
+            const afterText = normalizeText(doc.Content.Text)
+            const textMs = Date.now() - textStart
+            let paragraphMatched = false
+            if (beforeText !== afterText) {
+                if (beforeStructure.tables > 0 && beforeText === normalizeText(fullText(session))) {
+                    paragraphMatched = paragraphTextsMatch(doc, session, expectedParagraphs)
+                }
+                if (!paragraphMatched) {
+                    fail('XML 写回后文本校验不一致',
+                        'before=' + beforeText.length + ' after=' + afterText.length +
+                        ' check=' + firstDiff(beforeText, afterText))
+                }
+                if (api.perfLog) api.perfLog('XML写回文本按段落匹配', 0, 'tables=' + beforeStructure.tables)
+            }
+            const snapshotAfterStart = Date.now()
+            const afterStructure = structureSnapshot(doc)
+            const snapshotAfterMs = Date.now() - snapshotAfterStart
+            if (!sameStructure(beforeStructure, afterStructure, opts.allowTrackChanges === true)) {
+                fail('XML 写回后结构校验不一致',
+                    'before=' + JSON.stringify(beforeStructure) + ' after=' + JSON.stringify(afterStructure))
+            }
+            let formatAfter = null
+            let formatAfterMs = 0
+            if (formatBefore) {
+                const sampleStart = Date.now()
+                formatAfter = captureFormatSample(doc, opts.formatSample)
+                formatAfterMs = Date.now() - sampleStart
+                if (!sameFormat(formatBefore, formatAfter)) {
+                    fail('XML 写回后格式抽样不一致')
+                }
+            }
+            const afterCount = Number(doc.Paragraphs.Count) || 0
+            const totalMs = Date.now() - writeStarted
+            if (api.perfLog) {
+                api.perfLog('XML写回', totalMs,
+                    'xml=' + xml.length + ' insert=' + insertMs + ' serialize=' + serializeMs +
+                    ' snap=' + (snapshotBeforeMs + snapshotAfterMs) +
+                    ' count=' + countMs + ' text=' + textMs +
+                    ' format=' + (formatBeforeMs + formatAfterMs) +
+                    ' parse=' + (session.parseMode || 'package') +
+                    ' paras=' + beforeCount + '->' + afterCount + ' expected=' + expectedParagraphs +
+                    ' textMatch=' + (paragraphMatched ? 'paragraph' : 'exact') +
+                    ' track=' + (opts.allowTrackChanges ? 'keep' : trackBefore ? 'off' : 'on') +
+                    ' struct=' + JSON.stringify(afterStructure) +
+                    (formatBefore ? ' fmt=' + JSON.stringify(formatAfter) : ''))
+            }
+            return {
+                beforeCount: beforeCount,
+                afterCount: afterCount,
+                expectedParagraphs: expectedParagraphs,
+                structure: afterStructure,
+                textMatch: paragraphMatched ? 'paragraph' : 'exact',
+                formatChecked: !!formatBefore,
+                timing: {
+                    totalMs: totalMs,
+                    serializeMs: serializeMs,
+                    insertMs: insertMs,
+                    snapshotMs: snapshotBeforeMs + snapshotAfterMs,
+                    countMs: countMs,
+                    textMs: textMs,
+                    formatMs: formatBeforeMs + formatAfterMs
+                }
+            }
+        } catch (e) {
+            throw e
+        }
+    }
+
+    function firstDiff(a, b) {
+        let i = 0
+        while (i < a.length && i < b.length && a.charAt(i) === b.charAt(i)) i++
+        return i + ':' + JSON.stringify(String(a).slice(i, i + 16)) + '→' + JSON.stringify(String(b).slice(i, i + 16))
+    }
+
+    global.GwDocXml = {
+        open: open,
+        write: write,
+        serialize: serialize,
+        paragraphs: paragraphs,
+        paragraphText: paragraphText,
+        textNodes: textNodes,
+        transformText: transformText,
+        rewriteRuns: rewriteRuns,
+        remapFonts: remapFonts,
+        fullText: fullText,
+        normalizeText: normalizeText,
+        hasNumbering: hasNumbering,
+        hasRiskyMarkup: hasRiskyMarkup,
+        complexFieldTypes: complexFieldTypes,
+        applyParagraph: applyParagraph,
+        removeNumbering: removeNumbering,
+        isInTable: isInTable,
+        isInTextBox: isInTextBox,
+        isInRevision: isInRevision,
+        isTabStop: isTabStop,
+        modelParagraphCount: modelParagraphCount,
+        paragraphStream: paragraphStream,
+        localName: localName,
+        descendants: descendants,
+        getAttr: attr,
+        markDirty: function (session) { if (session) session.dirty = true },
+        isDirty: function (session) { return !!(session && session.dirty) },
+        isFatalError: function (e) { return !!(e && e.fatal) },
+        W_NS: W_NS
+    }
+    try {
+        if (global.GwApi && global.GwApi.perfLog) global.GwApi.perfLog('XML模块加载', 0)
+    } catch (e) { }
+})(window)

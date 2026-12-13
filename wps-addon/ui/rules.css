@@ -1,0 +1,195 @@
+.rules-app {
+    display: flex;
+    height: 100vh;
+    background: var(--panel);
+}
+
+.rule-list {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 236px;
+    background: var(--surface-soft);
+    border-right: 1px solid var(--border);
+}
+
+.list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 12px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.list-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.list-search {
+    padding: 10px 12px 0;
+}
+
+.list-search input {
+    width: 100%;
+}
+
+.list-body {
+    flex: 1;
+    overflow: auto;
+    padding: 8px;
+}
+
+.rule-empty {
+    padding: 24px 10px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.rule-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 10px;
+    border-left: 3px solid transparent;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.rule-item:hover {
+    background: var(--surface-mute);
+}
+
+.rule-item.active {
+    background: var(--accent-soft);
+    border-left-color: var(--accent);
+}
+
+.rule-item.disabled .name,
+.rule-item.disabled .badge {
+    opacity: 0.5;
+}
+
+.rule-item .name {
+    flex: 1;
+    overflow: hidden;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rule-item .badge {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 18px;
+}
+
+.rule-item.active .badge {
+    background: var(--badge-active);
+    color: var(--accent);
+}
+
+.list-foot {
+    padding: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.list-foot button {
+    width: 100%;
+}
+
+.rule-detail {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.detail-scroll {
+    flex: 1;
+    overflow: auto;
+    padding: 14px 24px 4px;
+}
+
+.rule-detail .section {
+    margin-bottom: 12px;
+}
+
+.rule-detail .section:last-child {
+    margin-bottom: 0;
+}
+
+.rule-detail .section-title {
+    margin-bottom: 7px;
+    padding-bottom: 5px;
+}
+
+.rule-detail .field-label {
+    width: 76px;
+}
+
+.rule-detail .form-grid {
+    gap: 12px 20px;
+}
+
+.actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    background: var(--footer-bg);
+    border-top: 1px solid var(--border);
+}
+
+.actions .spacer {
+    flex: 1;
+}
+
+@media (max-width: 640px) {
+    .rules-app {
+        flex-direction: column;
+    }
+
+    .rule-list {
+        width: 100%;
+        max-height: 190px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .detail-scroll {
+        padding: 16px 16px 4px;
+    }
+
+    .actions {
+        padding: 12px 16px;
+    }
+}

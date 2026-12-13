@@ -1,0 +1,198 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { createSandbox, loadScript } = require('./helpers/load-addon')
+
+const KEY = 'xkl-gw-settings-v1'
+
+function createStore(initial) {
+    const data = new Map()
+    if (initial) data.set(KEY, JSON.stringify(initial))
+    return {
+        data: data,
+        getItem(key) { return data.has(key) ? data.get(key) : null },
+        setItem(key, value) { data.set(key, String(value)) },
+        removeItem(key) { data.delete(key) }
+    }
+}
+
+function loadSettings(initial, store) {
+    const localStorage = store || createStore(initial)
+    const sandbox = createSandbox({ localStorage: localStorage })
+    loadScript(sandbox, 'js/settings.js')
+    return sandbox.GwSettings
+}
+
+test('替换规则：新安装默认包含内置 4 条', () => {
+    const settings = loadSettings(null)
+    const rules = settings.get().replaceRules
+    assert.equal(rules.length, 4)
+    assert.deepEqual(rules, settings.BUILTIN_REPLACE_RULES)
+})
+
+test('替换规则迁移：旧内置开关打开时并入内置 4 条并保留自定义', () => {
+    const settings = loadSettings({
+        replaceRules: ['公司 => 单位'],
+        replaceBuiltinEnabled: true
+    })
+    const rules = settings.get().replaceRules
+    assert.equal(rules.length, 5)
+    assert.deepEqual(rules.slice(0, 4), settings.BUILTIN_REPLACE_RULES)
+    assert.equal(rules[4], '公司 => 单位')
+    assert.equal(settings.get().replaceBuiltinEnabled, undefined)
+})
+
+test('替换规则迁移：旧内置开关关闭时只保留自定义', () => {
+    const settings = loadSettings({
+        replaceRules: ['公司 => 单位'],
+        replaceBuiltinEnabled: false
+    })
+    const rules = settings.get().replaceRules
+    assert.equal(rules.length, 1)
+    assert.equal(rules[0], '公司 => 单位')
+})
+
+test('字体迁移：旧版 Arial 西文改回 Times New Roman', () => {
+    const settings = loadSettings({
+        version: 2,
+        general: { latinFont: 'Arial', numberFont: 'Arial' }
+    })
+    assert.equal(settings.get().general.latinFont, 'Times New Roman')
+    assert.equal(settings.get().general.numberFont, 'Times New Roman')
+    assert.equal(settings.get().version, 3)
+})
+
+test('字体迁移：旧版空西文补默认值，自选字体保持不动', () => {
+    const empty = loadSettings({ version: 2, general: { latinFont: '', numberFont: '' } })
+    assert.equal(empty.get().general.latinFont, 'Times New Roman')
+    assert.equal(empty.get().general.numberFont, 'Times New Roman')
+
+    const custom = loadSettings({ version: 2, general: { latinFont: '仿宋', numberFont: '仿宋' } })
+    assert.equal(custom.get().general.latinFont, '仿宋')
+    assert.equal(custom.get().general.numberFont, '仿宋')
+})
+
+test('字体默认值：新安装西文和数字都是 Times New Roman', () => {
+    const settings = loadSettings(null)
+    assert.equal(settings.get().general.latinFont, 'Times New Roman')
+    assert.equal(settings.get().general.numberFont, 'Times New Roman')
+})
+
+test('更新检查：默认开启，旧设置自动补默认值，显式关闭会保留', () => {
+    assert.equal(loadSettings(null).get().general.autoCheckUpdate, true)
+    assert.equal(loadSettings({ version: 3, general: { latinFont: '仿宋' } }).get().general.autoCheckUpdate, true)
+    assert.equal(loadSettings({ version: 3, general: { autoCheckUpdate: false } }).get().general.autoCheckUpdate, false)
+})
+
+test('字体预设：按公文标准核对字体与字号', () => {
+    const fonts = loadSettings(null).get().fonts
+    const expected = {
+        title: ['方正小标宋简体', 22],
+        title1: ['黑体', 16],
+        title2: ['楷体', 16],
+        title3: ['仿宋', 16],
+        title4: ['仿宋', 16],
+        body: ['仿宋', 16],
+        head: ['黑体', 16],
+        name: ['楷体', 16],
+        foot: ['仿宋', 14],
+        pageNumber: ['宋体', 14]
+    }
+    Object.keys(expected).forEach(function (key) {
+        assert.equal(fonts[key].name, expected[key][0], key + ' 字体')
+        assert.equal(fonts[key].size, expected[key][1], key + ' 字号')
+        assert.equal(fonts[key].bold, false, key + ' 不应默认加粗')
+        assert.equal(fonts[key].italic, false, key + ' 不应默认斜体')
+    })
+})
+
+test('模板：新安装自动创建「公文」模板并设为当前', () => {
+    const settings = loadSettings(null)
+    const list = settings.getTemplates()
+
+    assert.equal(list.length, 1)
+    assert.equal(list[0].name, '公文')
+    assert.equal(settings.getActiveTemplateId(), list[0].id)
+    assert.equal(settings.getActiveTemplateName(), '公文')
+    assert.equal(settings.get().templates[0].page.top, 37)
+})
+
+test('模板：旧设置升级后首个模板沿用当前页面、字体和规则', () => {
+    const store = createStore({
+        version: 3,
+        page: { top: 40 },
+        fonts: { body: { name: '宋体', size: 14 } },
+        rules: [{ id: 'body', name: '旧正文' }]
+    })
+    const settings = loadSettings(null, store)
+    const template = settings.get().templates[0]
+
+    assert.equal(template.name, '公文')
+    assert.equal(template.page.top, 40)
+    assert.equal(template.fonts.body.name, '宋体')
+    assert.equal(template.rules[0].name, '旧正文')
+    assert.equal(settings.get().page.top, 40)
+
+    const saved = JSON.parse(store.data.get(KEY))
+    assert.equal(saved.templates.length, 1)
+    assert.equal(saved.activeTemplateId, saved.templates[0].id)
+})
+
+test('模板：保存设置会同步到当前模板', () => {
+    const settings = loadSettings(null)
+    const current = settings.get()
+    current.page.top = 30
+    current.fonts.body.name = '方正仿宋'
+    current.general.latinFont = '仿宋'
+    settings.save(current)
+
+    const template = settings.get().templates[0]
+    assert.equal(template.page.top, 30)
+    assert.equal(template.fonts.body.name, '方正仿宋')
+    assert.equal(template.latinFont, '仿宋')
+})
+
+test('模板：新建复制当前模板并切换，互不影响', () => {
+    const settings = loadSettings(null)
+    const firstId = settings.getActiveTemplateId()
+    const created = settings.createTemplate('方案')
+
+    assert.equal(created.name, '方案')
+    assert.equal(settings.getActiveTemplateId(), created.id)
+
+    const current = settings.get()
+    current.page.top = 20
+    current.rules = [{ id: 'body', name: '方案正文' }]
+    settings.save(current)
+
+    assert.equal(settings.switchTemplate(firstId), true)
+    assert.equal(settings.get().page.top, 37)
+    assert.equal(settings.get().rules.length, 0)
+
+    assert.equal(settings.switchTemplate(created.id), true)
+    assert.equal(settings.get().page.top, 20)
+    assert.equal(settings.get().rules[0].name, '方案正文')
+    assert.equal(settings.getTemplates().length, 2)
+})
+
+test('模板：新建重名自动加序号，重命名不允许重名', () => {
+    const settings = loadSettings(null)
+    const first = settings.createTemplate('方案')
+    const second = settings.createTemplate('方案')
+
+    assert.equal(first.name, '方案')
+    assert.equal(second.name, '方案 2')
+    assert.equal(settings.renameTemplate(first.id, '方案 2'), false)
+    assert.equal(settings.renameTemplate(first.id, '方案乙'), true)
+    assert.equal(settings.getActiveTemplateName(), '方案 2')
+})
+
+test('模板：删除当前模板后切回剩余模板，最后一套不能删除', () => {
+    const settings = loadSettings(null)
+    const firstId = settings.getActiveTemplateId()
+    const created = settings.createTemplate('方案')
+
+    assert.equal(settings.removeTemplate(created.id), true)
+    assert.equal(settings.getActiveTemplateId(), firstId)
+    assert.equal(settings.getTemplates().length, 1)
+    assert.equal(settings.removeTemplate(firstId), false)
+})

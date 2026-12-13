@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
+    <ribbon startFromScratch="false">
+        <tabs>
+            <tab id="xklGwTab" label="公文助手">
+                <group id="grpFormat" label="排版">
+                    <button id="btnIndent" label="首行缩进" getImage="GetImage" onAction="OnAction" screentip="两端对齐并首行缩进 2 字符" supertip="同时清除左缩进。" />
+                    <button id="btnAlignTop" label="段落顶格" getImage="GetImage" onAction="OnAction" screentip="取消缩进并改为两端对齐" supertip="清除首行缩进和左右缩进，同时把右对齐恢复为两端对齐。" />
+                    <button idMso="FormatPainter" />
+                    <button id="btnAlignRight" label="右对齐" getImage="GetImage" onAction="OnAction" screentip="段落右对齐" supertip="清除缩进并右对齐，适合落款。" />
+                    <button id="btnAlignCenter" label="居中" getImage="GetImage" onAction="OnAction" screentip="段落居中" supertip="清除缩进并居中。" />
+                    <menu idMso="SelectMenu" />
+                    <button id="btnGongwenPage" label="公文页面" getImage="GetImage" onAction="OnAction" screentip="一键应用公文标准页面" supertip="同时设置 A4 页边距、固定行距和页脚距离，参数可在页面设置中修改。" />
+                    <menu id="mnuChineseLatin" label="文字规范" getImage="GetImage" screentip="中英文空格、标点与括号规范" supertip="处理中英文空格、中英文标点互转，以及三种括号互转，不做翻译。" >
+                        <button id="clean.chineseLatinSpace" label="中英文加空格" getImage="GetImage" onAction="OnAction" screentip="在中文与英文之间插入空格" supertip="只在汉字与英文字母相邻时加空格。" />
+                        <button id="clean.removeChineseLatinSpace" label="中英文去空格" getImage="GetImage" onAction="OnAction" screentip="删除中文与英文之间的空格" supertip="只删除汉字与英文字母之间的空格。" />
+                        <menuSeparator id="sepChineseLatin1" />
+                        <button id="clean.punctuationToChinese" label="标点转中文" getImage="GetImage" onAction="OnAction" screentip="英文标点转为中文标点" supertip="同时处理数字之间的小数点。" />
+                        <button id="clean.punctuationToEnglish" label="标点转英文" getImage="GetImage" onAction="OnAction" screentip="中文标点转为英文标点" supertip="句号仅在数字之间转换。" />
+                        <menuSeparator id="sepChineseLatin2" />
+                        <button id="clean.bracketsToSix" label="括号转〔〕" getImage="GetImage" onAction="OnAction" screentip="把 [] 或【】转为〔〕" supertip="只转换数字、年份或日期，避免误伤引文。" />
+                        <button id="clean.bracketsToSquare" label="括号转【】" getImage="GetImage" onAction="OnAction" screentip="把〔〕或 [] 转为【】" supertip="只转换数字、年份或日期。" />
+                        <button id="clean.bracketsToAscii" label="括号转[]" getImage="GetImage" onAction="OnAction" screentip="把〔〕或【】转为 []" supertip="只转换数字、年份或日期。" />
+                    </menu>
+                    <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" screentip="创建、检查并修复公文样式" supertip="生成公文:标题、正文、各级标题等样式；样式被改坏或删除时会自动校正/重建。" />
+                    <button id="btnTemplates" label="多模板" size="large" getImage="GetImage" onAction="OnAction" screentip="管理多套排版模板" supertip="公文、方案等各存一套页面设置、字体和排版规则，一键排版使用当前模板。" />
+                    <button id="btnFullFormat" label="一键排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
+                    <dialogBoxLauncher>
+                        <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和页码位置，保存后「公文页面」使用新值。" />
+                    </dialogBoxLauncher>
+                </group>
+
+                <group id="grpHeading" label="标题">
+                    <separator id="sepGroup1" />
+                    <button id="btnTitleFormat" label="公文标题" size="large" getImage="GetImage" onAction="OnAction" screentip="套用文件标题格式并清除编号" supertip="二号小标宋、居中；自动编号会被清除。" />
+                    <button id="btnBodyFormat" label="公文正文" size="large" getImage="GetImage" onAction="OnAction" screentip="套用正文格式" supertip="三号仿宋、首行缩进 2 字符，并清除自动编号。" />
+                    <button id="btnH1" label="一级标题" getImage="GetImage" onAction="OnAction" screentip="一级标题（一、）" supertip="套用一级标题格式并自动编号。" />
+                    <button id="btnH2" label="二级标题" getImage="GetImage" onAction="OnAction" screentip="二级标题（（一））" supertip="套用二级标题格式并自动编号。" />
+                    <button id="btnH3" label="三级标题" getImage="GetImage" onAction="OnAction" screentip="三级标题（1.）" supertip="套用三级标题格式并自动编号。" />
+                    <button id="btnH4" label="四级标题" getImage="GetImage" onAction="OnAction" screentip="四级标题（（1））" supertip="套用四级标题格式并自动编号。" />
+                    <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" screentip="标题级别升一级" supertip="自动编号按大纲级别调整，手工编号按文字规则调整。" />
+                    <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" screentip="标题级别降一级" supertip="自动编号按大纲级别调整，手工编号按文字规则调整。" />
+                    <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" screentip="将自动编号转为文字" supertip="转换后无法再自动编号。" />
+                    <menu id="mnuNumberConvert" label="编号互转" getImage="GetImage" screentip="括号编号与圆圈编号互转" supertip="两种编号形式互相转换，有选区时只处理选区，否则处理全文。" >
+                        <button id="quick.bracketToCircle" label="括号编号 → 圆圈编号" onAction="OnAction" screentip="（1）转为①" supertip="将（1）、(1)、[1]、【1】等转为带圈编号，仅支持 1-20。" />
+                        <button id="quick.circleToBracket" label="圆圈编号 → 括号编号" onAction="OnAction" screentip="①转为（1）" supertip="将带圈编号转为（1）形式，仅支持 ①-⑳。" />
+                    </menu>
+                    <button id="btnCorrectNumbers" label="编号修正" getImage="GetImage" onAction="OnAction" screentip="统一编号括号与标点" supertip="例如 (一) 改为（一）、1、 改为 1.。" />
+                    <dialogBoxLauncher>
+                        <button id="btnDlgRules" onAction="OnAction" screentip="排版规则设置" supertip="打开排版规则编辑页，调整标题和正文识别规则。" />
+                    </dialogBoxLauncher>
+                </group>
+
+                <group id="grpText" label="文字">
+                    <separator id="sepGroup2" />
+                    <button id="btnHead" label="三号黑体" getImage="GetImage" onAction="OnAction" screentip="三号黑体" supertip="常用于版头、密级等文字。" />
+                    <button id="btnName" label="三号楷体" getImage="GetImage" onAction="OnAction" screentip="三号楷体" supertip="常用于签发人姓名。" />
+                    <button id="btnFoot" label="四号仿宋" getImage="GetImage" onAction="OnAction" screentip="四号仿宋" supertip="常用于版记。" />
+                    <button id="btnEmphasis" label="着重号" getImage="GetImage" onAction="OnAction" screentip="添加或取消着重号" supertip="给所选文字添加实心圆点着重号。" />
+                    <button id="btnHidden" label="隐藏文字" getImage="GetImage" onAction="OnAction" screentip="隐藏或显示文字" supertip="切换所选文字的隐藏格式。" />
+                    <menu id="mnuFontPreset" label="字体替换" size="large" getImage="GetImage" screentip="字体互转与指定字体替换" supertip="按字体系列平铺常用互转，也可指定任意已安装字体替换。" >
+                        <button id="btnFontChange" label="指定字体替换…" onAction="OnAction" screentip="指定原字体和新字体" supertip="可手动输入，也可从本机已安装字体中选择。" />
+                        <menuSeparator id="sepFont1" />
+                        <button id="preset.fs2fsG" label="仿宋 → 仿宋_GB2312" onAction="OnAction" screentip="仿宋改为仿宋_GB2312" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.kt2ktG" label="楷体 → 楷体_GB2312" onAction="OnAction" screentip="楷体改为楷体_GB2312" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.fsG2fs" label="仿宋_GB2312 → 仿宋" onAction="OnAction" screentip="仿宋_GB2312 改为仿宋" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.ktG2kt" label="楷体_GB2312 → 楷体" onAction="OnAction" screentip="楷体_GB2312 改为楷体" supertip="有选区时只处理选区，否则处理全文。" />
+                        <menuSeparator id="sepFont2" />
+                        <button id="preset.fs2fsGbk" label="仿宋 → 方正仿宋_GBK" onAction="OnAction" screentip="仿宋改为方正仿宋_GBK" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.fsGbk2fs" label="方正仿宋_GBK → 仿宋" onAction="OnAction" screentip="方正仿宋_GBK 改为仿宋" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.kt2ktGbk" label="楷体 → 方正楷体_GBK" onAction="OnAction" screentip="楷体改为方正楷体_GBK" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.ktGbk2kt" label="方正楷体_GBK → 楷体" onAction="OnAction" screentip="方正楷体_GBK 改为楷体" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.ht2htGbk" label="黑体 → 方正黑体_GBK" onAction="OnAction" screentip="黑体改为方正黑体_GBK" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.htGbk2ht" label="方正黑体_GBK → 黑体" onAction="OnAction" screentip="方正黑体_GBK 改为黑体" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.xbs2xbsGbk" label="方正小标宋简体 → 方正小标宋_GBK" onAction="OnAction" screentip="方正小标宋简体改为方正小标宋_GBK" supertip="有选区时只处理选区，否则处理全文。" />
+                        <button id="preset.xbsGbk2xbs" label="方正小标宋_GBK → 方正小标宋简体" onAction="OnAction" screentip="方正小标宋_GBK 改为方正小标宋简体" supertip="有选区时只处理选区，否则处理全文。" />
+                        <menuSeparator id="sepFont3" />
+                        <button id="preset.xbs2ht" label="方正小标宋 → 黑体" onAction="OnAction" screentip="方正小标宋改为黑体" supertip="同时兼容方正小标宋_GBK 和方正小标宋简体。" />
+                        <button id="preset.ht2xbs" label="黑体 → 方正小标宋_GBK" onAction="OnAction" screentip="黑体改为方正小标宋_GBK" supertip="有选区时只处理选区，否则处理全文。" />
+                        <menuSeparator id="sepFont4" />
+                        <button id="btnWesternTimes" label="西文改 Times New Roman" onAction="OnAction" screentip="西文和数字改为 Times New Roman" supertip="有选区时只处理选区，否则处理全文。" />
+                    </menu>
+                    <dialogBoxLauncher>
+                        <button id="btnDlgFonts" onAction="OnAction" screentip="字体设置" supertip="设置标题、正文、版记、页码等字体和字号。" />
+                    </dialogBoxLauncher>
+                </group>
+
+                <group id="grpInsert" label="插入">
+                    <separator id="sepGroup4" />
+                    <menu id="mnuInsertFile" label="插入文件" getImage="GetImage" screentip="插入 Word、PDF 或 Excel 文件" supertip="Word 合并内容，PDF 逐页转图，Excel 以 OLE 对象嵌入，可双击编辑。" >
+                        <button id="btnWordImport" label="插入 Word" getImage="GetImage" onAction="OnAction" screentip="将 Word 文件内容插入当前光标处" supertip="可多选，文件之间自动分页；会合并来源文档样式。" />
+                        <button id="btnPdfImport" label="插入 PDF" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
+                        <button id="btnExcelImport" label="插入 Excel" getImage="GetImage" onAction="OnAction" screentip="将 Excel 工作簿嵌入当前文档" supertip="以 OLE 对象嵌入，双击可打开原表；不支持时回退为普通插入。" />
+                    </menu>
+                    <menu id="mnuGongwenParts" label="公文部件" getImage="GetImage" screentip="红头、函线、装订线、版记与尾页" supertip="按原版公文部件复刻：版头文本框、联合发文机关表格，函线与装订线几何一致。" >
+                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="按当前文档版心宽度生成版头浮动文本框（高 20mm）：选中文字直接填入，未选中用占位文字；默认下接文号与间隔线。" />
+                        <button id="btnRedHeaderMulti" label="联合发文机关" getImage="GetImage" onAction="OnAction" screentip="插入联合发文机关" supertip="原版版头两列表格：选中文字按行填入，未选中用占位文字；默认下接文号与间隔线。" />
+                        <menuSeparator id="sepGongwen1" />
+                        <button id="btnIntervalLine" label="间隔线" getImage="GetImage" onAction="OnAction" screentip="插入红色间隔线" supertip="给当前段落加 2.25pt 红色底边线，不新增段落。" />
+                        <button id="btnTopLetterLine" label="函线（上沿）" getImage="GetImage" onAction="OnAction" screentip="插入原版双红线函线（上沿）" supertip="两条 170mm 红线，锚定当前段落，粗线在上。" />
+                        <button id="btnBottomLetterLine" label="函线（下沿）" getImage="GetImage" onAction="OnAction" screentip="插入原版双红线函线（下沿）" supertip="两条 170mm 红线，锚定页面，距页面顶部 270mm，细线在上。" />
+                        <button id="btnBindLine" label="装订线" getImage="GetImage" onAction="OnAction" screentip="插入装订线" supertip="页面左侧两段 10mm 点划线：上段 70–80mm、下段 215–225mm，水平 5mm。" />
+                        <menuSeparator id="sepGongwen2" />
+                        <button id="btnProcessTail" label="尾页无正文" getImage="GetImage" onAction="OnAction" screentip="补空白页并标注“此页无正文”" supertip="当前页数为奇数时执行。" />
+                        <menuSeparator id="sepGongwen3" />
+                        <button id="btnFootSingle" label="版记（单行）" getImage="GetImage" onAction="OnAction" screentip="插入单行版记" supertip="单行表格，上下边线。" />
+                        <button id="btnFootDouble" label="版记（双行）" getImage="GetImage" onAction="OnAction" screentip="插入双行版记" supertip="两行表格，上下边线和中间横线。" />
+                    </menu>
+                    <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="插入常用公文符号" supertip="插入六角括号、选择框或特殊符号。" >
+                        <button id="btnBracket" label="〔〕 六角括号" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />
+                        <button id="btnCheckbox" label="□ 选择框" onAction="OnAction" screentip="插入选择框□" supertip="插入一个空白方框。" />
+                        <button id="btnNoteMark" label="※ 特殊符号" onAction="OnAction" screentip="插入※" supertip="插入一个※符号。" />
+                        <menuSeparator id="sepSymbols1" />
+                        <button id="btnMoreSymbols" label="其他符号…" onAction="OnAction" screentip="其他符号" supertip="打开 WPS 符号对话框，插入更多符号。" />
+                    </menu>
+                    <button id="btnDate" label="日期" getImage="GetImage" onAction="OnAction" screentip="插入公文日期" supertip="插入 yyyy年M月d日。" />
+                    <button id="btnSeal" label="插入公章" getImage="GetImage" onAction="OnAction" screentip="插入公章图片" supertip="选择图片后按设置插入或链接公章。" />
+                    <menu id="mnuPageNumber" label="页码" getImage="GetImage" screentip="插入或删除页码" supertip="居中、右侧、外侧页码，或删除已有页码。" >
+                        <button id="btnPageCenter" label="居中页码" getImage="GetImage" onAction="OnAction" screentip="每页底部居中显示页码" supertip="插入前会先清除已有页码。" />
+                        <button id="btnPageRight" label="右侧页码" getImage="GetImage" onAction="OnAction" screentip="每页底部右侧显示页码" supertip="插入前会先清除已有页码。" />
+                        <button id="btnPageOutside" label="外侧页码" getImage="GetImage" getEnabled="GetEnabled" onAction="OnAction" screentip="奇数页右侧、偶数页左侧" supertip="文档仅一页时无法设置，插入前会先清除已有页码。" />
+                        <button id="btnPageRemove" label="删除页码" getImage="GetImage" onAction="OnAction" screentip="删除页脚中的页码" supertip="保留页脚中的其他内容。" />
+                    </menu>
+                </group>
+
+                <group id="grpObjects" label="选择与图片">
+                    <separator id="sepGroup5" />
+                    <button id="btnSelectShapes" label="选择所有图形" getImage="GetImage" onAction="OnAction" screentip="选择所有浮动图形" supertip="包括文本框、图片和形状。" />
+                    <button id="btnImageFloat" label="图片转浮动" getImage="GetImage" onAction="OnAction" screentip="嵌入图片转为浮动" supertip="转换后可自由拖动位置。" />
+                    <button id="btnImageInline" label="图片转嵌入" getImage="GetImage" onAction="OnAction" screentip="浮动图片转为嵌入" supertip="转换后随文字排版。" />
+                </group>
+
+                <group id="grpClean" label="清理">
+                    <separator id="sepGroup7" />
+                    <button id="btnCleanGuide" label="清理向导" getImage="GetImage" onAction="OnAction" screentip="勾选多项清理操作一次执行" supertip="适合收尾时集中清理，部分操作仍会单独确认。" />
+                    <menu id="mnuClean" label="批量清理" getImage="GetImage" screentip="空格、空行、断行、分页符等" supertip="清理前多数操作会要求确认。" >
+                        <button id="clean.removeAllSpaces" label="删除所有空格" getImage="GetImage" onAction="OnAction" screentip="删除全文或选区的空白" supertip="包括半角、全角和制表符。" />
+                        <button id="clean.removeSelectionSpaces" label="删除选区空格" getImage="GetImage" onAction="OnAction" screentip="只删除所选范围的半角空格" supertip="未选中时提示先选择范围。" />
+                        <button id="clean.removeLeadingSpaces" label="删除段首空格" getImage="GetImage" onAction="OnAction" screentip="删除每段开头的空格和制表符" supertip="不影响段中空格。" />
+                        <menuSeparator id="sepClean1" />
+                        <button id="clean.removeEmptyLines" label="删除空行" getImage="GetImage" onAction="OnAction" screentip="删除全文或选区的空行" supertip="含图片的空行会保留。" />
+                        <button id="clean.reflowParagraphs" label="合并断行" getImage="GetImage" onAction="OnAction" screentip="删除句中标点后的段落标记" supertip="用于恢复被错误断开的正文。" />
+                        <button id="clean.convertLineBreaks" label="换行转段落" getImage="GetImage" onAction="OnAction" screentip="软回车转为段落标记" supertip="将 ^l 转为 ^p。" />
+                        <button id="clean.removeBlankPages" label="删除空白页" getImage="GetImage" onAction="OnAction" screentip="删除手动分页符和文末空段" supertip="可能影响分页位置，请先确认。" />
+                        <menuSeparator id="sepClean2" />
+                        <button id="clean.removePageBreaks" label="删除分页符" getImage="GetImage" onAction="OnAction" screentip="删除文档中的手动分页符" supertip="不会删除分节符。" />
+                        <button id="clean.removeSectionBreaks" label="删除分节符" getImage="GetImage" onAction="OnAction" screentip="删除分节符并合并前后节" supertip="可能影响页眉页脚和页面设置。" />
+                        <button id="clean.removeTableEmptyRows" label="删除表格空行" getImage="GetImage" onAction="OnAction" screentip="删除表格中的全空行" supertip="含图片的单元格不会被视为空行。" />
+                        <menuSeparator id="sepClean3" />
+                        <button id="clean.removeHyperlinks" label="删除超链接" getImage="GetImage" onAction="OnAction" screentip="删除超链接并保留文字" supertip="保留页码、目录等其他域。" />
+                        <button id="clean.removeGraphics" label="删除嵌入图片" getImage="GetImage" onAction="OnAction" screentip="删除嵌入的图片和图表" supertip="不删除浮动形状。" />
+                        <button id="btnDeleteShapes" label="删除浮动图形" getImage="GetImage" onAction="OnAction" screentip="删除文档中的浮动图形" supertip="删除前会要求确认。" />
+                        <button id="clean.removeHeaderWatermark" label="删除页眉水印" getImage="GetImage" onAction="OnAction" screentip="删除各节页眉中的图形水印" supertip="只处理页眉，不处理正文图形。" />
+                        <button id="clean.removeMessyFormatting" label="清除杂乱格式" getImage="GetImage" onAction="OnAction" screentip="清除直接格式，恢复样式格式" supertip="处理选区，未选中时处理全文。" />
+                        <menuSeparator id="sepClean5" />
+                        <button id="clean.removeHeaders" label="删除页眉" getImage="GetImage" onAction="OnAction" screentip="清空所有节的页眉内容" supertip="删除前会要求确认。" />
+                        <button id="clean.removeFooters" label="删除页脚" getImage="GetImage" onAction="OnAction" screentip="清空所有节的页脚内容" supertip="会同时删除页码，删除前会要求确认。" />
+                    </menu>
+                    <button id="btnRemoveTrailingBlank" label="删表后空页" getImage="GetImage" onAction="OnAction" screentip="压缩表格后的空白页" supertip="将表后空段行距和字号设为 1 磅。" />
+                    <button id="btnRemoveGhost" label="删幽灵字符" getImage="GetImage" onAction="OnAction" screentip="删除零宽字符和不可见字符" supertip="清理从网页复制产生的干扰字符。" />
+                    <button id="btnCustomReplace" label="自定义替换" getImage="GetImage" onAction="OnAction" screentip="按自定义规则批量替换" supertip="在弹窗里逐行设置查找和替换内容，勾选 * 使用通配符；有选区只处理选区。" />
+                </group>
+
+                <group id="grpExport" label="导出与保护">
+                    <separator id="sepGroup8" />
+                    <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" getEnabled="GetEnabled" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >
+                        <button id="btnPdf" label="PDF 副本" onAction="OnAction" screentip="在文档目录生成 PDF 副本" supertip="文件名与原文档相同。" />
+                        <button id="btnDoc" label="DOC 副本" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
+                        <button id="imagecopy.png" label="图片副本" onAction="OnAction" screentip="按页生成图片副本" supertip="格式和清晰度在常规设置中选择，默认使用 WPS 官方 PNG 接口。" />
+                        <button id="btnCurrentPageImage" label="当前页图片" onAction="OnAction" screentip="导出光标所在页为 PNG" supertip="使用 WPS 原生页面导出，约 96 DPI，速度快。" />
+                    </menu>
+                    <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码" supertip="设置限制编辑、打开密码和修改密码。" >
+                        <button id="security.protectDocument" label="限制编辑" getImage="GetImage" onAction="OnAction" screentip="限制文档编辑" supertip="可设置密码，仅允许只读。" />
+                        <button id="security.unprotectDocument" label="取消限制" getImage="GetImage" onAction="OnAction" screentip="取消限制编辑" supertip="需要输入设置的保护密码。" />
+                        <menuSeparator id="sepSec1" />
+                        <button id="security.setOpenPassword" label="设置打开密码" getImage="GetImage" onAction="OnAction" screentip="设置打开文档的密码" supertip="保存文档后生效。" />
+                        <button id="security.clearOpenPassword" label="清除打开密码" getImage="GetImage" onAction="OnAction" screentip="清除打开密码" supertip="需要输入当前密码。" />
+                        <menuSeparator id="sepSec2" />
+                        <button id="security.setWritePassword" label="设置修改密码" getImage="GetImage" onAction="OnAction" screentip="设置修改文档的密码" supertip="不知道密码时可只读打开。" />
+                        <button id="security.clearWritePassword" label="清除修改密码" getImage="GetImage" onAction="OnAction" screentip="清除修改密码" supertip="需要输入当前密码。" />
+                    </menu>
+                </group>
+
+                <group id="grpOptions" label="选项">
+                    <separator id="sepGroup9" />
+                    <menu id="mnuOptions" label="选项" size="large" getImage="GetImage" screentip="设置、朗读与使用说明" supertip="常规设置、朗读、选中当前页、GitHub 使用说明和问题反馈。" >
+                        <button id="btnGeneralSettings" label="常规设置" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
+                        <menuSeparator id="sepOptions1" />
+                        <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" screentip="朗读所选文字或全文" supertip="再次点击可停止。" />
+                        <button id="btnSelectPage" label="选中当前页" getImage="GetImage" onAction="OnAction" screentip="选中当前页内容" supertip="便于对整页执行格式或清理操作。" />
+                        <button id="btnCheckUpdate" label="检查更新" getImage="GetImage" onAction="OnAction" screentip="检查 GitHub 上的新版本" supertip="读取最新 Release；有新版本时打开下载页面。" />
+                        <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" screentip="打开 GitHub 使用说明" supertip="在 GitHub 查看 README 使用说明。" />
+                        <button id="btnFeedback" label="反馈" getImage="GetImage" onAction="OnAction" screentip="提交问题或建议" supertip="打开 GitHub Issues 页面。" />
+                    </menu>
+                </group>
+            </tab>
+        </tabs>
+    </ribbon>
+</customUI>

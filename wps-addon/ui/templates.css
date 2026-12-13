@@ -1,0 +1,72 @@
+.tpl-hint {
+    margin: 0 0 12px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.tpl-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tpl-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--field);
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.tpl-item:hover {
+    background: var(--hover);
+}
+
+.tpl-item.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.tpl-item .tpl-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tpl-item.active .tpl-name {
+    color: var(--accent);
+}
+
+.tpl-badge {
+    flex: none;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--badge-active);
+    color: var(--accent);
+    font-size: 11px;
+    line-height: 18px;
+}
+
+.tpl-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
+}
+
+.tpl-rename {
+    flex: 1;
+    min-width: 0;
+}
+
+.tpl-list + .status {
+    min-height: 18px;
+    margin-top: 10px;
+}

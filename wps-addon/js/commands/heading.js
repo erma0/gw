@@ -1,0 +1,506 @@
+(function (global) {
+    const api = global.GwApi
+    const TEMPLATE_PREFIX = 'XKL_GW_HEADING_L'
+
+    const LEVEL_SPECS = {
+        1: { style: 39, format: '%1、' },
+        2: { style: 39, format: '（%1）' },
+        3: { style: 0, format: '%1.' },
+        4: { style: 0, format: '（%1）' }
+    }
+
+    const NUMBER_PATTERNS = {
+        1: /^[ \t\u3000]*[一二三四五六七八九十百零〇两]+、[ \t\u3000]*/,
+        2: /^[ \t\u3000]*[（(][一二三四五六七八九十百零〇两]+[）)][ \t\u3000]*/,
+        3: /^[ \t\u3000]*\d+(?:[．](?!\d)|、|\.(?!\d))[ \t\u3000]*/,
+        4: /^[ \t\u3000]*[（(]\d+[）)][ \t\u3000]*/
+    }
+
+    const MANUAL_PATTERNS = [
+        {
+            level: 1,
+            regex: /^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)、[ \t\u3000]*/,
+            format: function (space, number) { return space + number + '、' }
+        },
+        {
+            level: 2,
+            regex: /^([ \t\u3000]*)[（(]([一二三四五六七八九十百零〇两]+)[）)][ \t\u3000]*/,
+            format: function (space, number) { return space + '（' + number + '）' }
+        },
+        {
+            level: 3,
+            regex: /^([ \t\u3000]*)(\d+)(?:[．](?!\d)|、|\.(?!\d))[ \t\u3000]*/,
+            format: function (space, number) { return space + number + '.' }
+        },
+        {
+            level: 4,
+            regex: /^([ \t\u3000]*)[（(](\d+)[）)][ \t\u3000]*/,
+            format: function (space, number) { return space + '（' + number + '）' }
+        }
+    ]
+
+    let cachedDoc = null
+    let cachedTemplates = {}
+    let cachedSignatures = {}
+
+    function templateSignature(level) {
+        const spec = LEVEL_SPECS[level]
+        const font = api.FONTS && api.FONTS['title' + level]
+        return [
+            spec.style,
+            spec.format,
+            font ? font.name : '',
+            font ? font.size : '',
+            font && font.bold ? 1 : 0,
+            font && font.italic ? 1 : 0
+        ].join('|')
+    }
+
+    function applyTemplateProps(template, level, includeStartAt) {
+        const spec = LEVEL_SPECS[level]
+        try {
+            const listLevel = template.ListLevels.Item(1)
+            listLevel.NumberStyle = spec.style
+            listLevel.NumberFormat = spec.format
+            listLevel.TrailingCharacter = api.ENUM.trailingNone
+            listLevel.NumberPosition = 0
+            listLevel.TextPosition = 0
+            listLevel.Alignment = 0
+            if (includeStartAt) listLevel.StartAt = 1
+
+            const font = api.FONTS && api.FONTS['title' + level]
+            if (font) {
+                listLevel.Font.Name = font.name
+                listLevel.Font.NameFarEast = font.name
+                listLevel.Font.Size = font.size
+                listLevel.Font.Bold = font.bold ? 1 : 0
+                listLevel.Font.Italic = font.italic ? 1 : 0
+            }
+        } catch (e) {
+            console.warn('设置' + level + '级编号模板失败', e)
+        }
+    }
+
+    function getHeadingTemplate(doc, level) {
+        if (cachedDoc !== doc) {
+            cachedDoc = doc
+            cachedTemplates = {}
+            cachedSignatures = {}
+        }
+
+        const signature = templateSignature(level)
+        if (cachedTemplates[level] && cachedSignatures[level] === signature) {
+            return cachedTemplates[level]
+        }
+
+        const name = TEMPLATE_PREFIX + level
+        const templates = doc.ListTemplates
+
+        for (let i = 1; i <= templates.Count; i++) {
+            const template = templates.Item(i)
+            try {
+                if (template.Name === name) {
+                    applyTemplateProps(template, level, false)
+                    cachedTemplates[level] = template
+                    cachedSignatures[level] = signature
+                    return template
+                }
+            } catch (e) {
+                // 内置模板可能没有可读名称
+            }
+        }
+
+        let template
+        let created = false
+        try {
+            template = templates.Add(true, name)
+            created = true
+        } catch (e) {
+            template = templates.Add(true)
+        }
+        applyTemplateProps(template, level, created)
+        cachedTemplates[level] = template
+        cachedSignatures[level] = signature
+        return template
+    }
+
+    function syncAutoNumberFont(paragraph, level) {
+        try {
+            const template = paragraph.Range.ListFormat.ListTemplate
+            if (!template || template.Name !== TEMPLATE_PREFIX + level) return
+            const font = api.FONTS && api.FONTS['title' + level]
+            const listLevel = template.ListLevels.Item(1)
+            if (font && (listLevel.Font.Name !== font.name || listLevel.Font.Size !== font.size)) {
+                applyTemplateProps(template, level, false)
+            }
+            cachedTemplates[level] = template
+            cachedSignatures[level] = templateSignature(level)
+        } catch (e) { }
+    }
+
+    function hasAutoNumber(paragraph) {
+        try {
+            const format = paragraph.Range.ListFormat
+            const listString = format.ListString
+            if (listString && String(listString).trim()) return true
+            return typeof format.ListType === 'number' && format.ListType > 0
+        } catch (e) {
+            return false
+        }
+    }
+
+    function stripManualNumber(paragraph) {
+        if (hasAutoNumber(paragraph)) return
+        const text = paragraph.Range.Text
+        const info = parseManual(text)
+        if (!info) return
+
+        const doc = api.getDocument()
+        const start = paragraph.Range.Start
+        doc.Range(start, start + info.length).Delete()
+    }
+
+    function setParagraphFont(paragraph, font) {
+        if (!font) return
+        api.setRangeFont(paragraph.Range.Font, font)
+    }
+
+    function applyToRange(range, level) {
+        if (!LEVEL_SPECS[level]) return
+        const doc = api.getDocument()
+        const paragraphs = range.Paragraphs
+
+        for (let i = 1; i <= paragraphs.Count; i++) {
+            stripManualNumber(paragraphs.Item(i))
+        }
+
+        const template = getHeadingTemplate(doc, level)
+
+        let needReset = false
+        for (let i = 1; i <= paragraphs.Count; i++) {
+            const paragraph = paragraphs.Item(i)
+            if (hasAutoNumber(paragraph) && currentLevel(paragraph) !== level) {
+                needReset = true
+                break
+            }
+        }
+        if (needReset) {
+            try { range.ListFormat.RemoveNumbers(1) } catch (e) { }
+        }
+
+        range.ListFormat.ApplyListTemplate(template, true)
+
+        const font = api.FONTS['title' + level]
+        for (let i = 1; i <= paragraphs.Count; i++) {
+            const paragraph = paragraphs.Item(i)
+            setParagraphFont(paragraph, font)
+            paragraph.OutlineLevel = level
+            paragraph.Alignment = 3
+            try {
+                paragraph.CharacterUnitLeftIndent = 0
+                paragraph.LeftIndent = 0
+            } catch (e) { }
+            try {
+                paragraph.CharacterUnitFirstLineIndent = 2
+            } catch (e) { }
+            try {
+                paragraph.Format.SpaceBefore = 0
+                paragraph.Format.SpaceAfter = 0
+            } catch (e) { }
+        }
+    }
+
+    function setLevel(level) {
+        if (!LEVEL_SPECS[level]) return
+        api.withBulk('设置' + level + '级标题', function () {
+            applyToRange(api.getSelection().Range, level)
+        })
+    }
+
+    function currentLevel(paragraph) {
+        let outline = 0
+        try { outline = paragraph.OutlineLevel } catch (e) { }
+        if (outline >= 1 && outline <= 4) return outline
+
+        const text = paragraph.Range.Text || ''
+        for (let level = 1; level <= 4; level++) {
+            if (NUMBER_PATTERNS[level].test(text)) return level
+        }
+        return 0
+    }
+
+    function changeLevel(delta) {
+        const selection = api.getSelection()
+        const first = selection.Paragraphs.Item(1)
+        const base = currentLevel(first)
+
+        if (!base) {
+            api.notify('当前段落不是标题，无法调整级别')
+            return
+        }
+
+        const target = Math.max(1, Math.min(4, base + delta))
+        if (target === base) {
+            api.notify('当前已是' + base + '级标题')
+            return
+        }
+        setLevel(target)
+    }
+
+    function parseManual(text) {
+        for (let i = 0; i < MANUAL_PATTERNS.length; i++) {
+            const pattern = MANUAL_PATTERNS[i]
+            const match = text.match(pattern.regex)
+            if (match) {
+                return {
+                    level: pattern.level,
+                    space: match[1] || '',
+                    number: match[2],
+                    length: match[0].length,
+                    format: pattern.format
+                }
+            }
+        }
+        return null
+    }
+
+    function replaceParagraphPrefix(paragraph, length, text) {
+        const start = paragraph.Range.Start
+        api.getDocument().Range(start, start + length).Text = text
+    }
+
+    function replacePrefixInXml(paragraph, length, text) {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.textNodes !== 'function') return false
+        const nodes = xml.textNodes(paragraph)
+        if (!nodes.length) return false
+        const firstText = nodes[0].textContent || ''
+        // 前缀跨越制表符或拆到多个 run 时，不强行拼，交给旧路径
+        const original = xml.paragraphText(paragraph)
+        if (!original.slice(0, length) || firstText.indexOf(original.slice(0, length)) !== 0) return false
+        let remaining = length
+        let first = true
+        for (let i = 0; i < nodes.length && remaining > 0; i++) {
+            const nodeText = nodes[i].textContent || ''
+            if (remaining >= nodeText.length) {
+                nodes[i].textContent = first ? text : ''
+                remaining -= nodeText.length
+                first = false
+            } else {
+                nodes[i].textContent = (first ? text : '') + nodeText.slice(remaining)
+                remaining = 0
+                first = false
+            }
+        }
+        return remaining === 0
+    }
+
+    function correctNumbersXml() {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function') return null
+        const started = Date.now()
+        try {
+            const session = xml.open()
+            if (xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) {
+                api.perfLog('标题编号修正', 0, 'XML跳过 risky')
+                return null
+            }
+            const paragraphs = xml.paragraphs(session, true)
+            let changed = 0
+            let autoSkipped = 0
+            for (let i = 0; i < paragraphs.length; i++) {
+                const paragraph = paragraphs[i]
+                if (xml.hasNumbering(paragraph)) {
+                    autoSkipped++
+                    continue
+                }
+                const text = xml.paragraphText(paragraph)
+                const fixed = normalizeManualNumber(text)
+                if (!fixed || fixed.text === text.slice(0, fixed.length)) continue
+                if (!replacePrefixInXml(paragraph, fixed.length, fixed.text)) return null
+                changed++
+            }
+            if (!changed) return { changed: 0, autoSkipped: autoSkipped }
+            const expected = xml.fullText(session.documentNode)
+            xml.markDirty(session)
+            xml.write(session, expected, { formatSample: 5 })
+            api.perfLog('标题编号修正', Date.now() - started,
+                'XML changed=' + changed + ' auto=' + autoSkipped)
+            return { changed: changed, autoSkipped: autoSkipped }
+        } catch (e) {
+            if (e && e.fatal) throw e
+            api.perfLog('标题编号修正回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        }
+    }
+
+    function chineseToNumber(text) {
+        if (/^\d+$/.test(text)) return Number(text)
+        const digits = { '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+        let total = 0
+        let section = 0
+        let number = 0
+
+        for (let i = 0; i < text.length; i++) {
+            const ch = text.charAt(i)
+            if (digits[ch] !== undefined) {
+                number = digits[ch]
+            } else if (ch === '十') {
+                section += (number || 1) * 10
+                number = 0
+            } else if (ch === '百') {
+                section += (number || 1) * 100
+                number = 0
+            }
+        }
+        total += section + number
+        return total
+    }
+
+    function numberToChinese(value) {
+        const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
+        if (value <= 10) return value === 10 ? '十' : digits[value]
+        if (value < 20) return '十' + digits[value % 10]
+        if (value < 100) {
+            const tens = Math.floor(value / 10)
+            const ones = value % 10
+            return digits[tens] + '十' + (ones ? digits[ones] : '')
+        }
+        return String(value)
+    }
+
+    function convertNumberForLevel(number, targetLevel) {
+        const value = chineseToNumber(number)
+        if (!value || value < 1) return number
+        return targetLevel <= 2 ? numberToChinese(value) : String(value)
+    }
+
+    function changeManualLevel(delta) {
+        const paragraphs = api.getSelection().Paragraphs
+        let changed = 0
+
+        api.withBulk('调整标题编号', function () {
+            for (let i = paragraphs.Count; i >= 1; i--) {
+                const paragraph = paragraphs.Item(i)
+                if (hasAutoNumber(paragraph)) continue
+                const info = parseManual(paragraph.Range.Text)
+                if (!info) continue
+
+                const target = Math.max(1, Math.min(4, info.level + delta))
+                if (target === info.level) continue
+                const number = convertNumberForLevel(info.number, target)
+                const next = MANUAL_PATTERNS[target - 1].format(info.space, number)
+                replaceParagraphPrefix(paragraph, info.length, next)
+                changed++
+            }
+        })
+
+        if (!changed) api.notify('未找到可调整的手工标题编号')
+    }
+
+    function normalizeManualNumber(text) {
+        let match = text.match(/^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)[．.。，,][ \t\u3000]*/)
+        if (match) return { length: match[0].length, text: match[1] + match[2] + '、' }
+
+        match = text.match(/^([ \t\u3000]*)[（(]([一二三四五六七八九十百零〇两]+)[）)][、，,．.]?[ \t\u3000]*/)
+        if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
+
+        match = text.match(/^([ \t\u3000]*)(\d+)[、。．][ \t\u3000]*(?!\d)/)
+        if (match) return { length: match[0].length, text: match[1] + match[2] + '.' }
+
+        match = text.match(/^([ \t\u3000]*)[（(](\d+)[）)][、，,．.]?[ \t\u3000]*/)
+        if (match) return { length: match[0].length, text: match[1] + '（' + match[2] + '）' }
+
+        return null
+    }
+
+    function correctNumbers() {
+        if (!confirm('将检查并修正全文中的手工标题编号，是否继续？')) return
+
+        const xmlResult = correctNumbersXml()
+        if (xmlResult) {
+            if (!xmlResult.changed) {
+                api.notify(xmlResult.autoSkipped
+                    ? '未发现需要修正的手工编号，自动编号由列表模板控制'
+                    : '未发现需要修正的编号')
+            } else {
+                api.notify('已修正 ' + xmlResult.changed + ' 处标题编号')
+            }
+            return
+        }
+
+        const doc = api.getDocument()
+        let changed = 0
+        let autoSkipped = 0
+
+        function work() {
+            api.withBulk('标题编号修正', function () {
+                const paragraphs = doc.Paragraphs
+                for (let i = paragraphs.Count; i >= 1; i--) {
+                    const paragraph = paragraphs.Item(i)
+                    if (hasAutoNumber(paragraph)) {
+                        autoSkipped++
+                        continue
+                    }
+
+                    const text = paragraph.Range.Text
+                    const fixed = normalizeManualNumber(text)
+                    if (!fixed || fixed.text === text.slice(0, fixed.length)) continue
+                    replaceParagraphPrefix(paragraph, fixed.length, fixed.text)
+                    changed++
+                }
+            })
+            return {
+                summary: changed
+                    ? '修正 ' + changed + ' 处'
+                    : (autoSkipped ? '未发现需要修正的手工编号' : '未发现需要修正的编号')
+            }
+        }
+
+        const total = doc.Paragraphs.Count || 0
+        if (api.runTask && total > 200) {
+            return api.runTask({
+                title: '标题编号修正',
+                total: total,
+                delay: 0,
+                cancelable: false,
+                doneText: '标题编号修正完成',
+                work: work
+            })
+        }
+
+        work()
+        if (!changed) {
+            api.notify(autoSkipped
+                ? '未发现需要修正的手工编号，自动编号由列表模板控制'
+                : '未发现需要修正的编号')
+        }
+    }
+
+    function promote() {
+        const first = api.getSelection().Paragraphs.Item(1)
+        if (!hasAutoNumber(first) && parseManual(first.Range.Text)) {
+            changeManualLevel(-1)
+            return
+        }
+        changeLevel(-1)
+    }
+
+    function demote() {
+        const first = api.getSelection().Paragraphs.Item(1)
+        if (!hasAutoNumber(first) && parseManual(first.Range.Text)) {
+            changeManualLevel(1)
+            return
+        }
+        changeLevel(1)
+    }
+
+    global.GwHeading = {
+        setLevel: setLevel,
+        applyToRange: applyToRange,
+        promote: promote,
+        demote: demote,
+        syncAutoNumberFont: syncAutoNumberFont,
+        correctNumbers: correctNumbers
+    }
+})(window)

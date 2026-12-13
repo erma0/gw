@@ -1,0 +1,1050 @@
+(function (global) {
+    const api = global.GwApi
+
+    const DEFAULT_RULES = [
+        {
+            id: 'title', name: '文件标题', builtin: true, enabled: true,
+            matchType: 'firstParagraph', pattern: '', fontRole: 'title',
+            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'title1', name: '一级标题', builtin: true, enabled: true,
+            matchType: 'regex', pattern: '^[一二三四五六七八九十百零〇两]+、', fontRole: 'title1',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'title2', name: '二级标题', builtin: true, enabled: true,
+            matchType: 'regex', pattern: '^[（(][一二三四五六七八九十百零〇两]+[）)]', fontRole: 'title2',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'title3', name: '三级标题', builtin: true, enabled: true,
+            matchType: 'regex', pattern: '^\\d+(?:[．](?!\\d)|、|\\.(?!\\d))', fontRole: 'title3',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'title4', name: '四级标题', builtin: true, enabled: true,
+            matchType: 'regex', pattern: '^[（(]\\d+[）)]', fontRole: 'title4',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'body', name: '正文', builtin: true, enabled: true,
+            matchType: 'fallback', pattern: '', fontRole: 'body',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        }
+    ]
+
+    const STYLE_NAMES = {
+        title: '公文:标题',
+        title1: '公文:1级标题',
+        title2: '公文:2级标题',
+        title3: '公文:3级标题',
+        title4: '公文:4级标题',
+        body: '公文:正文(缩进)'
+    }
+
+    function clone(value) {
+        return JSON.parse(JSON.stringify(value))
+    }
+
+    let regexCache = Object.create(null)
+
+    function compileRegex(pattern) {
+        if (Object.prototype.hasOwnProperty.call(regexCache, pattern)) return regexCache[pattern]
+        const regex = new RegExp(pattern)
+        regexCache[pattern] = regex
+        return regex
+    }
+
+    function defaultsById(id) {
+        return DEFAULT_RULES.find(function (rule) { return rule.id === id })
+    }
+
+    function normalizeRule(rule) {
+        const defaults = rule.id ? defaultsById(rule.id) : null
+        const merged = Object.assign({}, defaults || {}, rule)
+        merged.paragraph = Object.assign({}, defaults ? defaults.paragraph : {}, rule.paragraph || {})
+        if (merged.paragraph.spaceBefore === undefined) merged.paragraph.spaceBefore = 0
+        if (merged.paragraph.spaceAfter === undefined) merged.paragraph.spaceAfter = 0
+        merged.enabled = merged.enabled !== false
+        merged.builtin = !!(defaults ? defaults.builtin : merged.builtin)
+        return merged
+    }
+
+    const RULES_VERSION = 3
+
+    function getRules() {
+        const settings = GwSettings.get()
+        let changed = false
+
+        if (!Array.isArray(settings.rules) || settings.rules.length === 0) {
+            settings.rules = clone(DEFAULT_RULES)
+            changed = true
+        }
+
+        DEFAULT_RULES.forEach(function (rule) {
+            if (!settings.rules.some(function (item) { return item.id === rule.id })) {
+                settings.rules.push(clone(rule))
+                changed = true
+            }
+        })
+
+        const rulesVersion = settings.rulesVersion || 1
+        if (rulesVersion < 2) {
+            settings.rules.forEach(function (rule) {
+                if (/^title[1-4]$/.test(rule.id) && rule.paragraph && rule.paragraph.firstLineIndent === 0) {
+                    rule.paragraph.firstLineIndent = 2
+                }
+            })
+        }
+        if (rulesVersion < 3) {
+            settings.rules.forEach(function (rule) {
+                if (!/^(title[1-4]|body)$/.test(rule.id) || !rule.paragraph) return
+                if (rule.paragraph.alignment === 0) rule.paragraph.alignment = 3
+                if (rule.paragraph.spaceBefore === undefined) rule.paragraph.spaceBefore = 0
+                if (rule.paragraph.spaceAfter === undefined) rule.paragraph.spaceAfter = 0
+            })
+        }
+        if (rulesVersion < RULES_VERSION) {
+            settings.rulesVersion = RULES_VERSION
+            changed = true
+        }
+
+        if (changed) GwSettings.save(settings)
+        return settings.rules.map(normalizeRule)
+    }
+
+    function saveRules(rules) {
+        const settings = GwSettings.get()
+        settings.rules = clone(rules)
+        GwSettings.save(settings)
+        regexCache = Object.create(null)
+        fontWarningShown = false
+    }
+
+    function resolveFont(rule) {
+        if (rule.fontRole && rule.fontRole !== 'custom') return GwSettings.get().fonts[rule.fontRole]
+        return rule.font
+    }
+
+    function applyRule(rule, paragraph, paragraphOnly) {
+        if (!paragraphOnly) {
+            const font = resolveFont(rule)
+            if (font) {
+                if (api.setRangeFont) {
+                    api.setRangeFont(paragraph.Range.Font, font)
+                } else {
+                    const rangeFont = paragraph.Range.Font
+                    rangeFont.Name = font.name
+                    rangeFont.NameFarEast = font.name
+                    rangeFont.Size = font.size
+                    rangeFont.Bold = font.bold ? 1 : 0
+                    rangeFont.Italic = font.italic ? 1 : 0
+                }
+            }
+        }
+
+        const format = rule.paragraph || {}
+        if (typeof format.alignment === 'number') paragraph.Alignment = format.alignment
+        if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {
+            try {
+                paragraph.CharacterUnitLeftIndent = 0
+                paragraph.LeftIndent = 0
+            } catch (e) { }
+        }
+        if (typeof format.firstLineIndent === 'number') {
+            paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
+            if (format.firstLineIndent === 0) {
+                try { paragraph.FirstLineIndent = 0 } catch (e) { }
+            }
+        }
+        if (typeof format.outlineLevel === 'number') paragraph.OutlineLevel = format.outlineLevel
+        try {
+            if (typeof format.spaceBefore === 'number') paragraph.Format.SpaceBefore = format.spaceBefore
+            if (typeof format.spaceAfter === 'number') paragraph.Format.SpaceAfter = format.spaceAfter
+        } catch (e) { }
+        if (format.lineSpacingRule !== undefined) paragraph.Format.LineSpacingRule = format.lineSpacingRule
+        if (format.lineSpacing !== undefined) paragraph.Format.LineSpacing = format.lineSpacing
+    }
+
+    function matches(rule, text) {
+        if (rule.matchType === 'fallback') return true
+        if (rule.matchType !== 'regex' || !rule.pattern) return false
+        try {
+            return compileRegex(rule.pattern).test(text)
+        } catch (e) {
+            console.warn('排版规则正则无效：' + rule.name, e)
+            return false
+        }
+    }
+
+    const HEADING_MAX_LENGTH = 50
+
+    function getParagraphInfo(paragraph) {
+        const text = paragraph.Range.Text.replace(/[\r\u0007]/g, '').trim()
+        let listString = ''
+        try {
+            listString = String(paragraph.Range.ListFormat.ListString || '')
+                .replace(/[\r\u0007\t]/g, '')
+                .trim()
+        } catch (e) {
+            // 非列表段落读取 ListString 可能报错
+        }
+        return {
+            text: text,
+            listString: listString,
+            full: (listString + text).trim()
+        }
+    }
+
+    function isHeadingMatch(rule, text) {
+        if (!/^title[1-4]$/.test(rule.fontRole || '')) return true
+        let plain = text
+        if (rule.pattern) {
+            try { plain = text.replace(compileRegex(rule.pattern), '') } catch (e) { }
+        }
+        if (plain.length > HEADING_MAX_LENGTH) return false
+        if (plain.indexOf('。') >= 0) return false
+        return true
+    }
+
+    const CN_ORDINAL = /^[（(]?[一二三四五六七八九十百零〇两]+[）)、]/
+
+    function isTitleCandidate(info) {
+        if (CN_ORDINAL.test(info.listString) || CN_ORDINAL.test(info.text)) return false
+        if (!info.text || info.text.length > 60) return false
+        return !/[。；;，,：:！!？?]$/.test(info.text)
+    }
+
+    function detectRule(rules, info, isFirstContent, selectionOnly) {
+        let matched = null
+
+        if (!selectionOnly && isFirstContent) {
+            const titleRule = rules.find(function (rule) { return rule.matchType === 'firstParagraph' })
+            if (titleRule && isTitleCandidate(info)) matched = titleRule
+        }
+        if (!matched) {
+            matched = rules.find(function (rule) {
+                return rule.matchType === 'regex' && matches(rule, info.full) && isHeadingMatch(rule, info.full)
+            })
+        }
+        if (!matched) {
+            matched = rules.find(function (rule) { return rule.matchType === 'fallback' })
+        }
+        return matched
+    }
+
+    function isWholeDocument(selection, doc) {
+        try {
+            const content = doc.Content
+            return selection.Start <= content.Start + 1 && selection.End >= content.End - 2
+        } catch (e) {
+            return false
+        }
+    }
+
+    let fontWarningShown = false
+
+    function checkMissingFonts(rules) {
+        if (fontWarningShown) return true
+
+        const list = rules || getRules().filter(function (rule) { return rule.enabled !== false })
+        const names = []
+        list.forEach(function (rule) {
+            const font = resolveFont(rule)
+            if (font && font.name && names.indexOf(font.name) < 0) names.push(font.name)
+        })
+
+        const installed = {}
+        try {
+            const names = typeof api.getInstalledFonts === 'function' ? api.getInstalledFonts() : null
+            if (names) {
+                names.forEach(function (name) { installed[name.toLowerCase()] = true })
+            } else {
+                const fontNames = api.getApp().FontNames
+                for (let i = 1; i <= fontNames.Count; i++) {
+                    installed[String(fontNames.Item(i)).toLowerCase()] = true
+                }
+            }
+        } catch (e) {
+            return true
+        }
+        if (!Object.keys(installed).length) return true
+
+        const missing = names.filter(function (name) {
+            return !installed[name.toLowerCase()]
+        })
+        if (!missing.length) {
+            fontWarningShown = true
+            return true
+        }
+
+        const ok = confirm('以下字体未安装，排版后会由系统替代显示：\n' +
+            missing.join('、') + '\n\n建议安装后再排版。是否继续？')
+        if (ok) fontWarningShown = true
+        return ok
+    }
+
+    function applyBuiltin(id) {
+        const rule = getRules().find(function (item) { return item.id === id })
+        if (!rule) return
+        if (!checkMissingFonts([rule])) return
+
+        api.withBulk('套用规则：' + rule.name, function () {
+            const paragraphs = api.getSelection().Paragraphs
+            for (let i = 1; i <= paragraphs.Count; i++) {
+                const paragraph = paragraphs.Item(i)
+                if (id === 'body' || id === 'title') {
+                    try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                }
+                applyRule(rule, paragraph)
+            }
+        })
+    }
+
+    function getOrCreateStyle(doc, name) {
+        try {
+            return { style: doc.Styles.Item(name), created: false }
+        } catch (e) {
+            return { style: doc.Styles.Add(name, 1), created: true }
+        }
+    }
+
+    function setStyleFont(style, font, general) {
+        if (!font) return
+        style.Font.NameFarEast = font.name
+        general = general || {}
+        if (general.latinFont) {
+            try { style.Font.NameAscii = general.latinFont } catch (e) { }
+            try { style.Font.NameOther = general.latinFont } catch (e) { }
+        }
+        style.Font.Size = font.size
+        style.Font.Bold = font.bold ? 1 : 0
+        style.Font.Italic = font.italic ? 1 : 0
+        try { style.BaseStyle = -1 } catch (e) { }
+    }
+
+    function normalizeBool(value) {
+        return value === true || value === -1 || value === 1
+    }
+
+    function styleSpecs(fonts) {
+        const justify = api.ENUM.alignJustify
+        const center = api.ENUM.alignCenter
+        return [
+            {
+                name: STYLE_NAMES.title, font: fonts.title,
+                paragraph: { alignment: center, firstLineIndent: 0, leftIndent: 0 }
+            },
+            {
+                name: STYLE_NAMES.title1, font: fonts.title1, heading: 1,
+                numberStyle: 39, numberFormat: '%1、',
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
+            },
+            {
+                name: STYLE_NAMES.title2, font: fonts.title2, heading: 2,
+                numberStyle: 39, numberFormat: '（%1）',
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
+            },
+            {
+                name: STYLE_NAMES.title3, font: fonts.title3, heading: 3,
+                numberStyle: 0, numberFormat: '%1.',
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
+            },
+            {
+                name: STYLE_NAMES.title4, font: fonts.title4, heading: 4,
+                numberStyle: 0, numberFormat: '（%1）',
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
+            },
+            {
+                name: '公文:正文', font: fonts.body,
+                paragraph: { alignment: justify, firstLineIndent: 0 }
+            },
+            {
+                name: STYLE_NAMES.body, font: fonts.body,
+                paragraph: { alignment: justify, firstLineIndent: 2 }
+            }
+        ]
+    }
+
+    function styleHasNumbering(style) {
+        try {
+            return !!style.ListTemplate && Number(style.ListLevelNumber) > 0
+        } catch (e) {
+            return false
+        }
+    }
+
+    function inspectStyle(style, spec, general) {
+        const issues = []
+        const font = spec.font
+        if (font) {
+            if (font.name) {
+                try { if (style.Font.NameFarEast !== font.name) issues.push('字体') } catch (e) { }
+            }
+            if (font.size) {
+                try {
+                    const size = Number(style.Font.Size)
+                    if (Number.isFinite(size) && Math.abs(size - font.size) > 0.1) issues.push('字号')
+                } catch (e) { }
+            }
+            try { if (normalizeBool(style.Font.Bold) !== !!font.bold) issues.push('加粗') } catch (e) { }
+            try { if (normalizeBool(style.Font.Italic) !== !!font.italic) issues.push('斜体') } catch (e) { }
+            if (general && general.latinFont) {
+                try { if (style.Font.NameAscii !== general.latinFont) issues.push('西文字体') } catch (e) { }
+                try { if (style.Font.NameOther !== general.latinFont) issues.push('西文字体') } catch (e) { }
+            }
+        }
+
+        const p = spec.paragraph || {}
+        const pf = style.ParagraphFormat
+        if (p.alignment !== undefined) {
+            try { if (pf.Alignment !== p.alignment) issues.push('对齐') } catch (e) { }
+        }
+        if (p.firstLineIndent !== undefined) {
+            try { if (pf.CharacterUnitFirstLineIndent !== p.firstLineIndent) issues.push('首行缩进') } catch (e) { }
+        }
+        if (p.leftIndent !== undefined) {
+            try { if (pf.CharacterUnitLeftIndent !== p.leftIndent) issues.push('左缩进') } catch (e) { }
+        }
+        if (p.outlineLevel !== undefined) {
+            try { if (pf.OutlineLevel !== p.outlineLevel) issues.push('大纲级别') } catch (e) { }
+        }
+        if (p.spaceBefore !== undefined) {
+            try { if (pf.SpaceBefore !== p.spaceBefore) issues.push('段前') } catch (e) { }
+        }
+        if (p.spaceAfter !== undefined) {
+            try { if (pf.SpaceAfter !== p.spaceAfter) issues.push('段后') } catch (e) { }
+        }
+        if (spec.heading) {
+            if (!styleHasNumbering(style)) issues.push('编号')
+        }
+        return issues
+    }
+
+    function ensureHeadingNumbering(doc, style, spec, font) {
+        if (!spec.heading) return false
+        if (styleHasNumbering(style)) return false
+        const template = doc.ListTemplates.Add(false)
+        const level = template.ListLevels.Item(1)
+        level.NumberStyle = spec.numberStyle
+        level.NumberFormat = spec.numberFormat
+        level.TrailingCharacter = 2
+        level.TextPosition = 0
+        level.NumberPosition = 0
+        if (font) {
+            level.Font.Name = font.name
+            level.Font.NameFarEast = font.name
+            level.Font.Size = font.size
+            level.Font.Bold = font.bold ? 1 : 0
+            level.Font.Italic = font.italic ? 1 : 0
+        }
+        style.LinkToListTemplate(template)
+        return true
+    }
+
+    function applyStyleSpec(doc, style, spec, general) {
+        setStyleFont(style, spec.font, general)
+        const p = spec.paragraph || {}
+        const pf = style.ParagraphFormat
+        if (p.alignment !== undefined) { try { pf.Alignment = p.alignment } catch (e) { } }
+        if (p.firstLineIndent !== undefined) { try { pf.CharacterUnitFirstLineIndent = p.firstLineIndent } catch (e) { } }
+        if (p.leftIndent !== undefined) { try { pf.CharacterUnitLeftIndent = p.leftIndent } catch (e) { } }
+        if (p.outlineLevel !== undefined) { try { pf.OutlineLevel = p.outlineLevel } catch (e) { } }
+        if (p.spaceBefore !== undefined) { try { pf.SpaceBefore = p.spaceBefore } catch (e) { } }
+        if (p.spaceAfter !== undefined) { try { pf.SpaceAfter = p.spaceAfter } catch (e) { } }
+        ensureHeadingNumbering(doc, style, spec, spec.font)
+    }
+
+    function ensureDocumentStyles() {
+        const doc = api.getDocument()
+        const settings = api.getSettings()
+        const fonts = settings.fonts
+        const general = settings.general || {}
+        const specs = styleSpecs(fonts)
+        const result = { created: 0, repaired: 0, checked: specs.length, changed: false }
+
+        specs.forEach(function (spec) {
+            const item = getOrCreateStyle(doc, spec.name)
+            const issues = item.created ? ['新建'] : inspectStyle(item.style, spec, general)
+            if (item.created) result.created++
+            if (issues.length) {
+                applyStyleSpec(doc, item.style, spec, general)
+                if (!item.created) result.repaired++
+                result.changed = true
+            }
+        })
+
+        return result.changed ? result : null
+    }
+
+    function showStylePane() {
+        const app = api.getApp()
+        let shown = false
+        try {
+            const pane = app.TaskPanes.Item(api.ENUM.taskPaneFormatting)
+            if (pane) {
+                pane.Visible = true
+                shown = true
+            }
+        } catch (e) { }
+        if (!shown) {
+            try {
+                const bars = app.CommandBars
+                if (bars && typeof bars.ExecuteMso === 'function') {
+                    bars.ExecuteMso('StylesPane')
+                }
+            } catch (e) { }
+        }
+        try { app.ShowStylePreviews = true } catch (e) { }
+    }
+
+    function createDocumentStyles() {
+        let result = null
+        api.withBulk('创建公文样式', function () {
+            result = ensureDocumentStyles()
+        })
+        showStylePane()
+        if (result) {
+            api.notify('已创建 ' + result.created + ' 个、校正 ' + result.repaired + ' 个公文样式')
+        }
+    }
+
+    let formatRunning = false
+
+    // fullFormatAsync 的结果映射到进度窗终态，避免“跳过/中止”都显示成完成
+    function describeFormatResult(result) {
+        if (result && result.skipped) return { state: 'skipped', text: '文档已是目标格式，未写回' }
+        if (result && result.aborted) return { state: 'aborted', text: '排版已中止：文档内容发生变化' }
+        if (result && result.cancelled) {
+            if (result.reason === 'complex-field') {
+                return { state: 'aborted', text: '已取消：请先删除目录/交叉引用/题注域后再试' }
+            }
+            return { state: 'cancelled', cancelText: '排版已取消' }
+        }
+        return { state: 'done', summary: (result && result.summary) || '', doneText: '排版完成' }
+    }
+
+    function openFullFormat() {
+        if (formatRunning) {
+            api.notify('正在排版，请稍候')
+            return
+        }
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+        if (!checkMissingFonts(rules)) return
+
+        const startedAt = Date.now()
+        formatRunning = true
+        api.runTask({
+            title: '一键排版',
+            total: 1,
+            delay: 1500,
+            modal: false,
+            doneText: '排版完成',
+            cancelText: '排版已取消',
+            work: function (ctx) {
+                return fullFormatAsync({
+                    skipFontCheck: true,
+                    onProgress: ctx.update,
+                    shouldCancel: ctx.isCancelled
+                })
+            },
+            describe: describeFormatResult
+        }).then(function (result) {
+            formatRunning = false
+            // 1.5 秒内结束的任务不会开进度窗，异常终态在标题栏补一句
+            if (!result || Date.now() - startedAt >= 1500) return
+            const view = describeFormatResult(result)
+            if (view.state === 'done' || view.state === 'cancelled') return
+            if (!view.text) return
+            if (api.notifyQuick) api.notifyQuick(view.text)
+            else api.notify(view.text)
+        }, function () {
+            formatRunning = false
+        })
+    }
+
+    // paragraphs：document.xml 里的段落节点；wpsIndexes：各节点在 WPS Paragraphs 里的 1 基序号
+    // （表格行末会被 WPS 多算一段，二者不完全等同）；expectedCount：WPS 侧应有的段落总数。
+    function readNumberingListStrings(doc, paragraphs, hasNumbering, wpsIndexes, expectedCount) {
+        const result = { map: Object.create(null), numbered: 0, error: '' }
+        if (!paragraphs || !paragraphs.length || typeof hasNumbering !== 'function') return result
+        const indexes = []
+        for (let i = 0; i < paragraphs.length; i++) {
+            if (hasNumbering(paragraphs[i])) indexes.push(i)
+        }
+        if (!indexes.length) return result
+        const total = expectedCount || paragraphs.length
+        let comCount = 0
+        try { comCount = Number(doc.Paragraphs.Count) || 0 } catch (e) {
+            result.error = 'numbering-count-unavailable'
+            return result
+        }
+        // WordOpenXML 段落与 WPS Paragraphs 必须一一对应，否则编号会错位
+        if (comCount !== total) {
+            result.error = 'numbering-count-mismatch:' + total + '/' + comCount
+            return result
+        }
+        for (let i = 0; i < indexes.length; i++) {
+            const index = indexes[i]
+            const wpsIndex = wpsIndexes ? wpsIndexes[index] : index + 1
+            if (!wpsIndex) {
+                result.error = 'numbering-index-missing:' + index
+                return result
+            }
+            try {
+                const value = String(doc.Paragraphs.Item(wpsIndex).Range.ListFormat.ListString || '')
+                    .replace(/[\r\u0007\t]/g, '').trim()
+                if (value) result.map[index] = value
+            } catch (e) {
+                result.error = 'numbering-list-read:' + index
+                return result
+            }
+        }
+        result.numbered = indexes.length
+        return result
+    }
+
+    async function tryFullFormatXml(options) {
+        const opts = options || {}
+        if (opts.selectionOnly || !global.GwDocXml || typeof global.DOMParser !== 'function') return null
+        const rules = opts.rules || []
+        const settings = opts.settings || GwSettings.get()
+        const includeTables = settings.rulesIncludeTables === true
+        const shouldCancel = typeof opts.shouldCancel === 'function' ? opts.shouldCancel : null
+        const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
+        const latinFont = (settings.general && settings.general.latinFont) || ''
+        const started = Date.now()
+        let session = null
+        const openStarted = Date.now()
+        try {
+            session = global.GwDocXml.open()
+        } catch (e) {
+            console.warn('XML 快路径不可用，回退逐段排版', e)
+            if (api.perfLog) api.perfLog('XML排版回退', 0, 'open:' + ((e && e.message) || e))
+            return null
+        }
+        const readMs = Date.now() - openStarted
+        const doc = api.getDocument()
+        let restoreTrack = false
+        let trackPolicy = 'off'
+
+        function fallback(reason) {
+            if (api.perfLog) api.perfLog('XML排版回退', 0, reason)
+            return null
+        }
+
+        try {
+            if (global.GwDocXml.hasRiskyMarkup(session, {
+                allowRevisions: true,
+                allowComments: true,
+                allowFields: true,
+                allowDrawings: true
+            })) return fallback('risky-markup')
+            const fieldTypes = global.GwDocXml.complexFieldTypes(session)
+            if (fieldTypes.length) {
+                const proceed = confirm('检测到目录/交叉引用/题注域：' + fieldTypes.join('、') +
+                    '。\n\n快速排版不会重建这些域，可能影响域结果。\n\n' +
+                    '确定=仍然继续；取消=先返回，删除或转静态后再试。')
+                if (!proceed) {
+                    if (api.perfLog) api.perfLog('XML排版取消', 0, 'complex-field:' + fieldTypes.join(','))
+                    return { cancelled: true, reason: 'complex-field', fields: fieldTypes }
+                }
+            }
+            if (doc.TrackRevisions === true) {
+                const closeTrack = confirm('文档正在跟踪修订。\n\n' +
+                    '确定=临时关闭修订跟踪，执行快速排版（完成后恢复原设置）\n' +
+                    '取消=保留修订跟踪，直接执行快速排版（会新增一条修订记录）\n\n' +
+                    '是否关闭修订跟踪？')
+                if (closeTrack) {
+                    try {
+                        doc.TrackRevisions = false
+                        restoreTrack = true
+                        trackPolicy = 'off'
+                    } catch (e) {
+                        if (api.perfLog) api.perfLog('XML排版回退', 0, 'track-locked:' + ((e && e.message) || e))
+                        return fallback('track-locked')
+                    }
+                } else {
+                    trackPolicy = 'keep'
+                }
+            }
+            const allParagraphs = global.GwDocXml.paragraphs(session, true)
+            const paragraphs = includeTables ? allParagraphs : global.GwDocXml.paragraphs(session, false)
+            if (!paragraphs.length) return fallback('empty')
+            const indexByParagraph = new WeakMap()
+            for (let i = 0; i < allParagraphs.length; i++) {
+                allParagraphs[i].__gwIndex = i
+                indexByParagraph.set(allParagraphs[i], i)
+            }
+            // WPS 的 Paragraphs 在每个表格行末多算一段，按段落流算出各自的 WPS 序号，
+            // 否则文档带表格时编号会整体错位、numberTargets 也会指错段。
+            const wpsIndex = []
+            const stream = global.GwDocXml.paragraphStream(session.documentNode, true)
+            for (let i = 0; i < stream.length; i++) {
+                if (stream[i]) wpsIndex.push(i + 1)
+            }
+            if (wpsIndex.length !== allParagraphs.length) return fallback('paragraph-index-desync')
+            const numbering = readNumberingListStrings(doc, allParagraphs, global.GwDocXml.hasNumbering,
+                wpsIndex, stream.length)
+            if (numbering.error) return fallback(numbering.error)
+            const listStrings = numbering.map
+            const numberTargets = []
+
+            let firstContentHandled = false
+            let counts = {}
+            let done = 0
+            const applyStarted = Date.now()
+            for (let i = 0; i < paragraphs.length; i++) {
+                if (shouldCancel && (i === 0 || i % 200 === 0) && shouldCancel()) {
+                    return { cancelled: true }
+                }
+                // 每 500 段让出一帧，长文档下进度窗不会冻住；让出期间文档被改动就放弃 XML 路径
+                if (i > 0 && i % 500 === 0) {
+                    await new Promise(function (resolve) { setTimeout(resolve, 0) })
+                    let liveText = ''
+                    try { liveText = global.GwDocXml.normalizeText(doc.Content.Text) } catch (e) { liveText = '' }
+                    if (liveText && liveText !== global.GwDocXml.normalizeText(session.textBefore)) {
+                        return fallback('edited-during-yield')
+                    }
+                }
+                const paragraph = paragraphs[i]
+                const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()
+                if (!text) continue
+                const gwIndex = indexByParagraph.get(paragraph)
+                const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')
+                const info = { text: text, listString: listString, full: (listString + text).trim() }
+                const matched = detectRule(rules, info, !firstContentHandled, false)
+                firstContentHandled = true
+                if (!matched) continue
+                counts[matched.name] = (counts[matched.name] || 0) + 1
+
+                const autoNumber = matched.autoNumber === undefined
+                    ? settings.rulesAutoNumber
+                    : matched.autoNumber !== false
+                if (autoNumber && /^title[1-4]$/.test(matched.id)) {
+                    const alreadyNumbered = !!info.listString || matches(matched, info.text)
+                    if (!alreadyNumbered) return fallback('need-auto-number')
+                    if (info.listString && gwIndex !== undefined && wpsIndex[gwIndex]) {
+                        numberTargets.push({
+                            index: wpsIndex[gwIndex],
+                            level: Number(matched.id.slice(-1))
+                        })
+                    }
+                }
+
+                const applied = global.GwDocXml.applyParagraph(
+                    paragraph,
+                    matched,
+                    resolveFont(matched),
+                    false,
+                    latinFont,
+                    matched.id === 'title'
+                )
+                if (applied) session.dirty = true
+                done++
+                if (i === 0 || i % 200 === 0 || i === paragraphs.length - 1) {
+                    if (onProgress) onProgress(i + 1, paragraphs.length, '正在排版第 ' + (i + 1) + ' / ' + paragraphs.length + ' 段')
+                }
+            }
+
+            const applyMs = Date.now() - applyStarted
+            const modelText = global.GwDocXml.fullText(session.documentNode)
+            if (session.textBefore !== modelText) {
+                const before = session.textBefore
+                const after = modelText
+                const afterList = global.GwDocXml.paragraphs(session, includeTables)
+                const sample = afterList.slice(0, 3).map(function (p) {
+                    return global.GwDocXml.paragraphText(p).slice(0, 20)
+                })
+                let diff = 0
+                while (diff < before.length && diff < after.length && before.charAt(diff) === after.charAt(diff)) diff++
+                return fallback('model-text-changed@' + diff + ' count=' + afterList.length +
+                    ' sample=' + JSON.stringify(sample) + ' ' +
+                    JSON.stringify(before.slice(diff, diff + 20)) + '→' +
+                    JSON.stringify(after.slice(diff, diff + 20)))
+            }
+            if (session.dirty === false) {
+                const skippedMs = Date.now() - started
+                if (api.perfLog) api.perfLog('XML阶段', 0,
+                    'read=' + readMs + ' apply=' + applyMs + ' write=0 skipped=1' +
+                    ' parse=' + (session.parseMode || 'package') +
+                    ' paragraphs=' + paragraphs.length + ' done=' + done)
+                if (api.perfLog) api.perfLog('一键排版', skippedMs, 'skipped 已是最新格式 ' + done + '段')
+                return { skipped: true, summary: '', elapsed: skippedMs, total: done, viaXml: true }
+            }
+            if (onProgress) onProgress(paragraphs.length, paragraphs.length, '正在写回文档…')
+            const writeStarted = Date.now()
+            await api.withUndoAsync('规则化排版', async function () {
+                global.GwDocXml.write(session, undefined, {
+                    allowTrackChanges: trackPolicy === 'keep'
+                })
+                // XML 写回后再同步自动编号字体，避免编号仍沿用旧字体
+                numberTargets.forEach(function (target) {
+                    try {
+                        if (global.GwHeading && global.GwHeading.syncAutoNumberFont) {
+                            global.GwHeading.syncAutoNumberFont(doc.Paragraphs.Item(target.index), target.level)
+                        }
+                    } catch (e) { }
+                })
+            })
+            const writeMs = Date.now() - writeStarted
+            const elapsed = Date.now() - started
+            if (api.perfLog) {
+                api.perfLog('XML阶段', 0,
+                    'read=' + readMs + ' apply=' + applyMs + ' write=' + writeMs +
+                    ' parse=' + (session.parseMode || 'package') +
+                    ' paragraphs=' + paragraphs.length + ' done=' + done +
+                    ' autoNumber=' + numberTargets.length + ' numbered=' + numbering.numbered)
+                api.perfLog('一键排版', elapsed, done + '段 XML')
+            }
+            return { summary: Object.keys(counts).map(function (name) {
+                return name + ' ' + counts[name]
+            }).join('、'), elapsed: elapsed, total: done, viaXml: true }
+        } catch (e) {
+            // 撤销未能恢复原文档时，禁止在已写入的文档上继续逐段排版
+            if (e && e.fatal) throw e
+            console.warn('XML 快路径失败，回退逐段排版', e)
+            if (api.perfLog) api.perfLog('XML排版回退', 0, 'exception:' + ((e && e.message) || e))
+            return null
+        } finally {
+            if (restoreTrack) {
+                try { doc.TrackRevisions = true } catch (e) { }
+            }
+        }
+    }
+
+    async function fullFormatAsync(options) {
+        const opts = options || {}
+        const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
+        const shouldCancel = typeof opts.shouldCancel === 'function' ? opts.shouldCancel : null
+        const perfStart = Date.now()
+        const selection = api.getSelection()
+        const doc = api.getDocument()
+        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
+        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
+        if (!opts.skipFontCheck && !checkMissingFonts(rules)) return { summary: '', skipped: true }
+
+        const app = api.getApp()
+        const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
+        const total = paragraphs.Count
+        const settings = GwSettings.get()
+        const includeTables = settings.rulesIncludeTables === true
+        const counts = {}
+        let firstContentHandled = false
+        let lastProgressAt = 0
+        let progressDone = 0
+        let screenUpdating = true
+        try { screenUpdating = app.ScreenUpdating } catch (e) { }
+        function notify(done, doneTotal, text) {
+            progressDone = done
+            if (onProgress) {
+                try { onProgress(done, doneTotal, text) } catch (e) { }
+            }
+        }
+
+        app.ScreenUpdating = false
+        notify(0, total, '正在准备排版…')
+        let aborted = false
+        let cancelled = false
+        try {
+            if (!selectionOnly) api.applyPageSetup()
+
+            const xmlResult = await tryFullFormatXml({
+                selectionOnly: selectionOnly,
+                rules: rules,
+                settings: settings,
+                shouldCancel: shouldCancel,
+                onProgress: notify
+            })
+            if (xmlResult) {
+                if (xmlResult.cancelled) {
+                    const cancelText = xmlResult.reason === 'complex-field'
+                        ? '已取消：请先删除目录/交叉引用/题注域后再试'
+                        : '排版已取消'
+                    notify(progressDone, total, cancelText)
+                    return { summary: '', cancelled: true, reason: xmlResult.reason, total: total }
+                }
+                if (xmlResult.skipped) {
+                    notify(total, total, '文档已是目标格式，未写回')
+                    return {
+                        summary: '',
+                        elapsed: xmlResult.elapsed,
+                        total: total,
+                        viaXml: true,
+                        skipped: true
+                    }
+                }
+                if (xmlResult.viaXml) {
+                    const xmlSummary = xmlResult.summary || ''
+                    notify(total, total, '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+                        '排版' + (xmlSummary ? '：' + xmlSummary : '') +
+                        '（' + (xmlResult.elapsed / 1000).toFixed(1) + 's）')
+                    return {
+                        summary: xmlSummary,
+                        elapsed: xmlResult.elapsed,
+                        total: total,
+                        viaXml: true
+                    }
+                }
+            }
+
+            await api.withUndoAsync('规则化排版', async function () {
+                for (let i = 1; i <= total; i++) {
+                    if (shouldCancel && (i === 1 || i % 10 === 0) && shouldCancel()) {
+                        cancelled = true
+                        break
+                    }
+                    const now = Date.now()
+                    if (i === total || now - lastProgressAt >= 300) {
+                        lastProgressAt = now
+                        notify(i, total, '正在排版第 ' + i + ' / ' + total + ' 段' +
+                            '（' + Math.round((i / total) * 100) + '%）')
+                    }
+                    if (i % 10 === 0) {
+                        await new Promise(function (resolve) { setTimeout(resolve, 0) })
+                        // 异步让出期间用户可能编辑文档，段落数变化会导致索引错位，直接中止
+                        if (paragraphs.Count !== total) {
+                            aborted = true
+                            break
+                        }
+                    }
+
+                    const paragraph = paragraphs.Item(i)
+                    if (!paragraph) continue
+
+                    try {
+                        if (!includeTables && paragraph.Range.Information(api.ENUM.informationInTable)) continue
+                    } catch (e) { }
+
+                    const info = getParagraphInfo(paragraph)
+                    if (!info.text) continue
+
+                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
+                    firstContentHandled = true
+                    if (!matched) continue
+                    counts[matched.name] = (counts[matched.name] || 0) + 1
+
+                    if (matched.id === 'title') {
+                        try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                    }
+
+                    const autoNumber = matched.autoNumber === undefined
+                        ? settings.rulesAutoNumber
+                        : matched.autoNumber !== false
+                    if (autoNumber && /^title[1-4]$/.test(matched.id)) {
+                        const alreadyNumbered = !!info.listString || matches(matched, info.text)
+                        if (alreadyNumbered) {
+                            applyRule(matched, paragraph)
+                            GwHeading.syncAutoNumberFont(paragraph, Number(matched.id.slice(-1)))
+                        } else {
+                            GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
+                            applyRule(matched, paragraph, true)
+                        }
+                        try {
+                            paragraph.Format.SpaceBefore = 0
+                            paragraph.Format.SpaceAfter = 0
+                        } catch (e) { }
+                    } else {
+                        applyRule(matched, paragraph)
+                    }
+                }
+            })
+        } catch (e) {
+            throw e
+        } finally {
+            try { app.ScreenUpdating = screenUpdating } catch (e) { }
+        }
+
+        if (cancelled) {
+            notify(progressDone, total, '排版已取消')
+            if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '取消')
+            return { summary: '', cancelled: true, total: total }
+        }
+
+        if (aborted) {
+            notify(progressDone, total, '排版已中止：文档内容发生变化')
+            if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '中止')
+            return { summary: '', aborted: true }
+        }
+
+        const summary = Object.keys(counts).map(function (name) {
+            return name + ' ' + counts[name]
+        }).join('、')
+        const elapsed = Date.now() - perfStart
+        if (api.perfLog) api.perfLog('一键排版', elapsed, total + '段')
+        notify(total, total, '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
+            '排版' + (summary ? '：' + summary : '') +
+            '（' + (elapsed / 1000).toFixed(1) + 's）')
+        return { summary: summary, elapsed: elapsed, total: total }
+    }
+
+    function openEditor() {
+        api.showDialog('/ui/rules.html', '排版规则', 760, 660)
+    }
+
+    function diagnoseXml() {
+        const xml = global.GwDocXml
+        if (!xml || typeof xml.open !== 'function') {
+            return { supported: false, message: 'XML 模块未加载' }
+        }
+        const started = Date.now()
+        try {
+            const session = xml.open()
+            const paragraphs = xml.paragraphs(session, true)
+            let numbered = 0
+            let inTables = 0
+            for (let i = 0; i < paragraphs.length; i++) {
+                if (xml.hasNumbering(paragraphs[i])) numbered++
+                if (xml.isInTable(paragraphs[i])) inTables++
+            }
+            const result = {
+                supported: true,
+                rawChars: String(session.raw || '').length,
+                textChars: String(session.textBefore || '').length,
+                paragraphs: paragraphs.length,
+                numbered: numbered,
+                tableParagraphs: inTables,
+                risky: xml.hasRiskyMarkup(session),
+                fastPathFullFormat: !xml.hasRiskyMarkup(session, {
+                    allowRevisions: true,
+                    allowComments: true,
+                    allowFields: true,
+                    allowDrawings: true
+                }),
+                fastPathClean: !xml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true }),
+                complexFields: xml.complexFieldTypes ? xml.complexFieldTypes(session) : [],
+                packageMode: session.packageMode,
+                parseMode: session.parseMode,
+                documentOnly: session.documentOnly,
+                ms: Date.now() - started
+            }
+            if (api.perfLog) api.perfLog('诊断', result.ms, JSON.stringify(result))
+            return result
+        } catch (e) {
+            const result = { supported: false, message: (e && e.message) || String(e), ms: Date.now() - started }
+            if (api.perfLog) api.perfLog('诊断失败', result.ms, result.message)
+            return result
+        }
+    }
+
+    global.GwRules = {
+        DEFAULT_RULES: DEFAULT_RULES,
+        getRules: getRules,
+        saveRules: saveRules,
+        resolveFont: resolveFont,
+        applyRule: applyRule,
+        applyBuiltin: applyBuiltin,
+        createDocumentStyles: createDocumentStyles,
+        openFullFormat: openFullFormat,
+        fullFormatAsync: fullFormatAsync,
+        readNumberingListStrings: readNumberingListStrings,
+        openEditor: openEditor,
+        diagnoseXml: diagnoseXml,
+        getParagraphInfo: getParagraphInfo,
+        isHeadingMatch: isHeadingMatch,
+        isTitleCandidate: isTitleCandidate,
+        detectRule: detectRule,
+        isWholeDocument: isWholeDocument
+    }
+})(window)

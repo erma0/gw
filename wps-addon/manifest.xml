@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<JsPlugin>
+  <ApiVersion>1.0.0</ApiVersion>
+  <Name>小恐龙公文排版助手 WPS 专版</Name>
+  <Description>小恐龙公文排版助手 WPS 专版，基于原项目二次开发，依据 GB/T 9704—2012</Description>
+</JsPlugin>

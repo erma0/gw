@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>常规设置</title>
+    <link rel="stylesheet" href="base.css">
+</head>
+<body>
+    <div class="app">
+        <main class="content narrow">
+            <section class="panel active">
+                <div class="section">
+                    <div class="form-grid single">
+                        <label class="field"><span class="field-label">朗读语速</span><input id="speakRate" type="number" min="0.5" max="2" step="0.1"></label>
+                        <label class="field"><span class="field-label">朗读语音</span>
+                            <select id="speakVoice" title="使用系统已安装的中文语音，未列出时按系统默认"></select>
+                        </label>
+                        <label class="field"><span class="field-label">图片格式</span>
+                            <select id="imageFormat" title="PNG 走 WPS 官方接口，JPG 本地渲染、体积更小">
+                                <option value="png">PNG</option>
+                                <option value="jpg">JPG</option>
+                            </select>
+                        </label>
+                        <label class="field"><span class="field-label">清晰度</span>
+                            <select id="imageScale" title="标准约 96 DPI，高清 1.5/2 倍，超清 3 倍">
+                                <option value="0">标准</option>
+                                <option value="1.5">高清 1.5×</option>
+                                <option value="2">高清 2×</option>
+                                <option value="3">超清 3×</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="check-row">
+                        <label class="check"><input id="redHeaderNumber" type="checkbox">插入红头时附带文号</label>
+                        <label class="check"><input id="rulesIncludeTables" type="checkbox">一键排版包含表格内段落</label>
+                        <label class="check"><input id="autoCheckUpdate" type="checkbox">启动时检查更新</label>
+                    </div>
+                    <p id="error" class="error" role="alert"></p>
+                </div>
+            </section>
+        </main>
+        <footer>
+            <div class="spacer"></div>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="save" class="primary">保存</button>
+        </footer>
+    </div>
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="dialog.js"></script>
+    <script src="general-page.js"></script>
+</body>
+</html>

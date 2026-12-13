@@ -1,0 +1,201 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { ROOT, createSandbox, loadScript } = require('./helpers/load-addon')
+
+function createStorage() {
+    const data = {}
+    return {
+        getItem(key) {
+            return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null
+        },
+        setItem(key, value) {
+            data[key] = String(value)
+        },
+        removeItem(key) {
+            delete data[key]
+        }
+    }
+}
+
+function createXhr(response, status) {
+    return function XMLHttpRequest() {
+        this.readyState = 0
+        this.status = 0
+        this.responseText = ''
+        this.open = function () { }
+        this.abort = function () { }
+        this.send = function () {
+            this.readyState = 4
+            this.status = status === undefined ? 200 : status
+            this.responseText = JSON.stringify(response)
+            if (this.onreadystatechange) this.onreadystatechange()
+        }
+    }
+}
+
+function createUpdateSandbox(options) {
+    const opts = options || {}
+    const storage = opts.storage || createStorage()
+    const alerts = []
+    const confirms = []
+    const opened = []
+    const sandbox = createSandbox({
+        wps: { PluginStorage: storage },
+        XMLHttpRequest: createXhr(opts.release, opts.status),
+        GwApi: {
+            openUrl(url) { opened.push(url) }
+        },
+        alert(message) { alerts.push(String(message)) },
+        confirm(message) {
+            confirms.push(String(message))
+            return opts.confirm !== false
+        },
+        setTimeout: opts.setTimeout || setTimeout,
+        clearTimeout: opts.clearTimeout || clearTimeout,
+        GwSettings: opts.settings,
+        GW_MAIN_PAGE: true
+    })
+    loadScript(sandbox, 'js/update.js')
+    return { sandbox, storage, alerts, confirms, opened }
+}
+
+test('检查更新：内置版本与 package.json 一致', () => {
+    const { sandbox } = createUpdateSandbox()
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+    assert.equal(sandbox.GwUpdate.version, pkg.version)
+    assert.equal(sandbox.GwUpdate.repo, 'erma0/gw')
+})
+
+test('检查更新：版本比较支持 v 前缀、缺位和预发布版本', () => {
+    const { sandbox } = createUpdateSandbox()
+    const compare = sandbox.GwUpdate.compareVersions
+
+    assert.equal(compare('v2.1.0', '2.0.9'), 1)
+    assert.equal(compare('2.0', '2.0.0'), 0)
+    assert.equal(compare('2.0.0', '2.0.1'), -1)
+    assert.equal(compare('2.0.0-beta.1', '2.0.0'), -1)
+    assert.equal(compare('2.0.0', '2.0.0-beta.1'), 1)
+    assert.equal(compare('2.0.0-beta.2', '2.0.0-beta.10'), -1)
+})
+
+test('检查更新：启动后默认安排一次延迟检查', () => {
+    const timers = []
+    const { sandbox } = createUpdateSandbox({
+        setTimeout(fn, ms) {
+            timers.push(ms)
+            return 1
+        },
+        clearTimeout() { }
+    })
+
+    sandbox.GwUpdate.schedule()
+
+    assert.deepEqual(timers, [8000])
+})
+
+test('检查更新：常规设置关闭后不安排自动检查', () => {
+    const timers = []
+    const { sandbox } = createUpdateSandbox({
+        settings: {
+            get() { return { general: { autoCheckUpdate: false } } }
+        },
+        setTimeout(fn, ms) {
+            timers.push(ms)
+            return 1
+        },
+        clearTimeout() { }
+    })
+
+    sandbox.GwUpdate.schedule()
+
+    assert.deepEqual(timers, [])
+})
+
+test('检查更新：发现新版后提示并打开 Release 页面', async () => {
+    const { sandbox, storage, confirms, opened } = createUpdateSandbox({
+        release: {
+            tag_name: 'v2.0.1',
+            name: '小恐龙公文排版助手 WPS 专版 2.0.1',
+            html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1'
+        }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: true })
+
+    assert.equal(result.state, 'update')
+    assert.equal(result.latest, '2.0.1')
+    assert.equal(confirms.length, 1)
+    assert.match(confirms[0], /发现新版本 2\.0\.1/)
+    assert.deepEqual(opened, ['https://github.com/erma0/gw/releases/tag/v2.0.1'])
+    assert.match(storage.getItem('gwUpdateSkip:v1'), /2\.0\.1/)
+    assert.match(storage.getItem('gwUpdateCheck:v1'), /2\.0\.1/)
+})
+
+test('检查更新：用户取消后不再为同一版本自动弹窗', async () => {
+    const storage = createStorage()
+    storage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: Date.now() - 25 * 60 * 60 * 1000 }))
+    storage.setItem('gwUpdateSkip:v1', JSON.stringify({ version: '2.0.1', time: Date.now() }))
+    const { sandbox, confirms, opened } = createUpdateSandbox({
+        storage,
+        release: { tag_name: 'v2.0.1', html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1' }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: false })
+
+    assert.equal(result.state, 'update')
+    assert.equal(confirms.length, 0)
+    assert.deepEqual(opened, [])
+})
+
+test('检查更新：手动检查不受跳过记录和频率限制', async () => {
+    const storage = createStorage()
+    storage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: Date.now() }))
+    storage.setItem('gwUpdateSkip:v1', JSON.stringify({ version: '2.0.1', time: Date.now() }))
+    const { sandbox, confirms, opened } = createUpdateSandbox({
+        storage,
+        release: { tag_name: 'v2.0.1', html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1' }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: true })
+
+    assert.equal(result.state, 'update')
+    assert.equal(confirms.length, 1)
+    assert.equal(opened.length, 1)
+})
+
+test('检查更新：自动检查在 24 小时内只发一次请求', async () => {
+    const storage = createStorage()
+    storage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: Date.now() - 1000 }))
+    const { sandbox, confirms } = createUpdateSandbox({ storage })
+
+    const result = await sandbox.GwUpdate.check({ manual: false })
+
+    assert.equal(result.state, 'throttled')
+    assert.equal(confirms.length, 0)
+})
+
+test('检查更新：手动检查已是最新版本时给出提示', async () => {
+    const current = require(path.join(ROOT, 'package.json')).version
+    const { sandbox, alerts, opened } = createUpdateSandbox({
+        release: { tag_name: 'v' + current, html_url: 'https://github.com/erma0/gw/releases/tag/v' + current }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: true })
+
+    assert.equal(result.state, 'latest')
+    assert.equal(alerts.length, 1)
+    assert.match(alerts[0], new RegExp('当前已是最新版本（' + current.replace(/\./g, '\\.') + '）'))
+    assert.deepEqual(opened, [])
+})
+
+test('检查更新：没有 Release 时给出可理解的提示', async () => {
+    const { sandbox, alerts } = createUpdateSandbox({ status: 404 })
+
+    const result = await sandbox.GwUpdate.check({ manual: true })
+
+    assert.equal(result.state, 'error')
+    assert.equal(alerts.length, 1)
+    assert.match(alerts[0], /还没有可用的 Release/)
+})

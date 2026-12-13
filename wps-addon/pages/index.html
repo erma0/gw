@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#1f5fbf">
+<title>小恐龙公文排版助手 WPS 专版 · WPS 文字加载项</title>
+<meta name="description" content="小恐龙公文排版助手 WPS 专版，基于原项目二次开发：一键排版、多模板、标题分级、公文部件、批量清理、字体与导出。免费开源，支持在线安装。">
+<meta property="og:title" content="小恐龙公文排版助手 WPS 专版 · WPS 文字加载项">
+<meta property="og:description" content="按《党政机关公文格式》把标题、字体字号、版心、红头、页码和批量清理收进 WPS 顶部一个选项卡。">
+<meta property="og:type" content="website">
+<link rel="icon" href="./addon/images/icons/heading.png">
+<style>
+  :root {
+    --blue: #1f5fbf;
+    --blue-dark: #174a99;
+    --blue-soft: #eef4ff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --bg: #f7f9fc;
+    --ok: #15803d;
+    --ok-bg: #eaf7ee;
+    --warn: #b45309;
+    --warn-bg: #fff7e6;
+    --err: #b91c1c;
+    --err-bg: #fdecec;
+    --serif: "Songti SC", "SimSun", "Noto Serif SC", serif;
+    --sans: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --max: 1080px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 18% 0%, rgba(31, 95, 191, .10), transparent 36%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; }
+  [hidden] { display: none !important; }
+  section[id] { scroll-margin-top: 84px; }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 255, 255, .86);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(12px);
+  }
+  .nav {
+    max-width: var(--max);
+    margin: 0 auto;
+    padding: 13px 20px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .brand:hover { text-decoration: none; }
+  .brand-tag {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--blue);
+    color: #fff;
+  }
+  .nav-links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; }
+  .nav-links a { color: var(--muted); }
+  .nav-links a:hover { color: var(--blue); text-decoration: none; }
+  .nav-cta {
+    display: none;
+    padding: 7px 13px;
+    border-radius: 8px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .nav-cta:hover { background: var(--blue-dark); text-decoration: none; }
+
+  .hero {
+    max-width: var(--max);
+    margin: 0 auto;
+    padding: 68px 20px 44px;
+    display: grid;
+    grid-template-columns: 1.05fr .95fr;
+    gap: 52px;
+    align-items: center;
+  }
+  .eyebrow {
+    display: inline-block;
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+  }
+  h1 {
+    margin: 14px 0 18px;
+    font-family: var(--serif);
+    font-size: 52px;
+    line-height: 1.18;
+    letter-spacing: -.01em;
+  }
+  .hero-copy p { max-width: 31em; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.85; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-top: 20px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
+  .hero-meta span::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #93c5fd;
+  }
+  .origin-note { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 11px 18px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+  }
+  .btn:hover { text-decoration: none; }
+  .btn:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--blue-dark); }
+  .btn.ghost { background: #fff; border-color: var(--line); color: var(--ink); }
+  .btn.ghost:hover:not(:disabled) { background: #f8fafc; border-color: #cbd5e1; }
+  .btn.danger { background: #fff; border-color: #fecaca; color: var(--err); }
+  .btn.danger:hover:not(:disabled) { background: #fef2f2; }
+
+  .hero-art { position: relative; }
+  .doc {
+    position: relative;
+    max-width: 380px;
+    margin: 0 auto;
+    padding: 28px 30px 32px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 26px 60px rgba(15, 23, 42, .13);
+    transform: rotate(-1.2deg);
+  }
+  .doc-redline { width: 56%; height: 3px; margin: 0 auto 18px; background: #c0392b; }
+  .doc-title {
+    font-family: var(--serif);
+    font-size: 19px;
+    line-height: 1.65;
+    text-align: center;
+  }
+  .doc-meta {
+    margin-top: 8px;
+    color: #a0a8b5;
+    font-size: 9px;
+    letter-spacing: .22em;
+    text-align: center;
+  }
+  .doc-lines { display: grid; gap: 10px; margin-top: 24px; }
+  .doc-lines span { display: block; height: 7px; border-radius: 4px; background: #edf1f7; }
+  .w-100 { width: 100%; }
+  .w-96 { width: 96%; }
+  .w-88 { width: 88%; }
+  .w-94 { width: 94%; }
+  .w-72 { width: 72%; }
+  .doc-seal {
+    position: absolute;
+    right: 26px;
+    bottom: 22px;
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+    border: 2px solid rgba(192, 57, 43, .78);
+    border-radius: 50%;
+    color: rgba(192, 57, 43, .85);
+    font-family: var(--serif);
+    font-size: 10px;
+    line-height: 1.15;
+    text-align: center;
+    transform: rotate(-12deg);
+  }
+  .chip {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, .12);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .chip svg { color: var(--blue); }
+  .chip-a { top: 8px; left: -8px; }
+  .chip-b { right: -6px; bottom: 18px; color: var(--blue); }
+
+  .section { max-width: var(--max); margin: 0 auto; padding: 68px 20px; }
+  .section-head { max-width: 660px; margin-bottom: 28px; }
+  .section-head h2 {
+    margin: 8px 0 10px;
+    font-family: var(--serif);
+    font-size: 30px;
+    line-height: 1.35;
+  }
+  .section-head p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.8; }
+
+  .install-card {
+    display: grid;
+    grid-template-columns: 1.12fr .88fr;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 18px 46px rgba(15, 23, 42, .07);
+  }
+  .install-main { padding: 28px; }
+  .install-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .install-logo {
+    width: 42px;
+    height: 42px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+  .install-title h3 { margin: 0; font-size: 18px; }
+  .install-sub { color: var(--muted); font-size: 12px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: auto;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pill.ok { color: var(--ok); background: var(--ok-bg); }
+  .pill.warn { color: var(--warn); background: var(--warn-bg); }
+  .pill.err { color: var(--err); background: var(--err-bg); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .install-desc { margin: 18px 0 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
+  .install-main .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .msg { min-height: 22px; margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .msg.error { color: var(--err); }
+  .install-steps {
+    padding: 28px;
+    background: #f8fafc;
+    border-left: 1px solid var(--line);
+  }
+  .step { display: flex; gap: 11px; }
+  .step + .step { margin-top: 16px; }
+  .num {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    margin-top: 1px;
+    border-radius: 50%;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .step strong { display: block; font-size: 13px; }
+  .step p { margin: 2px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .install-note { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+
+  .ways {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .way {
+    padding: 14px 16px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .way strong { display: block; font-size: 13px; }
+  .way p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+  .install-links { margin: 14px 0 0; color: var(--muted); font-size: 12px; }
+  .install-links a { white-space: nowrap; }
+
+  .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .feature {
+    padding: 20px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  }
+  .feature:hover {
+    transform: translateY(-2px);
+    border-color: #bfd3f4;
+    box-shadow: 0 14px 30px rgba(15, 23, 42, .07);
+  }
+  .f-icon {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+  .feature h3 { margin: 0 0 6px; font-size: 15px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+
+  .faq { padding: 4px 28px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq details:last-child { border-bottom: 0; }
+  .faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 0;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; color: var(--blue); font-size: 18px; font-weight: 400; }
+  .faq details[open] summary::after { content: "−"; }
+  .faq p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.8; }
+  code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #f1f5f9;
+    color: #334155;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: .92em;
+    word-break: break-all;
+  }
+
+  .footer { margin-top: 28px; padding: 36px 20px; background: #0f172a; color: #cbd5e1; }
+  .footer-inner { max-width: var(--max); margin: 0 auto; }
+  .footer-brand { color: #fff; font-weight: 700; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: 13px; }
+  .footer a { color: #cbd5e1; }
+  .footer a:hover { color: #fff; }
+  .footer p { margin: 18px 0 0; color: #94a3b8; font-size: 12px; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 52px; }
+    .hero-art { order: 2; }
+    h1 { font-size: 44px; }
+    .feature-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 720px) {
+    .nav-links { display: none; }
+    .nav-cta { display: inline-flex; margin-left: auto; }
+    .install-card { grid-template-columns: 1fr; }
+    .install-steps { border-left: 0; border-top: 1px solid var(--line); }
+    .ways { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    h1 { font-size: 38px; }
+    .section { padding: 52px 20px; }
+    .section-head h2 { font-size: 26px; }
+    .feature-grid { grid-template-columns: 1fr; }
+    .chip-a { left: 0; }
+    .chip-b { right: 0; }
+    .faq { padding: 4px 20px; }
+  }
+  @media (max-width: 380px) {
+    .brand-tag { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn, .feature { transition: none; }
+  }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <nav class="nav" aria-label="主导航">
+    <a class="brand" href="./">
+      <span class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <path d="M14 2v6h6"/>
+          <path d="M8 13h8"/>
+          <path d="M8 17h6"/>
+        </svg>
+      </span>
+      <span>小恐龙公文排版助手</span>
+      <span class="brand-tag">WPS 专版</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">功能</a>
+      <a href="#install">安装</a>
+      <a href="#faq">常见问题</a>
+      <a href="https://github.com/erma0/gw" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <a class="nav-cta" href="#install">安装</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">小恐龙公文排版助手 · WPS 专版</span>
+      <h1>公文排版，<br>一次到位</h1>
+      <p>按《党政机关公文格式》把标题、字体字号、版心、红头、页码和批量清理收进 WPS 顶部一个选项卡。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#install">在线安装</a>
+        <a class="btn ghost" href="https://github.com/erma0/gw/releases/latest" target="_blank" rel="noopener">下载安装包</a>
+      </div>
+      <div class="hero-meta">
+        <span>免费开源</span>
+        <span>本地处理，不上传文档</span>
+        <span>规则可编辑</span>
+      </div>
+      <p class="origin-note">本项目基于原版小恐龙公文排版助手二次开发，非原项目官方发布。</p>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="doc">
+        <div class="doc-redline"></div>
+        <div class="doc-title">关于开展公文排版规范化工作的通知</div>
+        <div class="doc-meta">排版效果示意</div>
+        <div class="doc-lines">
+          <span class="w-100"></span>
+          <span class="w-96"></span>
+          <span class="w-100"></span>
+          <span class="w-88"></span>
+          <span class="w-94"></span>
+          <span class="w-72"></span>
+        </div>
+        <div class="doc-seal">小恐龙</div>
+      </div>
+      <div class="chip chip-a">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/>
+          <path d="m14 7 3 3"/>
+          <path d="M5 6v4"/>
+          <path d="M19 14v4"/>
+          <path d="M10 2v2"/>
+          <path d="M7 8H3"/>
+          <path d="M21 16h-4"/>
+          <path d="M11 3H9"/>
+        </svg>
+        一键排版
+      </div>
+      <div class="chip chip-b">28 磅行距</div>
+    </div>
+  </section>
+
+  <section id="install" class="section">
+    <div class="section-head">
+      <span class="eyebrow">安装</span>
+      <h2>装到 WPS，重启即用</h2>
+      <p>适用于 Windows 版 WPS 文字。在线安装会写入 WPS 加载项配置；也可以下载离线安装包。</p>
+    </div>
+    <div class="install-card">
+      <div class="install-main">
+        <div class="install-title">
+          <div class="install-logo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <path d="M14 2v6h6"/>
+              <path d="M8 13h8"/>
+              <path d="M8 17h6"/>
+            </svg>
+          </div>
+          <div>
+            <h3>小恐龙公文排版助手</h3>
+            <span class="install-sub">WPS 专版</span>
+          </div>
+          <span id="status" class="pill warn"><span class="dot"></span><span id="statusText">正在检测</span></span>
+        </div>
+        <p class="install-desc">点安装后浏览器会请求打开 WPS，允许即可。安装完成后重启 WPS，在顶部「公文助手」选项卡使用。</p>
+        <div class="actions">
+          <button id="installBtn" class="btn primary" type="button" disabled>安装到 WPS</button>
+          <button id="uninstall" class="btn danger" type="button" hidden>卸载</button>
+          <button id="retry" class="btn ghost" type="button">重新检测</button>
+        </div>
+        <div id="message" class="msg" role="status" aria-live="polite"></div>
+      </div>
+      <div class="install-steps">
+        <div class="step"><span class="num">1</span><div><strong>点击安装</strong><p>浏览器提示打开 WPS 时选择允许。</p></div></div>
+        <div class="step"><span class="num">2</span><div><strong>重启 WPS</strong><p>安装完成后完全退出并重新打开。</p></div></div>
+        <div class="step"><span class="num">3</span><div><strong>开始排版</strong><p>在顶部「公文助手」选项卡使用。</p></div></div>
+      </div>
+    </div>
+    <p class="install-note">在线安装的资源从本站加载，首次打开 WPS 时图标可能需要几秒；网络不稳定时建议用离线安装包。文档只在本地处理，不会上传。</p>
+    <div class="ways">
+      <div class="way">
+        <strong>在线安装</strong>
+        <p>把加载项地址写入 WPS，文件随本站更新，适合快速试用。</p>
+      </div>
+      <div class="way">
+        <strong>exe 安装包</strong>
+        <p>复制到本机 <code>jsaddons</code> 并合并 <code>publish.xml</code>，图标和加载更稳定，适合长期使用。</p>
+      </div>
+      <div class="way">
+        <strong>zip 便携包</strong>
+        <p>解压后手动放入加载项目录，内容和 exe 一致，适合离线环境。</p>
+      </div>
+    </div>
+    <p class="install-links">
+      <a href="https://github.com/erma0/gw/releases/latest" target="_blank" rel="noopener">下载最新安装包</a> ·
+      <a href="https://github.com/erma0/gw/releases" target="_blank" rel="noopener">全部版本</a> ·
+      <a href="https://github.com/erma0/gw#readme" target="_blank" rel="noopener">使用说明</a> ·
+      <a href="./publish.html">WPS 官方安装页</a>
+    </p>
+  </section>
+
+  <section id="features" class="section">
+    <div class="section-head">
+      <span class="eyebrow">功能</span>
+      <h2>把重复操作收进一个选项卡</h2>
+      <p>排版、标题、公文部件、清理、字体和导出，按公文习惯组织，不改变 WPS 原有操作方式。</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/>
+            <path d="m14 7 3 3"/>
+            <path d="M5 6v4"/>
+            <path d="M19 14v4"/>
+            <path d="M10 2v2"/>
+            <path d="M7 8H3"/>
+            <path d="M21 16h-4"/>
+            <path d="M11 3H9"/>
+          </svg>
+        </div>
+        <h3>一键排版</h3>
+        <p>按规则识别标题与正文，统一字体、字号、对齐、缩进和行距，支持选区或全文。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/>
+            <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/>
+            <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>
+          </svg>
+        </div>
+        <h3>多模板</h3>
+        <p>公文、方案、总结各存一套页面设置、字体和排版规则，一键排版跟随当前模板。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/>
+            <line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/>
+            <line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/>
+            <line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>
+          </svg>
+        </div>
+        <h3>规则可编辑</h3>
+        <p>内置规则可启停，支持正则自定义；第一条命中的规则生效，未命中按正文处理。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="7" x="3" y="3" rx="1"/>
+            <rect width="9" height="7" x="3" y="14" rx="1"/>
+            <rect width="5" height="7" x="16" y="14" rx="1"/>
+          </svg>
+        </div>
+        <h3>公文版式</h3>
+        <p>A4、版心、页边距和 28 磅固定行距一键套用，参数可在页面设置里修改。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 12h12"/><path d="M6 20V4"/><path d="M18 20V4"/>
+          </svg>
+        </div>
+        <h3>标题分级</h3>
+        <p>一至四级标题、自动或手工编号，支持标题升降级、编号转文字和编号修正。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 22h14"/>
+            <path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/>
+            <path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/>
+          </svg>
+        </div>
+        <h3>公文部件</h3>
+        <p>红头、文号、版记、间隔线、印章和页码，按公文习惯插入。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>
+            <path d="M22 21H7"/><path d="m5 11 9 9"/>
+          </svg>
+        </div>
+        <h3>批量清理</h3>
+        <p>空行、空格、分页符、页眉水印等一次处理，可勾选执行并统一撤销。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 7 4 4 20 4 20 7"/>
+            <line x1="9" x2="15" y1="20" y2="20"/>
+            <line x1="12" x2="12" y1="4" y2="20"/>
+          </svg>
+        </div>
+        <h3>字体工具</h3>
+        <p>GBK / GB2312 互转、西文改 Times New Roman，支持字体嵌入和指定字体替换。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <h3>导出与保护</h3>
+        <p>导出 PDF、DOC 和图片副本，支持限制编辑、打开密码和修改密码。</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="faq" class="section">
+    <div class="section-head">
+      <span class="eyebrow">常见问题</span>
+      <h2>安装与使用</h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>安装后没有看到「公文助手」？</summary>
+        <p>先完全退出并重启 WPS。仍未出现时，打开 WPS 的加载项管理，确认「小恐龙公文排版助手」已启用。</p>
+      </details>
+      <details>
+        <summary>点击安装提示无法连接 WPS？</summary>
+        <p>确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。推荐使用 Edge 或 Chrome；仍失败可下载离线安装包。</p>
+      </details>
+      <details>
+        <summary>这个项目和原版是什么关系？</summary>
+        <p>本项目是 <a href="https://github.com/xkonglong/gw" target="_blank" rel="noopener">小恐龙公文排版助手</a> 的二次开发版，用 WPS JSAPI 重写为 WPS 专版，非原项目官方发布。</p>
+      </details>
+      <details>
+        <summary>会和原版或旧版冲突吗？</summary>
+        <p>不会。本专版选项卡是「公文助手」，加载项标识是 <code>xkl-gw-wps</code>；早期测试版标识是 <code>xkl-gw-addon</code>，原版选项卡是「公文」，三者互不覆盖，可以共存。</p>
+      </details>
+      <details>
+        <summary>多套模板怎么用？</summary>
+        <p>在「排版」组点「多模板」新建并改名，再用「页面设置」「字体设置」「排版规则」调整，改动只写入当前模板；「一键排版」按当前模板执行。</p>
+      </details>
+      <details>
+        <summary>在线安装和 exe 安装有什么区别？</summary>
+        <p>在线安装只把加载项地址写入 WPS，WPS 从本站加载文件，首次打开时图标可能需要几秒；exe 和 zip 会把文件复制到本地 <code>jsaddons</code>，图标和加载速度更稳定，适合长期或离线使用。</p>
+      </details>
+      <details>
+        <summary>Linux 或 macOS 能用吗？</summary>
+        <p>目前只在 Windows 10 / 11 的 WPS 文字实测过。加载项本身是 JS，但安装脚本、字体和部分导出接口都按 Windows 准备，其他平台尚未验证，暂不声明支持。</p>
+      </details>
+      <details>
+        <summary>怎么卸载？</summary>
+        <p>在本页点「卸载」；或关闭 WPS 后删除 <code>%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*</code>，并从 <code>publish.xml</code> 删除对应节点。</p>
+      </details>
+      <details>
+        <summary>会上传文档吗？</summary>
+        <p>不会。文档只在本地处理；检查更新只请求 GitHub Release 的版本信息。</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-brand">小恐龙公文排版助手 WPS 专版</div>
+    <div class="footer-links">
+      <a href="https://github.com/erma0/gw" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/erma0/gw/releases" target="_blank" rel="noopener">版本发布</a>
+      <a href="https://github.com/erma0/gw/issues" target="_blank" rel="noopener">问题反馈</a>
+      <a href="https://gw.xkonglong.com" target="_blank" rel="noopener">原项目官网</a>
+      <a href="https://github.com/erma0/gw/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </div>
+    <p>本项目是小恐龙公文排版助手的二次开发（WPS 专版），非原项目官方发布。© 2026 erma0 · MIT</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var NAME = 'xkl-gw-wps';
+  var TYPE = 'wps';
+  var BASE = 'http://127.0.0.1:58890';
+  var ADDON_URL = new URL('addon/', window.location.href).href;
+
+  var statusEl = document.getElementById('status');
+  var statusText = document.getElementById('statusText');
+  var msgEl = document.getElementById('message');
+  var installBtn = document.getElementById('installBtn');
+  var uninstallBtn = document.getElementById('uninstall');
+  var retryBtn = document.getElementById('retry');
+
+  var installed = false;
+  var busy = false;
+
+  function setStatus(kind, text) {
+    statusEl.className = 'pill ' + kind;
+    statusText.textContent = text;
+  }
+
+  function setMessage(text, isError) {
+    msgEl.textContent = text || '';
+    msgEl.className = 'msg' + (isError ? ' error' : '');
+  }
+
+  function updateButtons() {
+    installBtn.disabled = busy;
+    uninstallBtn.disabled = busy;
+    retryBtn.disabled = busy;
+    installBtn.textContent = installed ? '重新安装' : '安装到 WPS';
+    uninstallBtn.hidden = !installed;
+  }
+
+  function b64(text) {
+    var bytes = new TextEncoder().encode(text);
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+
+  function post(path, body, timeout) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', BASE + path, true);
+      xhr.timeout = timeout || 2500;
+      xhr.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
+      xhr.onload = function () { resolve(xhr); };
+      xhr.onerror = function () { reject(new Error('无法连接 WPS')); };
+      xhr.ontimeout = function () { reject(new Error('连接 WPS 超时')); };
+      xhr.send(body);
+    });
+  }
+
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function openWps() {
+    window.location.href = 'ksoWPSCloudSvr://start=RelayHttpServer';
+  }
+
+  async function probe() {
+    try {
+      var res = await post('/version', '{}', 1200);
+      return res.status === 200;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function ensureWps() {
+    if (await probe()) return;
+    openWps();
+    for (var i = 0; i < 10; i++) {
+      await sleep(1200);
+      if (await probe()) return;
+    }
+    throw new Error('未能连接 WPS。请确认已安装 WPS，并在浏览器提示时允许打开。');
+  }
+
+  function payload(cmd) {
+    return b64(JSON.stringify({
+      cmd: cmd,
+      name: NAME,
+      url: ADDON_URL,
+      addonType: TYPE,
+      online: 'true'
+    }));
+  }
+
+  async function fetchAddons() {
+    var res = await post('/publishlist', null);
+    if (res.status !== 200) throw new Error('读取加载项失败');
+    var list;
+    try {
+      list = JSON.parse(res.responseText);
+    } catch (error) {
+      throw new Error('WPS 返回数据异常');
+    }
+    return Array.isArray(list) ? list : [];
+  }
+
+  async function waitForInstalled(expected, timeoutMs) {
+    var deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        var list = await fetchAddons();
+        var item = list.filter(function (addon) {
+          return addon && addon.name === NAME && addon.addonType === TYPE;
+        })[0];
+        var current = !!item && item.enable !== 'false';
+        if (current === expected) return true;
+      } catch (error) {
+      }
+      await sleep(800);
+    }
+    return false;
+  }
+
+  function render() {
+    if (installed) {
+      setStatus('ok', '已安装');
+      setMessage('已安装。重启 WPS 后生效。');
+    } else {
+      setStatus('warn', '未安装');
+      setMessage('');
+    }
+    updateButtons();
+  }
+
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    setStatus('warn', '正在检测');
+    setMessage('');
+    updateButtons();
+
+    try {
+      if (!(await probe())) {
+        installed = false;
+        setStatus('warn', 'WPS 未运行');
+        setMessage('未检测到正在运行的 WPS。点击「安装到 WPS」会自动启动。');
+        return;
+      }
+      var list = await fetchAddons();
+      var item = list.filter(function (addon) {
+        return addon && addon.name === NAME && addon.addonType === TYPE;
+      })[0];
+      installed = !!item && item.enable !== 'false';
+      render();
+    } catch (error) {
+      installed = false;
+      setStatus('err', '连接失败');
+      setMessage(error.message || '连接 WPS 失败', true);
+    } finally {
+      busy = false;
+      updateButtons();
+    }
+  }
+
+  async function run(cmd) {
+    if (busy) return;
+    busy = true;
+    setMessage(cmd === 'enable' ? '正在连接 WPS…' : '正在卸载…');
+    updateButtons();
+
+    try {
+      await ensureWps();
+      setMessage(cmd === 'enable' ? '正在安装…' : '正在卸载…');
+      var expected = cmd === 'enable';
+      var confirmed = false;
+      try {
+        var res = await post('/deployaddons/runParams', payload(cmd), 12000);
+        var text = (res.responseText || '').trim();
+        if (res.status === 200 && (!text || text === 'OK')) confirmed = true;
+      } catch (error) {
+        setMessage('请求响应较慢，正在确认结果…');
+      }
+      if (!confirmed) {
+        confirmed = await waitForInstalled(expected, 12000);
+      }
+      if (!confirmed) {
+        throw new Error(cmd === 'enable'
+          ? '暂未确认安装完成，请点「重新检测」；网络不稳定时建议使用离线安装包。'
+          : '暂未确认卸载完成，请点「重新检测」。');
+      }
+      installed = expected;
+      render();
+      setMessage(cmd === 'enable'
+        ? '安装成功，请重启 WPS。在线安装首次加载图标可能需要几秒。'
+        : '已卸载。');
+    } catch (error) {
+      setMessage(error.message || '操作失败，请重试。', true);
+    } finally {
+      busy = false;
+      updateButtons();
+    }
+  }
+
+  installBtn.addEventListener('click', function () { run('enable'); });
+  uninstallBtn.addEventListener('click', function () {
+    if (confirm('确定要卸载小恐龙公文排版助手 WPS 专版吗？')) run('disable');
+  });
+  retryBtn.addEventListener('click', refresh);
+
+  refresh();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>指定字体替换</title>
+    <link rel="stylesheet" href="base.css">
+</head>
+<body>
+    <div class="app">
+        <main class="dialog-body narrow-body">
+            <div class="section">
+                <label class="section-check"><input id="doChinese" type="checkbox" checked>替换指定字体的中文</label>
+                <div class="field">
+                    <span class="field-label">原字体</span>
+                    <div class="combo">
+                        <input id="oldFont" placeholder="例如：仿宋_GB2312" autocomplete="off">
+                        <button type="button" class="combo-toggle" aria-label="选择原字体">▾</button>
+                        <div class="combo-list"></div>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="field-label">新字体</span>
+                    <div class="combo">
+                        <input id="newFont" placeholder="例如：仿宋" autocomplete="off">
+                        <button type="button" class="combo-toggle" aria-label="选择新字体">▾</button>
+                        <div class="combo-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <label class="section-check"><input id="doNumber" type="checkbox">更改数字字体</label>
+                <div class="field">
+                    <span class="field-label">数字字体</span>
+                    <div class="combo">
+                        <input id="numberFont" placeholder="例如：Times New Roman" autocomplete="off">
+                        <button type="button" class="combo-toggle" aria-label="选择数字字体">▾</button>
+                        <div class="combo-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <label class="section-check"><input id="doLetter" type="checkbox">更改英文字母字体</label>
+                <div class="field">
+                    <span class="field-label">字母字体</span>
+                    <div class="combo">
+                        <input id="letterFont" placeholder="例如：Times New Roman" autocomplete="off">
+                        <button type="button" class="combo-toggle" aria-label="选择字母字体">▾</button>
+                        <div class="combo-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <p id="error" class="error" role="alert"></p>
+        </main>
+        <footer>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="apply" class="primary" title="数字和字母只处理选区，未选则处理全文">开始替换</button>
+        </footer>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/commands/format.js"></script>
+    <script src="dialog.js"></script>
+    <script src="font-combo.js"></script>
+    <script src="font-change.js"></script>
+</body>
+</html>

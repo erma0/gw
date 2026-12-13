@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>自定义替换</title>
+    <link rel="stylesheet" href="base.css">
+</head>
+<body>
+    <div class="app">
+        <main class="content form-content">
+            <section class="panel active">
+                <div class="section">
+                    <div class="section-title">替换规则</div>
+                    <div class="rule-head">
+                        <span>通配符</span>
+                        <span>查找</span>
+                        <span></span>
+                        <span>替换为</span>
+                        <span></span>
+                    </div>
+                    <div id="rules" class="rule-list"></div>
+                    <button id="addRule" type="button" class="ghost small">添加规则</button>
+                    <p id="error" class="error" role="alert" hidden></p>
+                </div>
+            </section>
+        </main>
+        <footer>
+            <button id="resetRules" type="button" class="ghost">恢复内置</button>
+            <div class="spacer"></div>
+            <span id="status" class="status" role="status"></span>
+            <button id="close" type="button" class="ghost">关闭</button>
+            <button id="run" type="button" class="primary">执行替换</button>
+        </footer>
+    </div>
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/commands/clean.js"></script>
+    <script src="dialog.js"></script>
+    <script src="replace-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,1546 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { DOMParser, XMLSerializer } = require('@xmldom/xmldom')
+const { createSandbox, loadScript } = require('./helpers/load-addon')
+
+test('布局命令：首行缩进、顶格、居中和右对齐清除缩进', () => {
+    const format = {
+        Alignment: 0,
+        CharacterUnitLeftIndent: 2,
+        LeftIndent: 20,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 12
+    }
+    const undo = []
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { alignCenter: 1, alignRight: 2, alignJustify: 3 },
+            getSelection() { return { ParagraphFormat: format } },
+            withUndo(name, action) { undo.push(name); action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/layout.js')
+
+    sandbox.GwLayout.indentFirstLine()
+    assert.equal(format.Alignment, 3)
+    assert.equal(format.CharacterUnitLeftIndent, 0)
+    assert.equal(format.LeftIndent, 0)
+    assert.equal(format.CharacterUnitFirstLineIndent, 2)
+
+    sandbox.GwLayout.alignTop()
+    assert.equal(format.Alignment, 3)
+    assert.equal(format.CharacterUnitFirstLineIndent, 0)
+    assert.equal(format.FirstLineIndent, 0)
+    assert.equal(format.LeftIndent, 0)
+    assert.equal(format.CharacterUnitLeftIndent, 0)
+
+    sandbox.GwLayout.alignCenter()
+    assert.equal(format.Alignment, 1)
+    assert.equal(format.CharacterUnitFirstLineIndent, 0)
+    assert.equal(format.LeftIndent, 0)
+
+    sandbox.GwLayout.alignRight()
+    assert.equal(format.Alignment, 2)
+    assert.equal(format.CharacterUnitFirstLineIndent, 0)
+    assert.deepEqual(undo, ['首行缩进2字符', '段落顶格', '居中', '右对齐'])
+})
+
+test('公文页面：应用边距、A4、固定行距和嵌入字体', () => {
+    const normal = { Font: {} }
+    const portrait = { SnapToGrid: true, LineSpacingRule: 0, LineSpacing: 0 }
+    const landscape = { SnapToGrid: true, LineSpacingRule: 0, LineSpacing: 0 }
+    const sections = [
+        {
+            PageSetup: {
+                Orientation: 0, TopMargin: 0, BottomMargin: 0, LeftMargin: 0, RightMargin: 0,
+                FooterDistance: 0, PageWidth: 0, PageHeight: 0, LayoutMode: -1
+            },
+            Range: { ParagraphFormat: portrait }
+        },
+        {
+            PageSetup: {
+                Orientation: 1, TopMargin: 0, BottomMargin: 0, LeftMargin: 0, RightMargin: 0,
+                FooterDistance: 0, PageWidth: 0, PageHeight: 0, LayoutMode: -1
+            },
+            Range: { ParagraphFormat: landscape }
+        }
+    ]
+    const doc = {
+        Styles: { Item() { return normal } },
+        Sections: { Count: sections.length, Item(index) { return sections[index - 1] } },
+        EmbedTrueTypeFonts: false,
+        SaveSubsetFonts: false
+    }
+    const app = {
+        ActiveDocument: doc,
+        MillimetersToPoints(value) { return value * 2 },
+        CentimetersToPoints(value) { return value * 10 },
+        UndoRecord: { StartCustomRecord() { }, EndCustomRecord() { } },
+        StatusBar: ''
+    }
+    const stored = {
+        page: {
+            top: 37, bottom: 35, left: 28, right: 26, footer: 24.7,
+            lineSpacing: 28, gongwenLayout: true, embedFonts: true, pageNumberMode: 'outside'
+        },
+        fonts: { body: { name: '仿宋', size: 16, bold: false, italic: false } },
+        general: { latinFont: 'Times New Roman' }
+    }
+    const sandbox = createSandbox({
+        localStorage: {
+            getItem() { return JSON.stringify(stored) },
+            setItem() { }
+        },
+        Application: app,
+        document: { location: { toString() { return 'file:///tmp/index.html' } } }
+    })
+    loadScript(sandbox, 'js/settings.js')
+    loadScript(sandbox, 'js/api.js')
+
+    sandbox.GwApi.applyPageSetup({ gongwenLayout: true })
+
+    assert.equal(normal.Font.NameFarEast, '仿宋')
+    assert.equal(normal.Font.NameAscii, 'Times New Roman')
+    assert.equal(normal.Font.Size, 16)
+    assert.equal(sections[0].PageSetup.TopMargin, 74)
+    assert.equal(sections[0].PageSetup.BottomMargin, 70)
+    assert.equal(sections[0].PageSetup.LeftMargin, 56)
+    assert.equal(sections[0].PageSetup.RightMargin, 52)
+    assert.equal(sections[0].PageSetup.FooterDistance, 49.4)
+    assert.equal(sections[0].PageSetup.PageWidth, 210)
+    assert.equal(sections[0].PageSetup.PageHeight, 297)
+    assert.equal(portrait.SnapToGrid, false)
+    assert.equal(portrait.LineSpacingRule, 4)
+    assert.equal(portrait.LineSpacing, 28)
+    assert.equal(sections[1].PageSetup.PageWidth, 297)
+    assert.equal(sections[1].PageSetup.PageHeight, 210)
+    assert.equal(doc.EmbedTrueTypeFonts, true)
+    assert.equal(doc.SaveSubsetFonts, true)
+
+    sandbox.GwApi.applyPageSetup({ embedFonts: false })
+    assert.equal(doc.EmbedTrueTypeFonts, false)
+    assert.equal(doc.SaveSubsetFonts, false)
+})
+
+test('清理命令：删除空格按选区或全文选择查找范围', () => {
+    const calls = []
+    function createFind() {
+        return {
+            ClearFormatting() { },
+            Replacement: { ClearFormatting() { } },
+            Execute(...args) { calls.push(args) }
+        }
+    }
+    const selection = { Characters: { Count: 5 }, Find: createFind() }
+    const content = { Find: createFind() }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return selection },
+            getDocument() { return { Content: content } },
+            getApp() { return app },
+            hasSelection(target) {
+                const current = target || selection
+                if (typeof current.Type === 'number') return current.Type === 2
+                return current.Characters.Count > 0
+            },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeAllSpaces()
+    assert.equal(calls.length, 4)
+    assert.equal(calls[0][0], ' ')
+    assert.equal(calls[0][7], 0)
+    assert.equal(calls[1][0], '^t')
+    assert.equal(calls[1][7], 0)
+    assert.equal(calls[2][0], '　')
+    assert.equal(calls[2][7], 0)
+    assert.equal(calls[3][0], '\u00a0')
+    assert.equal(calls[3][7], 0)
+
+    calls.length = 0
+    selection.Characters.Count = 0
+    sandbox.GwClean.removeAllSpaces()
+    assert.equal(calls.length, 4)
+    calls.forEach(function (call) {
+        assert.equal(call[7], 1)
+    })
+})
+
+test('清理页眉水印：按锚点故事长度区分页眉图片与正文左上角图片', () => {
+    const deleted = []
+    function makeShape(id, storyLength) {
+        return {
+            ID: id,
+            Type: 13,
+            Top: 0,
+            Left: 0,
+            WrapFormat: { Type: 3 },
+            Anchor: { Start: 0, End: 1, StoryLength: storyLength },
+            Delete() { deleted.push(id) }
+        }
+    }
+    const items = [makeShape(1, 2), makeShape(2, 6)]
+    const doc = {
+        Content: { WordOpenXML: '' },
+        Shapes: { Count: items.length, Item(index) { return items[index - 1] } },
+        Sections: {
+            Count: 1,
+            Item() {
+                return { Headers: { Item() { return { Shapes: { Count: 0 } } } } }
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return {} },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeHeaderWatermark()
+    assert.deepEqual(deleted, [1])
+})
+
+test('清理命令：三种数字括号互转，非数字括号不动', () => {
+    function run(method, text) {
+        const replaced = []
+        const messages = []
+        const paragraph = { Range: { Text: text, Start: 10 } }
+        const paragraphs = { Count: 1, Item() { return paragraph } }
+        const doc = {
+            Paragraphs: paragraphs,
+            Content: { Start: 0, End: 100, Paragraphs: paragraphs },
+            Range(start, end) {
+                return {
+                    set Text(value) { replaced.push([start, end, value]) }
+                }
+            }
+        }
+        const sandbox = createSandbox({
+            GwApi: {
+                getSelection() { return { Characters: { Count: 0 } } },
+                getDocument() { return doc },
+                hasSelection() { return false },
+                withBulk(name, action) { action() },
+                notify(message) { messages.push(message) }
+            },
+            confirm() { return true }
+        })
+        loadScript(sandbox, 'js/commands/clean.js')
+        sandbox.GwClean[method]()
+        return { replaced: replaced, messages: messages }
+    }
+
+    const six = run('convertBracketsToSix', '[2026]、【1】和[注]')
+    assert.deepEqual(six.replaced, [
+        [17, 20, '〔1〕'],
+        [10, 16, '〔2026〕']
+    ])
+    assert.equal(six.messages.length, 0)
+
+    const square = run('convertBracketsToSquare', '〔2026〕、[1]和[注]')
+    assert.deepEqual(square.replaced, [
+        [17, 20, '【1】'],
+        [10, 16, '【2026】']
+    ])
+
+    const ascii = run('convertBracketsToAscii', '〔2026〕、【1】和[注]')
+    assert.deepEqual(ascii.replaced, [
+        [17, 20, '[1]'],
+        [10, 16, '[2026]']
+    ])
+
+    const date = run('convertBracketsToSix', '[2026.12.09]')
+    assert.equal(date.replaced.length, 1)
+    assert.equal(date.replaced[0][2], '〔2026.12.09〕')
+
+    const cnDate = run('convertBracketsToSix', '[2026年12月9日]')
+    assert.equal(cnDate.replaced.length, 1)
+    assert.equal(cnDate.replaced[0][2], '〔2026年12月9日〕')
+
+    const longNumber = run('convertBracketsToSix', '[123456789]')
+    assert.equal(longNumber.replaced.length, 0)
+    assert.match(longNumber.messages[0], /未找到可转换的括号/)
+})
+
+test('编号互转：全文括号转圆圈优先走 XML 段落改写', () => {
+    let planned = null
+    let written = null
+    const doc = { TrackRevisions: false, Content: { Text: '（1）和（2）' } }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return doc },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            notify() { },
+            perfLog() { }
+        },
+        GwDocXml: {
+            open() { return { documentNode: {} } },
+            hasRiskyMarkup() { return false },
+            rewriteRuns(session, planner) {
+                planned = planner('（1）和（2）')
+                return { count: planned.length, changes: planned.length, crossRun: false }
+            },
+            fullText() { return '①和②' },
+            markDirty() { },
+            write(session, expected, options) { written = { expected: expected, options: options } }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+
+    sandbox.GwInsert.convertBracketsToCircled()
+
+    assert.equal(JSON.stringify(planned.map(function (item) { return [item.start, item.end, item.text] })),
+        JSON.stringify([[0, 3, '①'], [4, 7, '②']]))
+    assert.equal(written.expected, '①和②')
+    assert.equal(written.options.formatSample, 5)
+})
+
+test('文字规范：中英文加空格全文优先走 XML 段落改写', () => {
+    let planned = null
+    let written = null
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return { TrackRevisions: false } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            notify() { },
+            perfLog() { }
+        },
+        GwDocXml: {
+            open() { return { documentNode: {} } },
+            hasRiskyMarkup() { return false },
+            rewriteRuns(session, planner) {
+                planned = planner('中文ABC测试')
+                return { count: planned.length, changes: planned.length, crossRun: false }
+            },
+            fullText() { return '中文 ABC 测试' },
+            markDirty() { },
+            write(session, expected, options) { written = { expected: expected, options: options } }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.addSpaceBetweenChineseAndLatin()
+
+    assert.equal(JSON.stringify(planned.map(function (item) { return [item.start, item.end, item.text] })),
+        JSON.stringify([[2, 2, ' '], [5, 5, ' ']]))
+    assert.equal(written.expected, '中文 ABC 测试')
+    assert.equal(written.options.formatSample, 5)
+})
+
+test('自定义替换：规则列表可为空，通配符规则可执行', () => {
+    function run(settings) {
+        const calls = []
+        const messages = []
+        const find = {
+            ClearFormatting() { },
+            Replacement: { ClearFormatting() { } },
+            Execute() { calls.push(Array.prototype.slice.call(arguments)); return true }
+        }
+        const doc = { Content: { Text: '[2026]...', Find: find } }
+        const sandbox = createSandbox({
+            GwApi: {
+                getSelection() { return { Characters: { Count: 0 } } },
+                getDocument() { return doc },
+                getSettings() { return settings },
+                hasSelection() { return false },
+                withBulk(name, action) { action() },
+                notify(message) { messages.push(message) }
+            },
+            confirm() { return true }
+        })
+        loadScript(sandbox, 'js/commands/clean.js')
+        const result = sandbox.GwClean.autoReplace()
+        return { calls: calls, messages: messages, result: result }
+    }
+
+    const empty = run({ replaceRules: [] })
+    assert.equal(empty.calls.length, 0)
+    assert.deepEqual(empty.messages, [])
+    assert.equal(empty.result.total, 0)
+    assert.equal(empty.result.hits, 0)
+
+    const custom = run({ replaceRules: ['[2026] => 〔2026〕'] })
+    assert.equal(custom.calls.length, 1)
+    assert.equal(custom.calls[0][0], '[2026]')
+    assert.equal(custom.calls[0][9], '〔2026〕')
+    assert.equal(custom.result.total, 1)
+    assert.equal(custom.result.hits, 1)
+    assert.equal(custom.result.selectionOnly, false)
+
+    const wildcard = run({ replaceRules: ['* \\[([0-9]{1,8})\\] => 〔\\1〕'] })
+    assert.equal(wildcard.calls.length, 1)
+    assert.equal(wildcard.calls[0][0], '\\[([0-9]{1,8})\\]')
+    assert.equal(wildcard.calls[0][3], true)
+    assert.equal(wildcard.calls[0][9], '〔\\1〕')
+})
+
+test('清理命令：幽灵字符按连续区间批量删除', () => {
+    const deletes = []
+    const paragraph = { Range: { Text: 'a\u200B\u200Bb', Start: 10 } }
+    const doc = {
+        Paragraphs: { Count: 1, Item() { return paragraph } },
+        Range(start, end) {
+            return { Delete() { deletes.push([start, end]) } }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/quick.js')
+
+    sandbox.GwQuick.removeGhostChars()
+
+    assert.deepEqual(deletes, [[11, 13]])
+    assert.match(app.StatusBar, /已删除 2 个幽灵字符/)
+})
+
+test('中英文去空格：连续空格按整段删除', () => {
+    const deleted = []
+    const text = '中文   abc'
+    const doc = {
+        Content: { Start: 0, Text: text },
+        Range(start, end) {
+            return {
+                set Text(value) {
+                    deleted.push([start, end, value])
+                }
+            }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return doc },
+            getApp() { return app },
+            hasSelection() { return false },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeSpaceBetweenChineseAndLatin()
+
+    assert.deepEqual(deleted, [[2, 5, '']])
+    assert.equal(app.StatusBar, '')
+})
+
+
+test('页码清理：只删除 PAGE 域和残留破折号', () => {
+    const deletedFields = []
+    const deletedRanges = []
+
+    const dashRange = {
+        Text: '— —',
+        Start: 30,
+        End: 35,
+        SetRange(start, end) {
+            this.Start = start
+            this.End = end
+        },
+        Delete() {
+            deletedRanges.push([this.Start, this.End])
+        }
+    }
+    const fields = {
+        Count: 2,
+        Item(index) {
+            if (index === 1) {
+                return {
+                    Type: 33,
+                    Code: { Text: 'PAGE', Start: 20 },
+                    Result: { End: 24 },
+                    Delete() { deletedFields.push('PAGE') }
+                }
+            }
+            return { Type: 88, Code: { Text: 'HYPERLINK' } }
+        }
+    }
+    dashRange.Fields = fields
+    const paragraph = { Range: dashRange }
+    const footer = {
+        Range: {
+            Fields: fields,
+            Paragraphs: { Count: 1, Item() { return paragraph } }
+        }
+    }
+    const section = {
+        Footers: {
+            Item(index) {
+                if (index !== 1) throw new Error('没有更多页脚')
+                return footer
+            }
+        }
+    }
+    const doc = {
+        Sections: { Count: 1, Item() { return section } }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { fieldPage: 33 },
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() }
+        },
+        GwSettings: { get() { return { fonts: {} } } }
+    })
+    loadScript(sandbox, 'js/commands/pagenumber.js')
+
+    sandbox.GwPageNumber.remove()
+
+    assert.deepEqual(deletedFields, ['PAGE'])
+    assert.deepEqual(deletedRanges, [[30, 34]])
+    assert.equal(app.StatusBar, '')
+})
+
+test('外侧页码：奇数页与首页靠右，偶数页靠左', () => {
+    const alignments = {}
+
+    function makeFooter(index) {
+        const paragraphFormat = {}
+        Object.defineProperty(paragraphFormat, 'Alignment', {
+            get() { return alignments[index] },
+            set(value) { alignments[index] = value }
+        })
+        const fields = []
+        const range = {
+            Start: 0,
+            End: 10,
+            ParagraphFormat: paragraphFormat,
+            Font: {},
+            Fields: {
+                get Count() { return fields.length },
+                Item(fieldIndex) { return fields[fieldIndex - 1] },
+                Add() {
+                    fields.push({ Type: 33, Code: { Text: 'PAGE \\* Arabic' }, Result: { End: 0 } })
+                }
+            },
+            SetRange(start, end) {
+                this.Start = start
+                this.End = end
+            },
+            InsertAfter(text) {
+                this.End += String(text).length
+            }
+        }
+        return { Range: range, LinkToPrevious: false }
+    }
+
+    const footers = { 1: makeFooter(1), 2: makeFooter(2), 3: makeFooter(3) }
+    const section = {
+        PageSetup: {},
+        Footers: {
+            Item(index) {
+                if (!footers[index]) throw new Error('没有更多页脚')
+                return footers[index]
+            }
+        }
+    }
+    const doc = {
+        PageSetup: {},
+        ComputeStatistics() { return 2 },
+        Sections: { Count: 1, Item() { return section } }
+    }
+    const app = { StatusBar: '' }
+    const settings = {
+        page: { pageNumberMode: 'outside' },
+        fonts: { pageNumber: { name: '宋体', size: 14, bold: false, italic: false } }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { fieldPage: 33 },
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() },
+            showError() { throw new Error('不应触发页码校验失败') }
+        },
+        GwSettings: {
+            get() { return settings },
+            save() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/pagenumber.js')
+
+    sandbox.GwPageNumber.addOutside()
+
+    assert.equal(alignments[1], 2)
+    assert.equal(alignments[2], 2)
+    assert.equal(alignments[3], 0)
+    assert.equal(app.StatusBar, '')
+})
+
+test('公章：每节页眉盖章跳过链接页眉', () => {
+    const added = []
+    const app = {
+        FileSystem: { Exists(path) { return path === 'seal.png' } },
+        CentimetersToPoints(value) { return value * 10 },
+        ScreenUpdating: true,
+        StatusBar: ''
+    }
+    function createShape() {
+        return {
+            WrapFormat: {},
+            LockAspectRatio: 0,
+            Width: 0,
+            Height: 0,
+            Left: 0,
+            Top: 0,
+            ZOrder() { }
+        }
+    }
+    const headers = [
+        {
+            LinkToPrevious: false,
+            Shapes: {
+                AddPicture(path, link) {
+                    added.push({ path: path, link: link })
+                    return createShape()
+                }
+            }
+        },
+        {
+            LinkToPrevious: true,
+            Shapes: {
+                AddPicture(path, link) {
+                    added.push({ path: path, link: link })
+                    return createShape()
+                }
+            }
+        }
+    ]
+    const sections = headers.map(function (header) {
+        return {
+            PageSetup: { PageWidth: 595, PageHeight: 842, RightMargin: 73, BottomMargin: 99 },
+            Headers: { Item() { return header } }
+        }
+    })
+    const doc = { Sections: { Count: sections.length, Item(index) { return sections[index - 1] } } }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
+        },
+        GwSettings: { get() { return { seal: {} } } }
+    })
+    loadScript(sandbox, 'js/commands/seal.js')
+
+    const ok = sandbox.GwSeal.insertSeal({
+        path: 'seal.png',
+        mode: 'embed',
+        size: 4.2,
+        position: 'bottom-right',
+        offsetX: 0,
+        offsetY: 0,
+        everyPage: true
+    })
+
+    assert.equal(ok, true)
+    assert.equal(added.length, 1)
+    assert.deepEqual(added[0], { path: 'seal.png', link: false })
+    assert.equal(app.StatusBar, '')
+})
+
+test('字体替换：单字符选区只处理选区', () => {
+    let selectionFind = 0
+    let documentFind = 0
+    function createFind(counter) {
+        return {
+            Font: {},
+            Replacement: { Font: {}, ClearFormatting() { } },
+            ClearFormatting() { },
+            Execute() { counter() }
+        }
+    }
+    const selection = { Type: 2, Characters: { Count: 1 }, Find: createFind(function () { selectionFind++ }) }
+    const content = { Find: createFind(function () { documentFind++ }) }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { selectionNormal: 2 },
+            getSelection() { return selection },
+            getDocument() { return { Content: content } },
+            getApp() { return app },
+            hasSelection(target) { return target.Type === 2 },
+            withBulk(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/format.js')
+
+    sandbox.GwFormat.fontSwitch('仿宋', '黑体')
+
+    assert.equal(selectionFind, 1)
+    assert.equal(documentFind, 0)
+})
+
+test('选区判定：单字符选区仍算选中', () => {
+    const sandbox = createSandbox({})
+    loadScript(sandbox, 'js/api.js')
+
+    assert.equal(sandbox.GwApi.hasSelection({ Type: 2, Characters: { Count: 1 } }), true)
+    assert.equal(sandbox.GwApi.hasSelection({ Type: 1, Characters: { Count: 1 } }), false)
+})
+
+test('标题编号：跨级套用会清除旧手工编号', () => {
+    const deletions = []
+    const listLevel = { Font: {} }
+    const template = { Name: 'XKL_GW_HEADING_L1', ListLevels: { Item() { return listLevel } } }
+    const range = {
+        Paragraphs: null,
+        ListFormat: { RemoveNumbers() { }, ApplyListTemplate() { } }
+    }
+    const paragraph = {
+        Range: {
+            Text: '（一）工作目标\r',
+            Start: 100,
+            Font: {},
+            ListFormat: { ListString: '', ListType: 0, RemoveNumbers() { } }
+        },
+        Format: {},
+        OutlineLevel: 10,
+        Alignment: 0
+    }
+    range.Paragraphs = { Count: 1, Item() { return paragraph } }
+    const doc = {
+        ListTemplates: { Count: 0, Add() { return template } },
+        Range(start, end) {
+            return { Delete() { deletions.push([start, end]) } }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title1: { name: '黑体', size: 16, bold: false, italic: false } },
+            getDocument() { return doc },
+            getApp() { return app },
+            getSelection() { return { Range: range } },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.setLevel(1)
+
+    assert.deepEqual(deletions, [[100, 103]])
+    assert.equal(listLevel.NumberFormat, '%1、')
+    assert.equal(paragraph.Alignment, 3)
+})
+
+test('标题编号修正：统一手工编号并跳过自动编号', () => {
+    const cases = [
+        { text: '(一)测试', list: '', type: 0 },
+        { text: '（一）、测试', list: '', type: 0 },
+        { text: '1、测试', list: '', type: 0 },
+        { text: '1。测试', list: '', type: 0 },
+        { text: '(1)测试', list: '', type: 0 },
+        { text: '（1）、测试', list: '', type: 0 },
+        { text: '一.测试', list: '', type: 0 },
+        { text: '（一）已正确', list: '', type: 0 },
+        { text: '1.已正确', list: '', type: 0 },
+        { text: '（1）已正确', list: '', type: 0 },
+        { text: '3.5亿元资金', list: '', type: 0 },
+        { text: '一、已正确', list: '', type: 0 },
+        { text: '（一）自动编号', list: '1.', type: 1 },
+        { text: '(二)空白列表号', list: ' ', type: 0 }
+    ]
+    const paragraphs = cases.map(function (item, index) {
+        return {
+            Range: {
+                Text: item.text,
+                Start: index * 100,
+                ListFormat: { ListString: item.list, ListType: item.type }
+            }
+        }
+    })
+    const replacements = []
+    const app = { StatusBar: '' }
+    const doc = {
+        Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } },
+        Range(start) {
+            return { set Text(value) { replacements.push({ start: start, value: value }) } }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return doc },
+            getApp() { return app },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.correctNumbers()
+
+    const values = replacements.map(function (item) { return item.value }).sort()
+    assert.deepEqual(values, ['（一）', '（一）', '（二）', '（1）', '（1）', '一、', '1.', '1.'].sort())
+    assert.equal(replacements.length, 8)
+    assert.equal(app.StatusBar, '')
+})
+
+test('标题编号：自动编号字体字号跟随标题设置', () => {
+    const listLevel = { Font: {} }
+    const template = { Name: 'XKL_GW_HEADING_L2', ListLevels: { Item() { return listLevel } } }
+    const range = {
+        Start: 0,
+        Text: '标题\r',
+        Font: {},
+        ListFormat: { ListString: '', RemoveNumbers() { }, ApplyListTemplate() { }, ListTemplate: template },
+        Paragraphs: null
+    }
+    const paragraph = {
+        Range: range,
+        Format: {},
+        OutlineLevel: 10,
+        Alignment: 0
+    }
+    range.Paragraphs = { Count: 1, Item() { return paragraph } }
+    const doc = {
+        ListTemplates: { Count: 0, Add() { return template } },
+        Range() { return { Delete() { } } }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title2: { name: '楷体', size: 16, bold: false, italic: false } },
+            getDocument() { return doc },
+            getApp() { return app },
+            getSelection() { return { Range: range } },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.setLevel(2)
+
+    assert.equal(listLevel.Font.Name, '楷体')
+    assert.equal(listLevel.Font.NameFarEast, '楷体')
+    assert.equal(listLevel.Font.Size, 16)
+    assert.equal(listLevel.NumberFormat, '（%1）')
+    assert.equal(range.Font.Name, '楷体')
+    assert.equal(range.Font.Size, 16)
+
+    listLevel.Font = {}
+    sandbox.GwHeading.syncAutoNumberFont(paragraph, 2)
+    assert.equal(listLevel.Font.Name, '楷体')
+    assert.equal(listLevel.Font.Size, 16)
+})
+
+test('编号互转：圆圈编号转回括号编号', () => {
+    const texts = ['①测试', '第⑳项', '没有编号', '（1）已有']
+    const paragraphs = texts.map(function (text, index) {
+        return { Range: { Text: text, Start: index * 100 } }
+    })
+    const replacements = []
+    const app = { StatusBar: '' }
+    const doc = {
+        Content: {
+            Start: 0,
+            End: 1000,
+            Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } }
+        },
+        Range(start) {
+            return { set Text(value) { replacements.push({ start: start, value: value }) } }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            getSelection() { return { Characters: { Count: 0 } } },
+            getDocument() { return doc },
+            getApp() { return app },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+
+    sandbox.GwInsert.convertCircledToBrackets()
+
+    const values = replacements.map(function (item) { return item.value }).sort()
+    assert.deepEqual(values, ['（1）', '（20）'])
+    assert.equal(app.StatusBar, '')
+})
+
+test('清理向导：批量执行只包裹一次并汇总失败', () => {
+    const calls = []
+    const warnings = []
+    let bulkCount = 0
+    const sandbox = createSandbox({
+        GwApi: {
+            withBulk(name, action) { bulkCount++; calls.push(name); action() },
+            showError() { }
+        },
+        console: { log() {}, warn() { warnings.push(true) } }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeAllSpaces = function () { calls.push('a') }
+    sandbox.GwClean.fail = function () { throw new Error('x') }
+
+    const result = sandbox.GwClean.runBatch(['removeAllSpaces', 'fail', 'notExist'])
+    assert.equal(result.done, 1)
+    assert.equal(result.failed, 2)
+    assert.equal(bulkCount, 1)
+    assert.deepEqual(calls, ['批量清理', 'a'])
+    assert.equal(warnings.length, 1)
+    assert.equal(result.errors.length, 2)
+    assert.equal(result.errors[0].name, 'fail')
+    assert.equal(result.errors[0].message, 'x')
+    assert.equal(result.errors[1].name, 'notExist')
+})
+
+test('版记：固定 443pt 宽、28.5pt 行高、上下边线 1pt', () => {
+    const borders = {}
+    const table = {
+        PreferredWidth: 0,
+        Rows: { Height: 0, RelativeVerticalPosition: 0, VerticalPosition: 0, Alignment: 0 },
+        Borders: { Item(type) { borders[type] = {}; return borders[type] } },
+        Select() { }
+    }
+    const selection = { Range: {}, Cells: {} }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { lineStyleSingle: 1, lineWidth100pt: 6 },
+            FONTS: { foot: {} },
+            getSelection() { return selection },
+            getDocument() { return { Tables: { Add() { return table } } } },
+            withBulk(name, action) { action() },
+            setFont() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+    sandbox.GwInsert.insertSingleFootTable()
+
+    assert.equal(table.PreferredWidth, 443)
+    assert.equal(table.Rows.Height, 28.5)
+    assert.equal(table.Rows.VerticalPosition, -999997)
+    assert.equal(borders[-1].LineWidth, 6)
+    assert.equal(borders[-3].LineWidth, 6)
+})
+
+test('对象转换：图片转浮动统计失败数量', () => {
+    const shapes = [
+        { ConvertToShape() { throw new Error('失败') } },
+        { ConvertToShape() { return { WrapFormat: {} } } }
+    ]
+    const inlineShapes = {
+        Count: shapes.length,
+        Item(index) { return shapes[index - 1] }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            getDocument() { return { InlineShapes: inlineShapes } },
+            getApp() { return app },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true },
+        console: { warn() { } }
+    })
+    loadScript(sandbox, 'js/commands/objects.js')
+    sandbox.GwObjects.imagesToFloating()
+
+    assert.match(app.StatusBar, /已转换 1 张，1 张失败/)
+})
+
+test('清理向导：空段落承载分节符时不删除、不写回', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>第一节</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>' +
+        '<w:p><w:r><w:t>第二节</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '第一节\r第二节\r',
+            InsertXML(xml) { writes.push(xml) }
+        },
+        Paragraphs: { Count: 200, Item(i) { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 2 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeEmptyLines'])
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+})
+
+test('清理向导：只含符号的空段落不删除', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:sym w:font="Wingdings" w:char="F0A8"/></w:r></w:p>' +
+        '<w:p><w:r><w:t>正文</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '正文\r',
+            InsertXML(xml) { writes.push(xml) }
+        },
+        Paragraphs: { Count: 200, Item(i) { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeEmptyLines'])
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+})
+
+test('标点英转中：单项走 XML 并写回', () => {    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>中文,Test.测试</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '中文,Test.测试\r',
+            InsertXML() { this.Text = '中文，Test。测试\r' }
+        },
+        Paragraphs: { Count: 200, Item() { return { Range: { Text: '中文，Test。测试\r' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const messages = []
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            notify(message) { messages.push(message) },
+            notifyQuick(message) { messages.push(message) },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.punctuationToChinese()
+    assert.equal(doc.Content.Text.replace(/\r$/, ''), '中文，Test。测试')
+    assert.ok(!messages.some(function (message) { return /已转换/.test(message) }), '结果可见的成功操作不再提示')
+})
+
+test('XML 快路径不再按段数分流：单段文档也解析', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>小文档</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '小文档\r' },
+        Paragraphs: { Count: 1 },
+        Sections: { Count: 1 }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+
+    assert.ok(sandbox.GwDocXml.open())
+    assert.equal(sandbox.GwDocXml.SMALL_DOC_THRESHOLD, undefined)
+})
+
+test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>1. 标题</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    let inserts = 0
+    let findCalls = 0
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '1. 标题\r',
+            InsertXML() { inserts++ },
+            Find: { Execute() { findCalls++ } }
+        },
+        Paragraphs: { Count: 200, Item() { return { Range: { Text: '1. 标题\r' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const messages = []
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            notify(message) { messages.push(message) },
+            notifyQuick(message) { messages.push(message) },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.punctuationToChinese()
+    assert.equal(inserts, 0)
+    assert.equal(findCalls, 0)
+    assert.ok(messages.some(function (message) { return /未发现/.test(message) }))
+})
+
+test('帮助入口：使用说明指向 GitHub README', () => {
+    const urls = []
+    const sandbox = createSandbox({
+        GwApi: {
+            openUrl(url) { urls.push(url) }
+        }
+    })
+    loadScript(sandbox, 'js/commands/quick.js')
+
+    sandbox.GwQuick.openHelp()
+    sandbox.GwQuick.openFeedback()
+
+    assert.equal(urls[0], 'https://github.com/erma0/gw#readme')
+    assert.equal(urls[1], 'https://github.com/erma0/gw/issues')
+})
+
+test('删除空行：分页符、软换行和制表符单独成段时不删除', () => {
+    const deleted = []
+    const texts = ['正文\r', '\f\r', '\v\r', '\t\r', ' \r', '尾段\r']
+    const paragraphs = {
+        Count: texts.length,
+        Item(index) {
+            return {
+                Range: {
+                    Text: texts[index - 1],
+                    Information() { return 0 },
+                    InlineShapes: { Count: 0 },
+                    Bookmarks: { Count: 0 },
+                    Delete() { deleted.push(index) }
+                }
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { informationInTable: 12 },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            getDocument() { return { Paragraphs: paragraphs } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeEmptyLines()
+    assert.deepEqual(deleted, [5], '只删除纯空白段，分页/换行/制表符段保留')
+})
+
+test('删除所有空格：保留制表位定义和文本框内制表符', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="420"/></w:tabs></w:pPr>' +
+        '<w:r><w:t>标 题</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:tab/><w:t>正 文</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:drawing><wp:inline xmlns:wp="' + wp + '"><w:txbxContent>' +
+        '<w:p><w:r><w:tab/><w:t>框 内</w:t></w:r></w:p>' +
+        '</w:txbxContent></wp:inline></w:drawing></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: '标 题\n正 文\n',
+            InsertXML(xml) { writes.push(xml); this.Text = '标题\n正文\n' }
+        },
+        Paragraphs: {
+            Count: 3,
+            Item(index) { return { Range: { Text: ['标 题\r', '正 文\r', '\r'][index - 1] } } }
+        },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withBulk(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeAllSpaces'])
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.match(out, /w:pos="420"/, '制表位定义保留')
+    assert.equal((out.match(/<w:tab\/>/g) || []).length, 1, '只保留文本框内的制表符')
+    assert.match(out, /w:txbxContent><w:p><w:r><w:tab\/>/, '文本框内制表符不处理')
+    assert.match(out, /<w:t>标题<\/w:t>/, '正文空格已删除')
+    assert.match(out, /<w:t>框 内<\/w:t>/, '文本框内容不处理')
+})
+
+test('清理向导：删除空白页只删无内容分页符，正文分页保留', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const br = p('<w:r><w:br w:type="page"/></w:r>')
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('<w:r><w:t>第一页</w:t></w:r>') + br +
+        p('<w:r><w:t>第二页</w:t></w:r>') + br + br +
+        p('<w:r><w:t>第三页</w:t></w:r>') + br + p('') + br + p('') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '第一页\r第二页\r第三页\r' },
+        Paragraphs: { Count: 10, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.equal((out.match(/<w:p(?=[\s/>])/g) || []).length, 6)
+
+    const positions = []
+    const re = /<w:br[^>]*w:type="page"[^>]*\/>/g
+    let match
+    while ((match = re.exec(out))) positions.push(match.index)
+    assert.equal(positions.length, 2, '只保留正文页前的两个分页符')
+    assert.ok(positions[0] > out.indexOf('第一页') && positions[0] < out.indexOf('第二页'))
+    assert.ok(positions[1] > out.indexOf('第二页') && positions[1] < out.indexOf('第三页'))
+    assert.ok(positions[1] < out.indexOf('第三页'))
+})
+
+test('清理向导：单个分页符后仍有正文时不删除', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        '<w:p><w:r><w:t>第一页</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+        '<w:p><w:r><w:t>第二页</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '第一页\r第二页\r' },
+        Paragraphs: { Count: 3, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+})
+
+
+
+test('清理向导：复杂文档删除空白页时退回保守路径，不动分页符', () => {
+    const deleted = []
+    function paragraph(text) {
+        return {
+            Range: {
+                Text: text,
+                InlineShapes: { Count: 0 },
+                Information() { return false },
+                Delete() { deleted.push(text || 'empty') }
+            }
+        }
+    }
+    const doc = {
+        Paragraphs: {
+            Count: 4,
+            Item(i) {
+                if (i === 1) return paragraph('正文')
+                if (i === 2) return paragraph('\f')
+                if (i === 3) return paragraph('')
+                return paragraph('末段')
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { informationInTable: 12 },
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withBulk(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    sandbox.GwClean.removeBlankPages()
+
+    assert.deepEqual(deleted, ['empty'])
+})
+
+test('清理向导：文档开头的分页符按空白页清理', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('') + p('<w:r><w:br w:type="page"/></w:r>') +
+        p('<w:r><w:t>正文</w:t></w:r>') + p('') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '正文\r' },
+        Paragraphs: { Count: 4, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.equal((out.match(/<w:br[^>]*w:type="page"[^>]*\/>/g) || []).length, 0)
+    assert.equal((out.match(/<w:p(?=[\s/>])/g) || []).length, 2)
+    assert.ok(out.indexOf('正文') >= 0)
+})
+
+test('清理向导：文末空段落和多余分页符一起清理', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('<w:r><w:t>正文</w:t></w:r>') + p('') +
+        p('<w:r><w:br w:type="page"/></w:r>') + p('') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '正文\r' },
+        Paragraphs: { Count: 4, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 1)
+    const out = writes[0]
+    assert.equal((out.match(/<w:br[^>]*w:type="page"[^>]*\/>/g) || []).length, 0)
+    assert.equal((out.match(/<w:p(?=[\s/>])/g) || []).length, 2)
+    assert.ok(out.indexOf('正文') >= 0)
+})
+
+test('清理向导：空白页判断保护空段落里的可见格式和内容控件', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const p = function (content) { return '<w:p>' + content + '</w:p>' }
+    const br = p('<w:r><w:br w:type="page"/></w:r>')
+    const border = p('<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr></w:pPr>')
+    const control = p('<w:sdt><w:sdtPr><w:alias w:val="空控件"/></w:sdtPr><w:sdtContent></w:sdtContent></w:sdt>')
+    const raw = '<w:document xmlns:w="' + W + '"><w:body>' +
+        p('<w:r><w:t>正文</w:t></w:r>') + br + border + br +
+        p('<w:r><w:t>中间</w:t></w:r>') + br + control + br +
+        p('<w:r><w:t>正文二</w:t></w:r>') +
+        '</w:body></w:document>'
+    const writes = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '正文\r中间\r正文二\r' },
+        Paragraphs: { Count: 5, Item() { return { Range: { Text: '' } } } },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            getSelection() { return { Type: 1, Characters: { Count: 0 } } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    sandbox.GwDocXml.write = function (session) {
+        writes.push(sandbox.GwDocXml.serialize(session))
+        return {}
+    }
+    loadScript(sandbox, 'js/commands/clean.js')
+
+    const result = sandbox.GwClean.runBatch(['removeBlankPages'])
+
+    assert.equal(result.viaXml, true)
+    assert.equal(writes.length, 0)
+    assert.equal(result.timings[0].name, 'removeBlankPages')
+})
+

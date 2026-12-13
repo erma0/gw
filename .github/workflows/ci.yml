@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wps-addon
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wps-addon/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Syntax check
+        run: npm run check
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check installer script
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile('scripts/install-exe.ps1', [ref]$null, [ref]$errors) | Out-Null
+          if ($errors.Count) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+
+      # exe 是 Windows 安装包。这里在 Linux runner 上交叉打包，
+      # 只验证 build:exe 脚本能跑通，不代表 Linux 版 WPS 运行支持。
+      - name: Verify Windows installer packaging
+        run: npm run build:exe
+
+      - name: Check installer payload
+        run: |
+          node -e "
+          const { execFileSync } = require('node:child_process');
+          const pkg = require('./package.json');
+          const exe = 'wps-addon-build/wps-addon-' + pkg.version + '.exe';
+          const out = execFileSync(require('7zip-bin').path7za, ['l', exe], { encoding: 'utf8' });
+          for (const need of ['install.bat', 'install.ps1', pkg.name + '_' + pkg.version]) {
+            if (!out.includes(need)) {
+              console.error('安装包缺少 ' + need);
+              process.exit(1);
+            }
+          }
+          "

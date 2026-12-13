@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>多模板</title>
+    <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="templates.css">
+</head>
+<body>
+    <div class="app">
+        <main class="content narrow">
+            <section class="panel active">
+                <div class="section">
+                    <div class="section-title">排版模板</div>
+                    <p class="tpl-hint">每套模板独立保存页面设置、字体和排版规则，一键排版使用当前模板。切换后，「页面设置」「字体设置」「排版规则」修改的都是当前模板。</p>
+                    <div id="templateList" class="tpl-list"></div>
+                    <p id="status" class="status" role="status"></p>
+                </div>
+            </section>
+        </main>
+        <footer>
+            <button id="create" class="ghost">新建模板</button>
+            <div class="spacer"></div>
+            <button id="close" class="primary">关闭</button>
+        </footer>
+    </div>
+    <script src="../js/settings.js"></script>
+    <script src="dialog.js"></script>
+    <script src="templates-page.js"></script>
+</body>
+</html>

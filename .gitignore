@@ -1,0 +1,20 @@
+# 依赖与构建产物
+node_modules/
+wps-addon/dist/
+wps-addon-build/
+wps-addon-publish/
+
+# 缓存与临时文件
+.cache/
+.trae-html-share-packages/
+.screenshots/
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 本地回归样本
+/samples/
+
+# 原版资料，只在本机对照，不提交
+/legacy/
