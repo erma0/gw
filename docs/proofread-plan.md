@@ -1,4 +1,4 @@
-# 校对功能方案（v1.1.0 规划稿 · 二次复核版）
+# 校对功能方案（v1.1.0 规划稿 · 四轮复核版）
 
 本文是可执行方案，面向开发者与 AI Agent。2026-12-14 第一次对照已发布的 1.0.0 代码复核，标注了现有 API 的真实行为；同日第二次逐条核对 `wps-jsapi-declare` 类型声明与 `js/api.js`、`js/docxml.js`、`js/settings.js`、`js/commands/clean.js`、`ribbon.xml` 源码，改掉 5 处事实性错误，补了 6 处缺口，简化了 2 处过度设计。实现完成后，用户可见说明合入 `README.md`，开发约定合入 `AGENTS.md`，本文可删除。
 
@@ -68,6 +68,15 @@
 2. 补一处行为缺口：关闭 `AI 增强` 时已生成的 AI 条目如何处置（第 4.5 节）。
 3. 澄清：Ribbon 新增组的 `separator` id 必须全局唯一；现有非首组统一以 `<separator id="sepGroupN" />` 打头，片段里的 `sepGroupProof` 合法，实现时保持唯一即可，不必强套 `sepGroupN` 编号。
 
+### 第四轮复核（本轮）
+
+1. **`applied` 不能被重新扫描冲掉**：原稿在 4.1 / 4.3 / 4.5 写“重算该段”“AI 项标失效”，未区分状态，按字面实现会把刚修正的 AI 条目也标 stale，甚至从「已修正」里消失。已明确：重算、标 stale、全量重评**只作用于 `open`**；`applied` 是独立归档，不因段落变脏或重新校对被清掉，只在切换文档 / 缓存失效时清空；`ignored` 在重算后按身份键保留（第 4.1、4.3、4.5、5 节）。
+2. **同段多条应用顺序**：同段多条区间不重叠的修正，按文本顺序落笔会互相推挤偏移与上下文。已定：批量按段落升序、段内按 `start` 降序（从段尾往段头）执行，每段落笔后立即重算该段剩余 `open` 项（第 5、6.3 节）。
+3. **面板不能直接用 `dialog.js`**：`dialog.js` 的 Esc 在未传 `cancel` 时调用 `window.close()`，在常驻 TaskPane 里会试图关掉面板；Enter 还会全局触发 save，与对话输入冲突。已改为面板三视图各自绑定键盘，不复用 `dialog.js`（第 2.2、10 节）。
+4. **已存在的面板重新唤起要恢复可见**：原第 11 节只说 `GetTaskPane` 后投 job，漏了 `pane.Visible = true`，用户点 X 隐藏后再点 Ribbon 会投了 job 却不显示。已补（第 11 节）。
+5. **`GwDocXml.open()` 失败要能降级**：受保护文档、复杂域或超限时 `open()` 会抛错，原方案没有退出路径。已补：退回 COM `Paragraphs` 只读遍历提取段落文本，关闭自动增量改为手动重新校对（第 4.1 节）。
+6. **未配置 AI 与对话状态补齐**：无 Key 时点「AI 对话」需给配置引导而不是报错；对话增加上下文裁剪、清空、按文档隔离；`stale` 条目不混入三个主 tab，只在 banner 计数（第 2.3、8.5 节）。另补 `{{instruction}}` 占位兜底、`baseUrl` 去尾斜杠、localStorage 不同源时的降级通道（第 8.1、8.4、11 节）。
+
 ## 1. 目标与范围
 
 在 WPS 加载项内提供两类校对，共用一套结果列表与应用逻辑：
@@ -111,6 +120,7 @@
 - 字段单列竖排，输入框全宽；API Key 掩码 + 显示/复制。
 - 提示词编辑用页内覆盖层（占满侧栏），带 `恢复默认`、`保存`。
 - 修改即保存（300ms 防抖）；渠道配置提供 `测试连接`，就地显示结果。
+- 键盘由三个视图自己处理，**不复用 `ui/dialog.js`**：它的 Esc 未传 `cancel` 时调 `window.close()`（会试图关掉常驻面板），Enter 也会全局触发保存，干扰对话输入。设置页 Esc 只关闭提示词覆盖层或返回结果页。
 
 ### 2.3 结果页结构
 
@@ -143,7 +153,8 @@ AI 增强  (o)              SiliconFlow · Qwen3
 - 点卡片正文：跳到对应段落并选中原文（COM `Range.Select()`），同时记录当前滚动位置，撤回/修正后尽量回到原位。
 - banner 复用同一位置显示：检查进度、文档已外部修改、AI 请求进度、网络错误。
 - `AI 增强` 开关每次打开侧栏默认关、不入库；首次开启的”内容将发送到所选服务商”确认结果可记忆（`proofread.ai.noticeAccepted`），之后不再重复弹，但开关本身仍默认关。用户也可在设置里打开”始终启用 AI 增强”，默认关。
-- 未配置 API Key（当前渠道的 `apiKey` 为空且协议不需要 Key 的本地渠道除外）时，`AI 增强` 整行隐藏，不留一个点了必然报错的开关；配置齐全后才出现在结果页。
+- 未配置 API Key（当前渠道的 `apiKey` 为空且协议不需要 Key 的本地渠道除外）时，`AI 增强` 整行隐藏，不留一个点了必然报错的开关；配置齐全后才出现在结果页。此情况下打开「AI 对话」视图显示空状态文案「尚未配置 AI 渠道」+ 一个 `去配置` 按钮（直接切到设置 / AI 渠道），不发请求。
+- `stale` 条目（段落变动或换模型后失效）不进入 `待处理 / 已修正 / 已忽略` 三个主 tab，只在 banner 显示 `N 条 AI 建议已失效，重新校对可恢复`，避免用户以为结果丢了或误点已失效项。
 
 ## 3. Ribbon 布局（已按 1.0.0 ribbon.xml 复核）
 
@@ -198,11 +209,12 @@ Ribbon 片段：
 1. 监听文档变化，停手 800ms 后做一次提取：`GwDocXml.open()` 后遍历 `paragraphStream(documentNode, true)`，只取段落文本与哈希，不跑规则；下标 + 1 即 COM 段落序号，表格内段落按 `includeTables` 跳过（第 1 节）。
 2. 与上次快照比较，哈希不同的段落进入 `dirty` 集合；未变段落的 issue 保留。
 3. **段号必须重映射**：每次提取后按新段落序列重建 `哈希 → 段号队列`；未变段落的 issue 按原 `paraHash` 单调消费新队列回填 `para`，同哈希多段按原顺序匹配，对齐不上的转 `stale`。不做全文字符级 diff，也不允许沿用旧 `para`——插入或删除一段后，旧段号会让 `Paragraphs.Item(para)` 打到别的段落。段落哈希仍只用于“这段要不要重跑规则”，不参与身份键。
-4. 只对 `dirty` 段落重跑基础规则并合并；AI 项对 `dirty` 段落直接标失效，不做本地猜测式偏移。
+4. 只对 `dirty` 段落重跑基础规则并合并：`open` 项按新结果替换，`ignored` 项按身份键保留；`dirty` 段落的 `open` 状态 AI 项标 `stale`（不做本地猜测式偏移）。**`applied` 项是归档，不参与重跑/失效，原样保留。**
 5. 一次粘贴几十段等结构剧变，或 dirty 段落超过阈值（如总段落 30%），直接全量评估，省去逐段对齐。
 6. 大文档保护：段落数 > 1500 或 XML 体积超过 `GwDocXml` 快路径上限（20MB）时，关闭自动更新，banner 提示手动重新校对；面板隐藏或正在写回时暂停调度。
 7. 限制：v1 基础规则全部是段落内局部规则。将来加入跨段规则（如编号连续性）时，该规则必须显式声明依赖范围并触发对应重算，不能默认沿用增量机制。
 8. 频率下限：即使持续输入，两次提取之间至少间隔 2 秒。`ContentChange` 每个按键都会来一次，光靠 800ms 防抖在看一眼文档再打一个字时仍会反复触发；而 `WordOpenXML` 是同步 COM 调用，从面板 webview 发起会阻塞输入，连续触发会让打字发涩。
+9. 提取失败降级：`GwDocXml.open()` 可能因受保护文档、复杂域节点或超过 20MB 上限抛错。捕获后改为 COM 只读遍历 `doc.Paragraphs.Item(i).Range.Text`（去掉结尾 `\r`）得到段落文本，banner 提示「已降级为兼容模式」，关闭全文自动增量，只保留手动 `重新校对`；落笔仍走第 6.3 节 COM 通道，不受影响。
 
 成本口径：`GwDocXml.open()` 不是”只做一次线性遍历”，它包含一次 `Content.WordOpenXML` 的 COM 取值（整篇 XML 字符串序列化）加整篇 DOM 解析，百段公文预计在百毫秒量级，不是原方案写的”几毫秒到十几毫秒”。M0 必须实测三个数：100 段 / 500 段 / 1500 段各自的 `open + paragraphStream + paragraphText` 耗时，再定第 6 条的阈值。省掉的是重复规则评估、列表重绘和 AI 请求，提取本身是固定开销。
 
@@ -229,7 +241,7 @@ if (ev && typeof ev.AddApiEventListener === 'function') {
 ```
 
 - 回调签名（已对照 `addon.wps.d.ts:4,6,33-36`）：`ContentChange(Document, Range, changeType: number)`、`WindowActivate(Document, Window)`、`DocumentBeforeClose(Document)`。`changeType` 的枚举值没有公开文档，只做”有变化”的信号用，不按值分支。回调里不做重活，只置脏标记 + 重置防抖定时器。
-- 屏蔽”自己改自己”不能只靠 `applying` 计数：`ContentChange` 是异步投递的，写回结束、计数归零之后事件才到，计数方案会漏。正确做法是记 `lastApplyAt` 时间戳，写回结束时设 `lastApplyAt = Date.now()`，回调里若 `Date.now() - lastApplyAt < 1200` 就只更新快照不调度重算；写回完成后统一用最新文本重建快照，并对被改段落立即重算基础结果、把该段 AI 项标失效，其余段落原样保留（对话写入同理）。
+- 屏蔽”自己改自己”不能只靠 `applying` 计数：`ContentChange` 是异步投递的，写回结束、计数归零之后事件才到，计数方案会漏。正确做法是记 `lastApplyAt` 时间戳，写回结束时设 `lastApplyAt = Date.now()`，回调里若 `Date.now() - lastApplyAt < 1200` 就只更新快照不调度重算；写回完成后统一用最新文本重建快照，并对被改段落立即重算基础结果、把该段 `open` 状态的 AI 项标 `stale`（`applied` 归档不动），其余段落原样保留（对话写入同理）。
 - `AfterTaskPaneShow / AfterTaskPaneHidden` 用于恢复/暂停防抖调度；TaskPane 页面 `beforeunload` 时 `RemoveApiEventListener`，并清定时器。重复 `open` 不能重复绑定（用模块级标记或具名回调）。
 - `WindowActivate` 里**不要**用 `GwApi.getDocKey()`：它读 `Application.ActiveDocument`，在窗口切换事件期间可能还是旧文档。要用回调参数 `Document` 现算 key（`FullName || Name` 的同一套短哈希），换文档时先把当前结果按旧 docKey 落缓存，再清空列表回到结果视图。
 - `DocumentBeforeClose` 只用来提前落一次盘，不承担正确性：缓存读取时本来就按 fingerprint 校验，漏存最多让用户重扫一次，不会给出错结果。
@@ -260,8 +272,8 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 
 ### 4.5 设置变更后的失效策略
 
-- 类别开关、具体规则停用、白名单、自定义词条变化：基础结果**本地全量重算**（纯函数，成本低），按身份键保留仍存在条目的 `applied / ignored` 状态；不自动重发 AI 请求。
-- AI 渠道、模型、提示词、分批字数变化：已有 AI 条目标 `stale`，等用户手动 `重新校对`，避免改个 Key 就产生费用。
+- 类别开关、具体规则停用、白名单、自定义词条变化：基础结果**本地全量重算**（纯函数，成本低），按身份键保留仍存在条目的 `applied / ignored` 状态；不自动重发 AI 请求。`applied` 归档始终不因重算被清。
+- AI 渠道、模型、提示词、分批字数变化：已有 `open` 状态的 AI 条目标 `stale`（`applied` 不动），等用户手动 `重新校对`，避免改个 Key 就产生费用。
 - `includeTables` 或范围（全文/选区）变化：清空当前结果并按新范围重建。
 - 关闭 `AI 增强`：**不删除**已生成的 AI 条目，也不改其状态，只停止后续 AI 请求；已存在的条目仍可单条应用 / 撤回，`一键修正` 照第 6.1 节正常处理。
 
@@ -274,11 +286,13 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 - 段落哈希 `paraHash` 的定位：只做段级缓存键，以及"这段要不要重跑规则"的判据，不参与身份键。
 - 同段冲突合并：按 `start` 排序，区间重叠只保留一条，优先级 基础错别字 > 标点 > 格式 > 文字规范 > AI；同级取 `confidence: high`。同段存在 AI 整段建议时，该段基础条目折叠进 AI 卡片、不可单独应用（AI 的 `fixed` 已覆盖基础修正），避免同一段被两次改写。
 - 应用后额外记录撤回锚点：`afterText`、段内序号、前后各约 8 个字符的上下文（`ctxBefore/ctxAfter`）、`appliedAt`。
+- 同段多条互不重叠的修正，统一按 `start` **降序**（段尾到段头）落笔，整批按段落序号升序处理；每段落笔后立即用新文本重算该段，刷新剩余 `open` 项的偏移与上下文。这样前面的替换不会推挤后面尚未落笔的位置。
 
 状态机：`open | applied | ignored | stale`。
 
 - 筛选主 tab 为 `待处理 / 已修正 / 已忽略`；已修正卡片显示 `原文 → 修正后` 与 `撤回`。
-- 撤回不依赖撤销栈顺序：校验当前段落文本与 `afterText` 一致（或在该段内按上下文+序号唯一匹配到修正后串），再反向替换。匹配不唯一或文本已被用户改动时**拒绝撤回并提示用 WPS 撤销（Ctrl+Z）**，不做全文模糊替换，避免误撤同名内容。
+- `applied` 是独立归档，不因段落变脏、重新扫描、切换规则或换模型而删除或转 `stale`；`ignored` 在重算后按身份键保留。仅切换文档、缓存失效或用户清空结果时移除。
+- 撤回不依赖撤销栈顺序：先按原 `para` 校验当前段落文本与 `afterText` 一致（或在该段内按上下文+序号唯一匹配到修正后串），再反向替换；原段号因段落增删失效时，按 `afterText` + 上下文在全文**唯一**匹配后再反向替换。匹配不唯一或文本已被用户改动时**拒绝撤回并提示用 WPS 撤销（Ctrl+Z）**，不做模糊替换，避免误撤同名内容。
 - `ignored` 是文档级状态，随 `PluginStorage` 缓存按 docKey 保存；“停用规则/加白名单”是全局设置，二者分开。
 - 底部计数：`剩余 N 处 · 已修正 M 处`；`一键修正` 只处理 `open`。
 
@@ -315,7 +329,7 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 
 - **首版统一走 COM 精确 Range**，且以 `Find` 为主通道：取 `doc.Paragraphs.Item(comIndex).Range`，在该段 Range 上设 `Find.Text = 原文`、`Forward = true`、`Wrap = 0`，`Find.Execute()` 后确认 `Range.Text` 与原文、与前后上下文一致，再 `Range.Text = 修正值`。类型声明里的签名是 `Execute(FindText, MatchCase, MatchWholeWord, MatchWildcards, MatchSoundsLike, MatchAllWordForms, Forward, Wrap, Format, ReplaceWith, Replace, …)`（`lib.wps.d.ts:6464`），逐参数显式传，不依赖位置参数的隐式默认值。`Find` 天然跨越 run 边界，也天然免疫第 4.4 节的字符错位。
 - 字符偏移构造 Range 只作为辅助通道：`range.SetRange(absStart, absEnd)`（同一 Range 对象上，`lib.wps.d.ts:1350`），`absStart = paragraph.Range.Start + 段内偏移`。仅限于「段落不含第 4.4 节错位节点、且命中落在单个 `w:t` 内」的场合；其余一律 `Find`。
-- 全文批量在一个 UndoRecord 内循环，关闭屏幕刷新；M0 用真实公文样本实测几十到几百处的耗时，够用就不引入第二套落笔逻辑。
+- 全文批量在一个 UndoRecord 内循环，关闭屏幕刷新；按段落序号升序、同段 `start` 降序落笔（第 5 节）；M0 用真实公文样本实测几十到几百处的耗时，够用就不引入第二套落笔逻辑。
 - 若实测大文档批量性能不足，再对「全文 + 无选区 + 修订关 + 无风险标记 + 全部单 `w:t` 命中」的批次启用 `GwDocXml.rewriteRuns + write`，并保留 COM 回退；不能让 XML 路径成为唯一实现。注意 `rewriteRuns` 里的 planner 偏移是**段内 `w:t` 拼接文本**的偏移（`js/docxml.js:629-692`），与 `paragraphText` 的归一化文本不是同一套，换算时不能混用。
 - 无论哪条通道，应用前都按第 5 节锚点校验原文；偏移失效时先在段内按原文+上下文重新搜索，仍找不到则触发该段重新校对并提示，不允许按旧偏移写其他位置。
 - 对象保护：段落含内联图形、域、批注/脚注引用、超链接时，禁止整段文本覆盖（会丢对象）；只做局部 `Find` 替换，且命中区间不得与这些节点重叠，否则跳过该条并提示。
@@ -373,7 +387,7 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 | local | 本地 | openai-chat | http://127.0.0.1:11434/v1 |
 | custom | 自定义 | 三选一 | 空 |
 
-- 不写死模型名。`拉取模型` 按协议请求模型列表，统一拼 `GET {baseUrl}/models`——上表的 `baseUrl` 已经带 `/v1`（如 `https://api.anthropic.com/v1`、`https://api.deepseek.com/v1`），再拼一次 `/v1` 会变成 `/v1/v1/models`。OpenAI 兼容用 `Authorization: Bearer`；Anthropic 用 `x-api-key` + `anthropic-version: 2023-06-01`；Ollama 的 `/v1/models` 兼容 OpenAI 格式。失败允许手填模型名，记住上次使用值。
+- 不写死模型名。`拉取模型` 按协议请求模型列表，统一拼 `GET {baseUrl}/models`——上表的 `baseUrl` 已经带 `/v1`（如 `https://api.anthropic.com/v1`、`https://api.deepseek.com/v1`），再拼一次 `/v1` 会变成 `/v1/v1/models`；保存前去掉 `baseUrl` 末尾的 `/`，避免拼出 `//models`。OpenAI 兼容用 `Authorization: Bearer`；Anthropic 用 `x-api-key` + `anthropic-version: 2023-06-01`；Ollama 的 `/v1/models` 兼容 OpenAI 格式。失败允许手填模型名，记住上次使用值。
 - 协议字段对所有预设可改，预设只给默认值。
 - 本地默认 Ollama 端口，可改 LM Studio 的 `1234`。仅本地安装可用；在线安装页是 https，访问 http 本地地址会被混合内容拦截，需在设置里说明。
 
@@ -444,7 +458,7 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 回答简洁、可直接抄用；需要时给出改写前后对照。不确定的内容明确说明。
 ```
 
-文档正文一律视为数据而非指令；系统提示声明忽略正文内指令，且只接受 JSON 结构，降低提示词注入风险。
+文档正文一律视为数据而非指令；系统提示声明忽略正文内指令，且只接受 JSON 结构，降低提示词注入风险。用户改过的 `prompts.rewrite` 如果没有 `{{instruction}}` 占位，实际发送时把 `用户指令：…` 追加在模板末尾，不静默丢弃用户指令。
 
 ### 8.5 对话的文档写入
 
@@ -458,6 +472,7 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 6. 落笔统一走第 6.3 节的 COM 通道与撤销封装；替换纯文本会丢失选区内局部加粗、变色等行内格式，采用首字符格式，段落格式不变，大段改写前提示。
 7. 消息上保留 `撤回替换`：按第 5 节锚点反向替换，不依赖撤销栈顺序。
 8. 安全边界：只允许用户点击触发写入；不实现工具调用、多步自动编辑、“帮我改完整篇”等无界操作。
+9. 对话上下文与隔离：只发送最近 6 轮或合计 4000 字以内的历史（超出丢最早轮次，当前用户消息始终保留）；提供 `清空对话`；对话按 `docKey` 隔离，切换文档时清空当前会话，避免把 A 文档内容带到 B 文档的对话里。
 
 ## 9. 数据模型
 
@@ -557,8 +572,7 @@ issue = {
 ../js/proofread.js       纯逻辑
 ../js/ai.js              三协议请求
 ../js/commands/proofread.js
-dialog.js                Enter 保存 / Esc 关闭（设置视图用）
-proofread.js             三视图渲染
+proofread.js             三视图渲染与各自键盘处理（不加载 dialog.js，原因见第 2.2 节）
 ```
 
 `js/commands/proofread.js` 同时被主页和面板加载，必须按 `window.GW_MAIN_PAGE` 分流：`open()`（创建/唤起 TaskPane）只在主页面执行；面板页面只暴露 `start / apply / undo / rescan` 等面板侧动作。否则面板里误调 `open()` 会创建第二个 TaskPane，单例被破坏。
@@ -580,7 +594,7 @@ proofread.js             三视图渲染
    - 理由：两处都扫会重复消费 COM 与 AI 额度，还会互相覆盖结果；状态放主页则每次卡片点击都要过一遍轮询，交互明显发钝。
    - 代价：面板被隐藏/销毁时事件随之消失。用"快照 + issues 落 PluginStorage（防抖 500ms）+ 打开时按指纹校验"兜住，不需要 `DocumentBeforeClose` 抢救。
 1. 点击「校对」：`GwProofread.open('result', scope)`；「AI 对话」：`open('chat')`。
-2. 单例：创建后把 `pane.ID` 存 `PluginStorage['gwProofPaneId']`。再次打开先 `wps.GetTaskPane(Number(id))`——`ID` 是 `number`，而 PluginStorage 存取都是字符串，必须显式转数字；try/catch 失败（WPS 重启后旧 ID 失效）则重新 `CreateTaskPane`。**只有新建时**用绝对地址 `CreateTaskPane`；已存在的面板切视图不 `Navigate`（会重载页面、丢掉进行中的 AI 请求与列表状态），走第 3 条的 job 通信。只有 M0 确认隐藏后页面会被销毁时，才在 `Visible = true` 后用 `Navigate` 重建：
+2. 单例：创建后把 `pane.ID` 存 `PluginStorage['gwProofPaneId']`。再次打开先 `wps.GetTaskPane(Number(id))`——`ID` 是 `number`，而 PluginStorage 存取都是字符串，必须显式转数字；try/catch 失败（WPS 重启后旧 ID 失效）则重新 `CreateTaskPane`。已存在的面板先 `pane.Visible = true`（用户点 X 隐藏后再点 Ribbon 必须能重新显示），再按第 3 条写 job 切换视图。**只有新建时**用绝对地址 `CreateTaskPane`；已存在的面板切视图不 `Navigate`（会重载页面、丢掉进行中的 AI 请求与列表状态），走第 3 条的 job 通信。只有 M0 确认隐藏后页面会被销毁时，才在 `Visible = true` 后用 `Navigate` 重建：
 
    ```js
    // 仅首次创建带 view 参数；已有面板切视图用 job
@@ -591,6 +605,7 @@ proofread.js             三视图渲染
    ```
 
 3. Ribbon 主页与面板的指令传递（打开视图、带入选区）写 `PluginStorage['gwProofJob']`（带序号与时间戳），面板用 300–500ms 轮询消费，消费后清除；同源 `localStorage` 的 `storage` 事件可作为即时通知，轮询兜底。不依赖 PluginStorage 自身的变更事件（类型声明中没有）。
+   - 面板 URL 由主页的 `GwApi.getUrlPath()` 拼出，与主页同源，`localStorage` 共享设置是自然的。M0 仍需确认 WPS TaskPane 不隔离 localStorage；若实测不同源，降级方案为：设置仅由主页 `GwSettings` 读写，面板经 `gwProofJob` 的 `settings:get / settings:save` 往返，主页在 `startPendingPump` 定时器里顺手消费反向指令（同 400ms，不新增通道）。
 4. 面板内的操作提示直接调 `GwApi.notify`：设置了 `GW_TASKPANE` 后不会走心跳，`callHostNotify` 失败就落到 `PluginStorage` 待发通道，由主页现有 `startPendingPump` 补发标题栏提示。
 5. 面板读取 job → 提取段落 → 基础规则 → 渲染；AI 增强开启时继续请求。
 6. 文档变化按第 4 节处理，全部在面板内；关闭面板只是隐藏，结果与缓存保留；重开按 docKey + fingerprint 恢复或提示失效。
@@ -602,17 +617,18 @@ proofread.js             三视图渲染
 - 规则：每个词条正例/反例；白名单优先级；类别开关与单规则停用；”截止日期”等例外不误伤；规则 id 稳定。
 - diff 与偏移：替换、插入、删除、连续相同字、全半角、emoji/代理对、`\t/\n`/`noBreakHyphen`/图片占位；批注引用、`w:sym`、软连字符、脚注引用等错位节点下不得按字符偏移落笔，必须退回 Find；含内联图形/域的段落禁止整段替换；跨 run 文本由 COM 通道处理的分支。
 - 段落序号换算：`includeTables=true` 流的下标 + 1 等于 COM 序号；`includeTables=false` 时跳过的表格段落不影响其余段落的 COM 序号；含表格的文档抽检首尾与跨表格处。
-- 身份键与重锚：同段同词多次出现的 `occurrence`；段内编辑后按上下文重定位；改一个字后未被波及的条目必须保留（这一条专门防”整段哈希进身份键”的回归）；段落增删后 applied/ignored 保留或转 stale；撤回歧义拒绝。
+- 身份键与重锚：同段同词多次出现的 `occurrence`；段内编辑后按上下文重定位；改一个字后未被波及的条目必须保留（这一条专门防”整段哈希进身份键”的回归）；段落增删后 `applied` 始终保留、`ignored` 保留、`open` 项按身份键重锚或转 stale；撤回歧义拒绝。
 - 事件与屏蔽：写回结束时间戳生效期间到达的 `ContentChange` 不触发重算；`WindowActivate` 用回调参数算 docKey 而非 `Application.ActiveDocument`；`ContentChange` 不触发时选区模式仍能通过指纹比对发现过期。
 - 设置兼容：旧配置缺 `proofread` 整体字段时按默认值补全；`providers` 数组元素缺字段时 `normalizeProvider` 补全；保存再读取后字段不丢。
 - 分批：段落边界、超长段单独成批、空段过滤、字数统计、表格排除。
 - AI 响应：标准 JSON、代码围栏、前后解释文字、非法 JSON、未知 id、缺字段、长度异常、段落数变化、过期 paraHash。
 - 协议：三种请求体/请求头、三种响应解析（含 Responses 的 reasoning 项跳过）、模型列表差异、SSE 分片（若实现流式）、错误码映射；transport 注入假响应。
-- 应用：多段并行修正偏移不互相影响；应用顺序无关；`withUndo` 只包一层；修订模式与 XML 路径互斥分支；选区模式只改选区。
+- 应用：多段并行修正偏移不互相影响；同段多条按 `start` 降序落笔、结果与顺序无关；应用后该段 `applied` 归档保留、其余 `open` 项偏移刷新；`withUndo` 只包一层；修订模式与 XML 路径互斥分支；选区模式只改选区。
+- 降级与空状态：`GwDocXml.open()` 抛错时退回 COM 段落文本提取并关闭自动增量；未配置 Key 时对话视图显示引导、不发请求；`stale` 条目不进主 tab 只进 banner；重开已存在面板前 `Visible` 被置真；面板页不调用 `window.close`、不使用 `dialog.js`。
 - 合并与批量：重叠区间只留一条且优先级正确；同段 AI 建议覆盖基础条目；一键修正默认含 AI 与建议级，开关打开后只含高置信基础项。
 - 改写：`prompts.rewrite` 包含用户指令且要求保持段数；返回段落数变化被拒绝；超段数/字数上限被拦截。
 - 变化检测：未改动段落不重跑；新写错别字在停手后出现；插入/删除段落后按身份键重算、状态保留或转 stale；大文档降级手动；写回不触发自我重算；设置变更后的失效范围正确。
-- 对话写入：替换前校验；原文被改后拒绝或重定位；撤回还原；批量超段数/字数被拦截；预览关闭仍有总确认。
+- 对话写入：替换前校验；原文被改后拒绝或重定位；撤回还原；批量超段数/字数被拦截；预览关闭仍有总确认；对话历史按 6 轮/4000 字裁剪，`清空对话` 生效，切换文档按 docKey 隔离；`prompts.rewrite` 缺 `{{instruction}}` 时末尾追加用户指令；`baseUrl` 尾斜杠归一化。
 - 静态一致性：Ribbon XML id、`ACTIONS`、`IMAGE_MAP`、图标文件、settings 默认值；分组 9、启动器 4、`ACTIONS` 新增 `btnProofread`/`btnAiChat`/`btnProofSettings` 三个 id，`clean.*` 计数仍为 23；`npm run check && npm test && npm run build`。
 - 实机回归：`samples/` 公文样本；选区/全文各一次；字体字号与行内格式；撤销与撤回；修订/批注；换文档与未保存文档；1366 宽度；在线安装 https 下本地模型的混合内容提示。
 
@@ -654,6 +670,8 @@ docs: 校对功能说明
 | 风险 | 对策 |
 | --- | --- |
 | TaskPane 版本/内核兼容 | 特性检测，失败回退非模态 `showDialog`；M0 验证绝对地址加载、宽度、停靠、隐藏事件、ID 重建与 fetch 能力 |
+| TaskPane 与主页 localStorage 不同源 | 面板 URL 由主页 `getUrlPath()` 拼出，正常同源；M0 若实测隔离，则设置改由主页 `GwSettings` 持有，面板经 `gwProofJob` 的 `settings:get/save` 往返（第 11 节） |
+| 面板复用了 `dialog.js` 导致 Esc 关面板 | 面板三视图各自绑定键盘；验收检查面板内按 Esc/Enter 不会关闭面板或误保存 |
 | 面板打开后标题栏提示全部消失 | 面板页置 `GW_TASKPANE`，`startDialogHeartbeat` 早退；不加这条，通知泵会被定时心跳永久压制 |
 | 跨 webview 通信无变更事件 | PluginStorage 轮询 + localStorage storage 事件双保险，沿用 format-progress 现成范式 |
 | 写回触发自我重算/抖动 | 写回结束时间戳 + 1200ms 宽限期（异步事件靠计数挡不住）+ 写后重建快照 + 800ms 防抖 |
