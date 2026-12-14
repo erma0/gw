@@ -10,6 +10,9 @@
 | --- | --- |
 | `wps.CreateTaskPane(url, title?)`、`wps.GetTaskPane(id: number)` | `node_modules/wps-jsapi-declare/index.d.ts:65,71` |
 | `CustomTaskpane` 成员 `Width / MinWidth / MaxWidth / DockPosition / Visible / Navigate / Delete / ID` | 同上 `:164-186` |
+| `DockPosition = 2` 即右侧停靠 | `lib.kso.d.ts:9773-9778`（`msoCTPDockPositionRight = 2`） |
+| `Find.Execute(FindText, MatchCase, …, Wrap, …)`、`Range.SetRange(Start, End)`、`Comments.Add(Range, Text?)` | `lib.wps.d.ts:6464,1350,2781` |
+| XML 段落流下标 +1 等于 COM 段落序号 | `js/docxml.js:901-915` 的 `paragraphTextsMatch` 已在写回路径上依赖该映射 |
 | `ContentChange(Document, Range, changeType)`、`WindowActivate(Document, Window)`、`DocumentBeforeClose(Document)`、`AfterTaskPaneShow / AfterTaskPaneHidden` | `addon.wps.d.ts:4,6,33-36` |
 | `GwApi.showDialog(path, title, w, h, { modal: false })` 支持非模态 | `js/api.js:546-580` |
 | 非主页 `notify` 走 `opener/parent` → PluginStorage 待发通道，主页 `startPendingPump` 400ms 补发 | `js/api.js:209-249,405-409,938` |
@@ -44,6 +47,13 @@
 - 身份键改用上下文锚定后，第 4.1 节的"按哈希重新锚定"整段映射可省去。
 - 明确 `clean.js` 的三个 planner 是纯函数、可直接复用做只读检测；`punctuationToChineseXml` 是全量替换，不可照搬。
 
+### 执行前第三遍复核（新增 4 项，都会导致"能用但体验坏"或"根本打不开"）
+
+1. **面板里加载 `api.js` 会让标题栏提示全部失效**。`api.js:411` 的 `startDialogHeartbeat()` 在非主页无条件启动，每 500ms 写 `gwDialogActive:<docKey>`；主页 `flushPendingNotices`（`api.js:389`）看到这个标记就持续跳过补发。TaskPane 是常驻窗口，等于把通知通道永久堵死。必须在 `startDialogHeartbeat` 的守卫里加 `global.GW_TASKPANE`，并在面板页面显式设置该标记。
+2. **`CreateTaskPane` / `Navigate` 不吃相对路径**。`showDialog` 内部会自动拼 `getUrlPath()`（`api.js:566`），但 TaskPane 没有这层包装，传 `/ui/proofread.html` 会打不开。必须自己拼 `GwApi.getUrlPath() + '/ui/proofread.html?…'`。
+3. **状态与事件的归属没定，会出现两套扫描打架**。已定为：面板独占扫描、状态与事件，主页只负责开关窗口（详见第 11 节第 0 条）。
+4. **兜底弹窗会开出多个**。非模态 `showDialog` 没有单例，连点三次「校对」就是三个窗口。需要 `gwProofDlgAt` 时间戳做单例判定。
+
 ## 1. 目标与范围
 
 在 WPS 加载项内提供两类校对，共用一套结果列表与应用逻辑：
@@ -60,7 +70,7 @@
 
 段落序号换算（落笔必须用对，否则会改到别的段落）：
 
-- `paragraphStream(documentNode, true)` 的下标 + 1 等于 COM `doc.Paragraphs.Item(n)` 的 `n`。依据是 `modelParagraphCount = countParagraphs + rowEndParagraphs.size` 的实测口径（`js/docxml.js:556-584`）：WPS 的 `Paragraphs` 集合在每个表格行末多算一个空段落，XML 侧用 `null` 占位对齐。
+- `paragraphStream(documentNode, true)` 的下标 + 1 等于 COM `doc.Paragraphs.Item(n)` 的 `n`。这条不是推测：`js/docxml.js:901-915` 的 `paragraphTextsMatch` 就是用 `doc.Paragraphs.Item(i + 1).Range.Text` 逐个对 `paragraphStream(node, true)[i]` 做校验，已经在 XML 写回的实测路径上跑着。依据是 `modelParagraphCount = countParagraphs + rowEndParagraphs.size`（`js/docxml.js:556-584`）：WPS 的 `Paragraphs` 集合在每个表格行末多算一个空段落，XML 侧用 `null` 占位对齐。
 - 默认范围 `paragraphStream(documentNode, false)` 跳过了表格内段落，**它的下标不是 COM 序号**。实现上不要取两次流再对映射表：直接遍历 `includeTables=true` 的流，表格内段落按 `includeTables` 设置跳过即可，这样下标 + 1 天然就是 COM 序号，落笔不会错位。
 - `doc.Paragraphs` 不含页眉页脚和文本框内段落，与 `paragraphStream` 的排除口径一致。
 
@@ -178,6 +188,7 @@ Ribbon 片段：
 5. 一次粘贴几十段等结构剧变，或 dirty 段落超过阈值（如总段落 30%），直接全量评估，省去逐段对齐。
 6. 大文档保护：段落数 > 1500 或 XML 体积超过 `GwDocXml` 快路径上限（20MB）时，关闭自动更新，banner 提示手动重新校对；面板隐藏或正在写回时暂停调度。
 7. 限制：v1 基础规则全部是段落内局部规则。将来加入跨段规则（如编号连续性）时，该规则必须显式声明依赖范围并触发对应重算，不能默认沿用增量机制。
+8. 频率下限：即使持续输入，两次提取之间至少间隔 2 秒。`ContentChange` 每个按键都会来一次，光靠 800ms 防抖在看一眼文档再打一个字时仍会反复触发；而 `WordOpenXML` 是同步 COM 调用，从面板 webview 发起会阻塞输入，连续触发会让打字发涩。
 
 成本口径：`GwDocXml.open()` 不是”只做一次线性遍历”，它包含一次 `Content.WordOpenXML` 的 COM 取值（整篇 XML 字符串序列化）加整篇 DOM 解析，百段公文预计在百毫秒量级，不是原方案写的”几毫秒到十几毫秒”。M0 必须实测三个数：100 段 / 500 段 / 1500 段各自的 `open + paragraphStream + paragraphText` 耗时，再定第 6 条的阈值。省掉的是重复规则评估、列表重绘和 AI 请求，提取本身是固定开销。
 
@@ -192,7 +203,7 @@ Ribbon 片段：
 
 ### 4.3 事件挂载与“自己改自己”屏蔽
 
-事件入口是 WPS 的 `wps.ApiEvent`（类型名 `WPS.WpsApiEvent`），使用前特性检测：
+事件由**面板页**注册（第 11 节第 0 条：状态与事件归面板，主页不监听），入口是 WPS 的 `wps.ApiEvent`（类型名 `WPS.WpsApiEvent`），使用前特性检测：
 
 ```js
 const ev = wps.ApiEvent
@@ -206,7 +217,8 @@ if (ev && typeof ev.AddApiEventListener === 'function') {
 - 回调签名（已对照 `addon.wps.d.ts:4,6,33-36`）：`ContentChange(Document, Range, changeType: number)`、`WindowActivate(Document, Window)`、`DocumentBeforeClose(Document)`。`changeType` 的枚举值没有公开文档，只做”有变化”的信号用，不按值分支。回调里不做重活，只置脏标记 + 重置防抖定时器。
 - 屏蔽”自己改自己”不能只靠 `applying` 计数：`ContentChange` 是异步投递的，写回结束、计数归零之后事件才到，计数方案会漏。正确做法是记 `lastApplyAt` 时间戳，写回结束时设 `lastApplyAt = Date.now()`，回调里若 `Date.now() - lastApplyAt < 1200` 就只更新快照不调度重算；写回完成后统一用最新文本重建快照。
 - `AfterTaskPaneShow / AfterTaskPaneHidden` 用于恢复/暂停防抖调度；TaskPane 页面 `beforeunload` 时 `RemoveApiEventListener`，并清定时器。重复 `open` 不能重复绑定（用模块级标记或具名回调）。
-- `WindowActivate` 里**不要**用 `GwApi.getDocKey()`：它读 `Application.ActiveDocument`，在窗口切换事件期间可能还是旧文档。要用回调参数 `Document` 现算 key（`FullName || Name` 的同一套短哈希），换文档时先把当前结果按旧 docKey 落缓存，再清空列表回到结果视图。`DocumentBeforeClose` 同样用回调参数，并在回调内完成落盘（页面可能随即卸载）。
+- `WindowActivate` 里**不要**用 `GwApi.getDocKey()`：它读 `Application.ActiveDocument`，在窗口切换事件期间可能还是旧文档。要用回调参数 `Document` 现算 key（`FullName || Name` 的同一套短哈希），换文档时先把当前结果按旧 docKey 落缓存，再清空列表回到结果视图。
+- `DocumentBeforeClose` 只用来提前落一次盘，不承担正确性：缓存读取时本来就按 fingerprint 校验，漏存最多让用户重扫一次，不会给出错结果。
 
 ### 4.4 段落文本口径
 
@@ -264,6 +276,7 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 - `level: 'suggest'`（歧义标点、公文格式建议）与全部 AI 条目不进默认批量，只能逐条确认；设置中可打开“一键修正包含 AI 建议 / 建议级规则”，默认关。
 - 确认弹窗写清构成，例如：`将修正 9 处确定问题（AI 0 处、建议级 0 处），可用一次撤销还原。` 若设置放开了 AI，必须单独显示 `其中 AI M 处，可能改写整句`。
 - 整批包在 `GwApi.withUndo('校对修正', fn)`（异步流程用 `withUndoAsync`），一次撤销全退；批量期间 `Application.ScreenUpdating = false`，`finally` 恢复。
+- 落笔前置检查：`doc.ProtectionType !== -1`（文档受限，口径同 `js/commands/security.js:4,29`）或 `doc.ReadOnly === true` 时，`修正` / `一键修正` / 对话写入全部禁用，banner 提示「文档处于保护状态，取消限制后再修正」，不做无效点击。
 - 成功后条目转 `applied`，进入「已修正」，底部计数更新；部分失败时成功的保留 `applied`，失败条目回退 `open` 并在 banner 说明数量，不静默跳过。
 
 ### 6.2 应用方式
@@ -282,8 +295,8 @@ XML 偏移与 COM `Range.Text` 的错位点（**逐字符累积，写错位置�
 
 校对与“全文空格清理”不同：替换离散、数量小、要保留选区与滚动位置、要支持修订/批注/撤回/选区。因此：
 
-- **首版统一走 COM 精确 Range**，且以 `Find` 为主通道：取 `doc.Paragraphs.Item(comIndex).Range`，在段内用 `Find` 定位「原文 + 上下文」，确认唯一命中后替换。`Find` 天然跨越 run 边界，也天然免疫第 4.4 节的字符错位。行内格式继承被替换区间首字符（与现有替换功能一致，大段改写前提示会丢失局部加粗变色）。
-- 字符偏移构造 `Range(start, end)` 只作为辅助通道，限于「段落不含第 4.4 节错位节点、且命中落在单个 `w:t` 内」的场合；其余一律 `Find`。
+- **首版统一走 COM 精确 Range**，且以 `Find` 为主通道：取 `doc.Paragraphs.Item(comIndex).Range`，在该段 Range 上设 `Find.Text = 原文`、`Forward = true`、`Wrap = 0`，`Find.Execute()` 后确认 `Range.Text` 与原文、与前后上下文一致，再 `Range.Text = 修正值`。类型声明里的签名是 `Execute(FindText, MatchCase, MatchWholeWord, MatchWildcards, MatchSoundsLike, MatchAllWordForms, Forward, Wrap, Format, ReplaceWith, Replace, …)`（`lib.wps.d.ts:6464`），逐参数显式传，不依赖位置参数的隐式默认值。`Find` 天然跨越 run 边界，也天然免疫第 4.4 节的字符错位。
+- 字符偏移构造 Range 只作为辅助通道：`range.SetRange(absStart, absEnd)`（同一 Range 对象上，`lib.wps.d.ts:1350`），`absStart = paragraph.Range.Start + 段内偏移`。仅限于「段落不含第 4.4 节错位节点、且命中落在单个 `w:t` 内」的场合；其余一律 `Find`。
 - 全文批量在一个 UndoRecord 内循环，关闭屏幕刷新；M0 用真实公文样本实测几十到几百处的耗时，够用就不引入第二套落笔逻辑。
 - 若实测大文档批量性能不足，再对「全文 + 无选区 + 修订关 + 无风险标记 + 全部单 `w:t` 命中」的批次启用 `GwDocXml.rewriteRuns + write`，并保留 COM 回退；不能让 XML 路径成为唯一实现。注意 `rewriteRuns` 里的 planner 偏移是**段内 `w:t` 拼接文本**的偏移（`js/docxml.js:629-692`），与 `paragraphText` 的归一化文本不是同一套，换算时不能混用。
 - 无论哪条通道，应用前都按第 5 节锚点校验原文；偏移失效时先在段内按原文+上下文重新搜索，仍找不到则触发该段重新校对并提示，不允许按旧偏移写其他位置。
@@ -430,9 +443,7 @@ settings.proofread = {
     enabledByDefault: false,
     noticeAccepted: false,
     providerId: 'siliconflow',
-    providers: [
-      { id: '', name: '', protocol: 'openai-chat', baseUrl: '', apiKey: '', models: [], lastModel: '' }
-    ],
+    providers: [],                // 空数组；六个预设由 ai.js 常量表提供
     temperature: 0,
     timeout: 60,
     retries: 1,
@@ -465,8 +476,9 @@ issue = {
   level: 'fix' | 'suggest',
   confidence: 'high' | 'low',
   rule: 'word:jiezhi-date',
-  paraHash: '...',
-  para: 12, start: 34, end: 36,   // 基于归一化段落文本的偏移
+  paraHash: '...',               // 段级缓存键与"是否重跑"判据，不进 id
+  para: 12,                      // COM 段落序号，Paragraphs.Item(para) 直接可用
+  start: 34, end: 36,            // 基于归一化段落文本的偏移，仅辅助
   original: '截止', suggestion: '截至', reason: '...',
   occurrence: 0,
   ctxBefore: '', ctxAfter: '',
@@ -494,6 +506,7 @@ issue = {
 | `ui/proofread.html` `proofread.css` `proofread.js` | 新增 | 结果 / 设置 / 对话三视图，命名与现有 `replace.*` 等页面一致 |
 | `images/icons/spell-check.png` | 新增 | Lucide 官方 SVG 渲染 32×32 |
 | `main.js` | 修改 | 按顺序加载：`ai.js`、`proofread.js` 放在 `commands/proofread.js` 之前；命令模块放在 `clean.js` 之后 |
+| `js/api.js` | 修改（1 行） | `startDialogHeartbeat` 守卫加 `global.GW_TASKPANE`，否则常驻 TaskPane 会把标题栏通知通道堵死（第 0 节第 1 条） |
 | `ribbon.xml`、`js/ribbon.js` | 修改 | 新增「校对」组、`ACTIONS`、`IMAGE_MAP` |
 | `js/settings.js` | 修改 | `DEFAULTS.proofread`；注释说明不进模板 |
 | `tests/proofread.test.js`、`tests/ai.test.js` | 新增 | 规则、diff、分批、身份键、协议、错误映射、响应校验 |
@@ -516,18 +529,38 @@ proofread.js             三视图渲染
 
 `js/commands/proofread.js` 同时被主页和面板加载，必须按 `window.GW_MAIN_PAGE` 分流：`open()`（创建/唤起 TaskPane）只在主页面执行；面板页面只暴露 `start / apply / undo / rescan` 等面板侧动作。否则面板里误调 `open()` 会创建第二个 TaskPane，单例被破坏。
 
+面板页在加载任何脚本之前先置两个标记，`api.js` 和命令模块都靠它们分流：
+
+```html
+<script>window.GW_TASKPANE = true</script>
+```
+
+- `GW_MAIN_PAGE` 保持 undefined（它是主页 `main.js` 第一行设的），所以 `notify` 会走待发通道而不是直接改当前窗口标题。
+- `GW_TASKPANE` 只用于让 `startDialogHeartbeat` 早退，语义是"这是个常驻窗口，不算模态对话框"。不加这两个标记，面板一打开，主页的通知泵就永久静默。
+
 测试沿用 `tests/helpers/load-addon.js` 的 `createSandbox / loadScript` 与手写 COM mock；纯逻辑模块不依赖 WPS 全局，直接 `require` 或沙箱加载。
 
 ## 11. 侧栏生命周期与跨页通信
 
+0. **状态与事件归属（先定这条，其余才成立）**：面板页独占扫描、issue 状态、`ContentChange / WindowActivate` 监听与落笔；主页（Ribbon）只做两件事——按需创建/唤起 TaskPane、投递"打开哪个视图、带不带选区"的 job。主页**不注册任何文档事件**，也不维护校对状态。
+   - 理由：两处都扫会重复消费 COM 与 AI 额度，还会互相覆盖结果；状态放主页则每次卡片点击都要过一遍轮询，交互明显发钝。
+   - 代价：面板被隐藏/销毁时事件随之消失。用"快照 + issues 落 PluginStorage（防抖 500ms）+ 打开时按指纹校验"兜住，不需要 `DocumentBeforeClose` 抢救。
 1. 点击「校对」：`GwProofread.open('result', scope)`；「AI 对话」：`open('chat')`。
-2. 单例：创建后把 `pane.ID` 存 `PluginStorage['gwProofPaneId']`。再次打开先 `wps.GetTaskPane(Number(id))`——`ID` 是 `number`，而 PluginStorage 存取都是字符串，必须显式转数字；try/catch 失败（WPS 重启后旧 ID 失效）则重新 `CreateTaskPane`；设置 `Visible = true` 并 `Navigate` 到带参数的 URL。
+2. 单例：创建后把 `pane.ID` 存 `PluginStorage['gwProofPaneId']`。再次打开先 `wps.GetTaskPane(Number(id))`——`ID` 是 `number`，而 PluginStorage 存取都是字符串，必须显式转数字；try/catch 失败（WPS 重启后旧 ID 失效）则重新 `CreateTaskPane`；设置 `Visible = true` 并用**绝对地址** `Navigate`：
+
+   ```js
+   const url = GwApi.getUrlPath() + '/ui/proofread.html?view=' + view + '&job=' + seq
+   const pane = wps.CreateTaskPane(url, '公文校对')
+   pane.Width = 380; pane.MinWidth = 320; pane.DockPosition = 2   // 2 = msoCTPDockPositionRight，见 lib.kso.d.ts:9773-9778；逐项 try/catch，属性不存在就跳过
+   pane.Visible = true
+   ```
+
 3. Ribbon 主页与面板的指令传递（打开视图、带入选区）写 `PluginStorage['gwProofJob']`（带序号与时间戳），面板用 300–500ms 轮询消费，消费后清除；同源 `localStorage` 的 `storage` 事件可作为即时通知，轮询兜底。不依赖 PluginStorage 自身的变更事件（类型声明中没有）。
-4. 面板内的操作提示直接调 `GwApi.notify`：非主页时它会经 `opener/parent` 或 `PluginStorage` 待发通道，由主页现有 `startPendingPump` 补发标题栏提示。
+4. 面板内的操作提示直接调 `GwApi.notify`：设置了 `GW_TASKPANE` 后不会走心跳，`callHostNotify` 失败就落到 `PluginStorage` 待发通道，由主页现有 `startPendingPump` 补发标题栏提示。
 5. 面板读取 job → 提取段落 → 基础规则 → 渲染；AI 增强开启时继续请求。
-6. 文档变化、换文档、关闭文档按第 4.3 节处理；关闭面板只是隐藏，结果与缓存保留；重开按 docKey + fingerprint 恢复或提示失效。
+6. 文档变化按第 4 节处理，全部在面板内；关闭面板只是隐藏，结果与缓存保留；重开按 docKey + fingerprint 恢复或提示失效。
 7. 并发与取消：同一文档同一时间只有一个校对任务，任务序号 + `AbortController` + 取消标记（可沿用 `gwFormatCancel` 式 PluginStorage key）控制。
-8. 兜底模式（`wps.CreateTaskPane` 不可用）：每次 `open()` 走 `GwApi.showDialog(..., { modal: false })`，没有 pane ID 可复用，也没有 `AfterTaskPaneShow / Hidden` 事件；此时隐藏/显示状态靠面板自己的 `beforeunload` 与主页的 job 序号感知，其余流程（第 3–7 条）不变。兜底窗口默认 420×680，面板样式要能在该宽度下正常工作。
+8. 兜底模式（`wps.CreateTaskPane` 不可用）：`open()` 前先看 `PluginStorage['gwProofDlgAt']`，距上次写入不足 5 秒就直接 `notify('校对面板已打开')` 并返回，避免连点开出多个窗口；打开时写入时间戳，面板每 2 秒续写一次心跳，`beforeunload` 清零。没有 pane ID 可复用，也没有 `AfterTaskPaneShow / Hidden` 事件，隐藏/显示状态靠面板自己的 `beforeunload` 与 job 序号感知，其余流程（第 4–7 条）不变。兜底窗口默认 420×680，面板样式要能在该宽度下正常工作。
 
 ## 12. 测试计划
 
@@ -550,7 +583,7 @@ proofread.js             三视图渲染
 
 | 阶段 | 内容 | 完成标志 |
 | --- | --- | --- |
-| M0 | 实机验证 | TaskPane 创建/宽度/停靠/隐藏事件/重开与 ID 重建；COM 替换保格式与批量性能；修订、批注；三协议连通与 CORS/混合内容；`ContentChange` 是否触发、频率与写回自触发延迟；`GwDocXml.open()` 在 100 / 500 / 1500 段文档的提取耗时（定第 4.1 节阈值）；带批注引用、`w:sym`、软连字符、脚注引用的段落里，Find 定位与字符偏移是否一致（定第 6.3 节主辅通道）；1366 Ribbon 是否溢出 |
+| M0 | 实机验证 | TaskPane：`CreateTaskPane` 绝对地址能否加载、宽度/停靠是否生效、隐藏后页面是否被销毁、重开与 ID 重建；面板与主页的 `localStorage` 是否同源共享；COM：`Find.Execute` 定位、`SetRange` 偏移、替换保格式与批量性能；修订、批注；三协议连通与 CORS/混合内容；`ContentChange` 是否触发、频率与写回自触发延迟；`GwDocXml.open()` 在 100 / 500 / 1500 段文档的提取耗时（定第 4.1 节阈值）；带批注引用、`w:sym`、软连字符、脚注引用的段落里，Find 定位与字符偏移是否一致（定第 6.3 节主辅通道）；1366 Ribbon 是否溢出 |
 | M1 | 侧栏骨架 | 三视图切换、设置保存、job 通信、结果缓存与兜底对话框 |
 | M2 | 基础校对 | 规则、卡片、单条/一键修正、撤回、全文增量与选区模式、设置失效 |
 | M3 | AI 校对与对话 | 适配层、分批、增量、AI 增强开关、对话视图与批量写入 |
@@ -583,7 +616,8 @@ docs: 校对功能说明
 
 | 风险 | 对策 |
 | --- | --- |
-| TaskPane 版本/内核兼容 | 特性检测，失败回退非模态 `showDialog`；M0 验证宽度、停靠、隐藏事件、ID 重建与 fetch 能力 |
+| TaskPane 版本/内核兼容 | 特性检测，失败回退非模态 `showDialog`；M0 验证绝对地址加载、宽度、停靠、隐藏事件、ID 重建与 fetch 能力 |
+| 面板打开后标题栏提示全部消失 | 面板页置 `GW_TASKPANE`，`startDialogHeartbeat` 早退；不加这条，通知泵会被定时心跳永久压制 |
 | 跨 webview 通信无变更事件 | PluginStorage 轮询 + localStorage storage 事件双保险，沿用 format-progress 现成范式 |
 | 写回触发自我重算/抖动 | 写回结束时间戳 + 1200ms 宽限期（异步事件靠计数挡不住）+ 写后重建快照 + 800ms 防抖 |
 | XML 偏移与 COM `Range.Text` 错位，改到后一个字 | 落笔以段落 Range + Find 为主通道；含批注引用、`w:sym`、软连字符、脚注引用的段落禁用字符偏移；M0 实测两者是否一致 |
