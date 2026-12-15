@@ -143,10 +143,10 @@
         return url.substring(0, url.lastIndexOf('/'))
     }
 
-    function getDocKey() {
+    function docKeyOf(doc) {
         try {
-            const doc = getDocument()
-            const full = doc.FullName || doc.Name || ''
+            const target = doc || getDocument()
+            const full = target.FullName || target.Name || ''
             if (!full) return 'default'
             let hash = 0
             for (let i = 0; i < full.length; i++) {
@@ -156,6 +156,10 @@
         } catch (e) {
             return 'default'
         }
+    }
+
+    function getDocKey() {
+        return docKeyOf(null)
     }
 
     function showError(err, title) {
@@ -409,7 +413,7 @@
     }
 
     function startDialogHeartbeat() {
-        if (global.GW_MAIN_PAGE || typeof setInterval !== 'function') return
+        if (global.GW_MAIN_PAGE || global.GW_TASKPANE || typeof setInterval !== 'function') return
         const storage = global.wps && global.wps.PluginStorage
         if (!storage) return
         const key = dialogActiveKey(getDocKey())
@@ -907,6 +911,7 @@
         getDocumentBaseName: getDocumentBaseName,
         getUrlPath: getUrlPath,
         getDocKey: getDocKey,
+        docKeyOf: docKeyOf,
         showError: showError,
         notify: notify,
         notifyQuick: notifyQuick,
