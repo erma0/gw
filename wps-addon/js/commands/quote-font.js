@@ -1,10 +1,19 @@
 (function (global) {
     const api = global.GwApi
 
-    // 中文语境：汉字、CJK 扩展、全角标点、CJK 符号与标点
-    const CJK_CONTEXT = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/
-    // Width 属性为 Ambiguous 的常见标点，字体归属随 hint 走
-    const AMBIGUOUS = /[\u2018\u2019\u201C\u201D\u2013\u2014\u2026\u00B7\u00B0\u00B1\u00D7\u00F7]/
+    function textRule(name) {
+        return global.GwText && typeof global.GwText[name] === 'function' ? global.GwText[name] : null
+    }
+
+    function isCjkContext(text) {
+        const fn = textRule('isCjkContext')
+        return fn ? fn(text) : false
+    }
+
+    function isAmbiguousPunct(ch) {
+        const fn = textRule('isAmbiguousPunct')
+        return fn ? fn(ch) : false
+    }
 
     function notify(message) {
         if (api.notifyQuick) api.notifyQuick(message)
@@ -53,17 +62,21 @@
         const hasSelection = !!(selection && String(selection.Text || '').length > 0)
         const start = hasSelection ? Number(selection.Start) : Number(doc.Content.Start)
         const end = hasSelection ? Number(selection.End) : Number(doc.Content.End)
+        // 选区模式优先只遍历选区段落，选区未暴露 Paragraphs 时再退回全文段落
+        const paragraphs = hasSelection && selection && selection.Paragraphs
+            ? selection.Paragraphs
+            : doc.Paragraphs
         let fixed = 0
         api.withUndo('修复引号字体', function () {
-            const count = Number(doc.Paragraphs.Count) || 0
+            const count = Number(paragraphs.Count) || 0
             for (let i = 1; i <= count; i++) {
-                const paragraph = doc.Paragraphs.Item(i)
+                const paragraph = paragraphs.Item(i)
                 const range = paragraph.Range
                 if (range.End < start || range.Start > end) continue
                 const text = String(range.Text || '')
-                if (!CJK_CONTEXT.test(text)) continue
+                if (!isCjkContext(text)) continue
                 for (let j = 0; j < text.length; j++) {
-                    if (!AMBIGUOUS.test(text.charAt(j))) continue
+                    if (!isAmbiguousPunct(text.charAt(j))) continue
                     const at = range.Start + j
                     if (at < start || at >= end) continue
                     let charRange = null

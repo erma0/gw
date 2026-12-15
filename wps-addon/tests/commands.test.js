@@ -1024,6 +1024,7 @@ test('清理向导：空段落承载分节符时不删除、不写回', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/commands/clean.js')
 
@@ -1062,6 +1063,7 @@ test('清理向导：只含符号的空段落不删除', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/commands/clean.js')
 
@@ -1101,6 +1103,7 @@ test('标点英转中：单项走 XML 并写回', () => {    const W = 'http://s
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/commands/clean.js')
 
@@ -1127,6 +1130,7 @@ test('XML 快路径不再按段数分流：单段文档也解析', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
 
     assert.ok(sandbox.GwDocXml.open())
@@ -1168,6 +1172,7 @@ test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () =>
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/commands/clean.js')
 
@@ -1266,6 +1271,7 @@ test('删除所有空格：保留制表位定义和文本框内制表符', () =>
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/commands/clean.js')
 
@@ -1310,6 +1316,7 @@ test('清理向导：删除空白页只删无内容分页符，正文分页保�
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     sandbox.GwDocXml.write = function (session) {
         writes.push(sandbox.GwDocXml.serialize(session))
@@ -1362,6 +1369,7 @@ test('清理向导：单个分页符后仍有正文时不删除', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     sandbox.GwDocXml.write = function (session) {
         writes.push(sandbox.GwDocXml.serialize(session))
@@ -1445,6 +1453,7 @@ test('清理向导：文档开头的分页符按空白页清理', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     sandbox.GwDocXml.write = function (session) {
         writes.push(sandbox.GwDocXml.serialize(session))
@@ -1490,6 +1499,7 @@ test('清理向导：文末空段落和多余分页符一起清理', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     sandbox.GwDocXml.write = function (session) {
         writes.push(sandbox.GwDocXml.serialize(session))
@@ -1539,6 +1549,7 @@ test('清理向导：空白页判断保护空段落里的可见格式和内容�
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     sandbox.GwDocXml.write = function (session) {
         writes.push(sandbox.GwDocXml.serialize(session))

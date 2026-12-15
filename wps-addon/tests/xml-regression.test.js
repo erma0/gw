@@ -24,6 +24,7 @@ function loadDoc(raw) {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     return { xml: sandbox.GwDocXml, session: sandbox.GwDocXml.open() }
 }
@@ -281,6 +282,7 @@ test('P1.1 包模式只解析 document 部件，序列化回填整包', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const xml = sandbox.GwDocXml
     const session = xml.open({ documentOnly: true })
@@ -503,6 +505,7 @@ test('零变化跳写回：dirty=false 且显式要求时不再调用 InsertXML'
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
     const result = sandbox.GwDocXml.write(session, '正文', { skipIfUnchanged: true })
@@ -573,6 +576,7 @@ test('写回：按 DOM 段落差删掉 InsertXML 补出的尾段', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
     const result = sandbox.GwDocXml.write(session)
@@ -599,6 +603,7 @@ test('写回：撤销无法恢复原文档时抛 fatal，禁止上层回退旧�
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
     let error = null
@@ -639,6 +644,7 @@ test('写回：表格文档的段落数与文本按 WPS 行末段落口径对齐
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
 
@@ -669,6 +675,7 @@ test('写回：嵌套表格按行末段落逐层计数，与外层表格不重�
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
     const doc = session.documentNode
@@ -711,6 +718,7 @@ test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
     let error = null
@@ -905,6 +913,7 @@ test('写回：InsertXML 补出的尾段带域时不删，按校验失败回滚'
             perfLog() { }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const session = sandbox.GwDocXml.open()
     let error = null

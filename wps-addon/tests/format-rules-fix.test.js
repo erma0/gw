@@ -444,6 +444,7 @@ test('一键排版：让出期间只改格式（加粗）也会放弃 XML 路径
         },
         confirm() { return true }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/rules.js')
 

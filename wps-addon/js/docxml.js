@@ -544,7 +544,9 @@
     // 只有所在 run 的 rFonts 带 w:hint="eastAsia" 时才走 eastAsia 字体。
     // 中文语境的 run（含汉字或中文标点）缺 hint 就补上；纯西文 run 不动，英文引号仍用西文字体。
     function isCjkContext(text) {
-        return /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(text || '')
+        return global.GwText && typeof global.GwText.isCjkContext === 'function'
+            ? global.GwText.isCjkContext(text)
+            : false
     }
 
     function repairCjkHint(session, options) {

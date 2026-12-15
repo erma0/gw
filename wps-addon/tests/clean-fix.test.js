@@ -47,6 +47,7 @@ function loadCleanWithXml(raw, options) {
             notify(message) { messages.push(message) }
         }
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     loadScript(sandbox, 'js/commands/clean.js')
     // 批量 XML 测试只关心写回的 XML 与传参，不依赖真实 WPS 的写回校验。

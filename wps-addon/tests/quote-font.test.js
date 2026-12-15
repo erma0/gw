@@ -31,6 +31,7 @@ function loadQuote(raw, apiOverrides) {
         XMLSerializer: XMLSerializer,
         GwApi: api
     })
+    loadScript(sandbox, 'js/text.js')
     loadScript(sandbox, 'js/docxml.js')
     const sessions = []
     const originalOpen = sandbox.GwDocXml.open
@@ -159,4 +160,46 @@ test('引号字体：有选区时跳过 XML 路径，只处理选区内的歧义
     assert.equal(count, 2)
     assert.deepEqual(fontWrites.map(function (item) { return item[0] }), [2, 5])
     assert.equal(ctx.writes.length, 0)
+})
+
+test('引号字体：COM 选区路径只遍历选区段落，不读取全文段落', () => {
+    const fontWrites = []
+    const text = '你好“世界”'
+    const selectionParagraphs = {
+        Count: 1,
+        Item() { return { Range: { Start: 0, End: text.length, Text: text } } }
+    }
+    const doc = {
+        Content: { Text: text, Start: 0, End: text.length },
+        get Paragraphs() { throw new Error('不应读取全文段落') },
+        Range(start) {
+            return {
+                Font: {
+                    get NameFarEast() { return '仿宋' },
+                    set NameFarEast(value) { fontWrites.push([start, value]) },
+                    get NameAscii() { return 'Times New Roman' },
+                    set NameAscii(value) { }
+                }
+            }
+        }
+    }
+    const ctx = loadQuote('', {
+        getDocument() { return doc },
+        getSelection() {
+            return { Text: '“世界”', Start: 2, End: 6, Paragraphs: selectionParagraphs }
+        }
+    })
+
+    assert.equal(ctx.sandbox.GwQuoteFont.repair(), 2)
+    assert.deepEqual(fontWrites.map(function (item) { return item[0] }), [2, 5])
+})
+
+test('公共文本判断：区分中文语境与歧义标点', () => {
+    const sandbox = createSandbox()
+    loadScript(sandbox, 'js/text.js')
+
+    assert.equal(sandbox.GwText.isCjkContext('“你好”'), true)
+    assert.equal(sandbox.GwText.isCjkContext('Hello'), false)
+    assert.equal(sandbox.GwText.isAmbiguousPunct('“'), true)
+    assert.equal(sandbox.GwText.isAmbiguousPunct('，'), false)
 })

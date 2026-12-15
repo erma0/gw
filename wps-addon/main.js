@@ -4,6 +4,7 @@ window.GW_LOAD_STARTED = Date.now();
 document.write("<script type='text/javascript' src='js/settings.js'></script>");
 document.write("<script type='text/javascript' src='js/api.js'></script>");
 document.write("<script type='text/javascript' src='js/update.js'></script>");
+document.write("<script type='text/javascript' src='js/text.js'></script>");
 document.write("<script type='text/javascript' src='js/docxml.js'></script>");
 document.write("<script type='text/javascript' src='js/rules.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/layout.js'></script>");
