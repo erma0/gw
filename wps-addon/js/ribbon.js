@@ -93,6 +93,7 @@
         'clean.removeChineseLatinSpace': 'space',
         'clean.punctuationToChinese': 'languages',
         'clean.punctuationToEnglish': 'languages',
+        btnFixQuoteFont: 'languages',
         'clean.removeHeaders': 'panel-top-close',
         'clean.removeFooters': 'panel-bottom-close',
         'security.protectDocument': 'shield-check',
@@ -134,6 +135,7 @@
         btnHidden: function () { global.GwFormat.toggleHidden() },
         btnFontChange: function () { global.GwFormat.openFontChangeDialog() },
         btnWesternTimes: function () { global.GwFormat.applyWesternFont('Times New Roman') },
+        btnFixQuoteFont: function () { global.GwQuoteFont.repair() },
 
         btnGongwenPage: function () { global.GwLayout.applyGongwenPage() },
         btnIndent: function () { global.GwLayout.indentFirstLine() },

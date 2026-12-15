@@ -17,6 +17,7 @@
                         <menuSeparator id="sepChineseLatin1" />
                         <button id="clean.punctuationToChinese" label="标点转中文" getImage="GetImage" onAction="OnAction" screentip="英文标点转为中文标点" supertip="同时处理数字之间的小数点。" />
                         <button id="clean.punctuationToEnglish" label="标点转英文" getImage="GetImage" onAction="OnAction" screentip="中文标点转为英文标点" supertip="句号仅在数字之间转换。" />
+                        <button id="btnFixQuoteFont" label="中文引号字体" getImage="GetImage" onAction="OnAction" screentip="中文引号改用中文字体" supertip="修复中文引号、破折号、省略号显示为西文字体的问题，只补东亚字体提示，不改变中英文字体设置。" />
                         <menuSeparator id="sepChineseLatin2" />
                         <button id="clean.bracketsToSix" label="括号转〔〕" getImage="GetImage" onAction="OnAction" screentip="把 [] 或【】转为〔〕" supertip="只转换数字、年份或日期，避免误伤引文。" />
                         <button id="clean.bracketsToSquare" label="括号转【】" getImage="GetImage" onAction="OnAction" screentip="把〔〕或 [] 转为【】" supertip="只转换数字、年份或日期。" />

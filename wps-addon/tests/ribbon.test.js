@@ -43,6 +43,7 @@ function loadRibbon(overrides, extraGlobals) {
         GwSecurity: callable,
         GwUpdate: callable,
         GwProofread: { open() { } },
+        GwQuoteFont: callable,
         GwSettings: {
             get() { return { replaceRules: [] } }
         }

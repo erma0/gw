@@ -21,6 +21,7 @@ document.write("<script type='text/javascript' src='js/data/proof-words.js'></sc
 document.write("<script type='text/javascript' src='js/proofread.js'></script>");
 document.write("<script type='text/javascript' src='js/ai.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/proofread.js'></script>");
+document.write("<script type='text/javascript' src='js/commands/quote-font.js'></script>");
 document.write("<script type='text/javascript' src='js/ribbon.js'></script>");
 
 // 真实加载耗时，替代原来写死的 0；只有确认 <50ms 才值得考虑合并 document.write。
