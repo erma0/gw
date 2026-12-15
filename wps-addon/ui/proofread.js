@@ -2283,7 +2283,9 @@
                     const batch = result.batches[i]
                     for (let j = 0; j < batch.paragraphs.length; j++) {
                         const paragraph = batch.paragraphs[j]
-                        const fixed = batch.fixed['p' + paragraph.para]
+                        const fixed = batch.fixed['p' + paragraph.para] != null
+                            ? batch.fixed['p' + paragraph.para]
+                            : batch.fixed[String(paragraph.para)]
                         if (typeof fixed === 'string' && fixed !== paragraph.text) {
                             edits.push({
                                 para: paragraph.para,

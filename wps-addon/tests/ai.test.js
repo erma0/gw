@@ -135,7 +135,7 @@ test('AI：服务端错误重试一次后成功', async () => {
             choices: [{ message: { content: '恢复了' }, finish_reason: 'stop' }]
         }))
     })
-    const result = await ai.chat(provider, { retries: 1, timeout: 10 }, {
+    const result = await ai.chat(provider, { retries: 1, timeout: 10, retryBaseMs: 1 }, {
         messages: [{ role: 'user', content: 'ping' }],
         expectText: true
     })

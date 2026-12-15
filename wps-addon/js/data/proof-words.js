@@ -42,7 +42,7 @@
     const CONTEXT_RULES = [
         {
             id: 'typo.jiezhi',
-            pattern: /截止(?=\s*(?:\d{1,2}\s*[月日]|\d{4}\s*年|到|至|[〇零一二三四五六七八九十]{1,3}\s*[月日]))/g,
+            pattern: /截止(?:到|至)?(?=\s*(?:\d{1,2}\s*[月日]|\d{4}\s*年|[〇零一二三四五六七八九十]{1,3}\s*[月日]))/g,
             to: '截至',
             confidence: 'high',
             reason: '后接日期或时间时用“截至”，表示到某时间为止。',
@@ -53,13 +53,6 @@
     // 标点规则，由 proofread.js 按统一结构执行
     const PUNCT_RULES = [
         {
-            id: 'punct.repeat',
-            pattern: /([，。；：、！？])\1+/g,
-            to: '$1',
-            confidence: 'high',
-            reason: '连续重复的标点只保留一个。'
-        },
-        {
             id: 'punct.ellipsis',
             pattern: /\.{3,}|。{3,}/g,
             to: '……',
@@ -67,9 +60,16 @@
             reason: '中文省略号使用“……”（两个六点省略号）。'
         },
         {
+            id: 'punct.repeat',
+            pattern: /([，。；：、！？])\1+/g,
+            to: '$1',
+            confidence: 'high',
+            reason: '连续重复的标点只保留一个。'
+        },
+        {
             id: 'punct.dash',
-            pattern: /([^\-\w])--+([^\-\w])/g,
-            to: '$1——$2',
+            pattern: /(?<=[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])--+(?=[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])/g,
+            to: '——',
             confidence: 'high',
             reason: '中文破折号使用“——”。'
         },
@@ -95,7 +95,7 @@
     const FORMAT_RULES = [
         {
             id: 'format.doc-number-bracket',
-            pattern: /([\u4e00-\u9fffA-Za-z]{1,12})[\[【](\d{4})[\]】]/g,
+            pattern: /(?<![\u4e00-\u9fffA-Za-z])([\u4e00-\u9fff]{1,12})[\[【](\d{4})[\]】]/g,
             to: '',
             special: 'docNumber',
             level: 'suggest',

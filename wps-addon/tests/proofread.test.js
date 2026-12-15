@@ -30,6 +30,36 @@ test('校对：错别字与重复标点按类型给出建议', () => {
     assert.equal(punct[0].suggestion, '。')
 })
 
+test('校对：三连句号按省略号处理，不被重复标点抢走', () => {
+    const proof = loadProof()
+    const cfg = { base: { typo: true, punct: true, format: true, spacing: false } }
+    const ell = scan(proof, '等等。。。', cfg)
+    assert.equal(ell.length, 1)
+    assert.equal(ell[0].ruleId, 'punct.ellipsis')
+    assert.equal(ell[0].suggestion, '……')
+    const dots = scan(proof, '等等。。', cfg)
+    assert.equal(dots.length, 1)
+    assert.equal(dots[0].ruleId, 'punct.repeat')
+    assert.equal(dots[0].suggestion, '。')
+})
+
+test('校对：截止到/截止至 整体替换为 截至', () => {
+    const proof = loadProof()
+    const cfg = { base: { typo: true, punct: true, format: true, spacing: false } }
+    const withDao = scan(proof, '截止到5月10日', cfg)
+    assert.equal(withDao.length, 1)
+    assert.equal(withDao[0].original, '截止到')
+    assert.equal(withDao[0].suggestion, '截至')
+    const withZhi = scan(proof, '截止至2024年', cfg)
+    assert.equal(withZhi.length, 1)
+    assert.equal(withZhi[0].original, '截止至')
+    assert.equal(withZhi[0].suggestion, '截至')
+    const plain = scan(proof, '截止2024年', cfg)
+    assert.equal(plain.length, 1)
+    assert.equal(plain[0].original, '截止')
+    assert.equal(plain[0].suggestion, '截至')
+})
+
 test('校对：文字规范默认关闭，开启后才扫描', () => {
     const proof = loadProof()
     const off = scan(proof, '中文abc', { base: { typo: true, punct: true, format: true, spacing: false } })

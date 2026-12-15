@@ -163,7 +163,7 @@
                 : (settings.temperature != null ? settings.temperature : 0))
         function autoMaxTokens() {
             const batchChars = Number(settings.batchChars) > 0 ? Number(settings.batchChars) : 1500
-            return Math.min(8192, Math.max(1024, batchChars * 2))
+            return Math.min(8192, Math.max(2048, batchChars * 4))
         }
         const maxTokens = opts.maxTokens != null ? opts.maxTokens
             : (provider.maxTokens != null ? provider.maxTokens
@@ -287,6 +287,11 @@
         }
     }
 
+    function isTruncatedFinish(finish) {
+        const value = String(finish || '').toLowerCase()
+        return value === 'length' || value === 'max_tokens' || value === 'max_output_tokens' || value === 'incomplete'
+    }
+
     function makeError(kind, message, status) {
         const err = new Error(message)
         err.kind = kind
@@ -369,6 +374,39 @@
         return err.kind === 'network' || err.kind === 'timeout' || err.kind === 'server' || err.kind === 'ratelimit'
     }
 
+    function retryAfterMsOf(response) {
+        try {
+            if (!response || !response.headers || typeof response.headers.get !== 'function') return 0
+            const raw = response.headers.get('Retry-After') || response.headers.get('retry-after')
+            if (!raw) return 0
+            const seconds = Number(raw)
+            if (!isNaN(seconds) && seconds >= 0) return Math.min(10000, seconds * 1000)
+            const when = Date.parse(raw)
+            if (!isNaN(when)) return Math.max(0, Math.min(10000, when - Date.now()))
+        } catch (e) { }
+        return 0
+    }
+
+    function waitBeforeRetry(ms, signal) {
+        return new Promise(function (resolve, reject) {
+            if (signal && signal.aborted) {
+                reject(makeError('canceled', '已取消请求。'))
+                return
+            }
+            let timer = null
+            let onAbort = null
+            const cleanup = function () {
+                if (timer) clearTimeout(timer)
+                if (onAbort && signal) signal.removeEventListener('abort', onAbort)
+            }
+            timer = setTimeout(function () { cleanup(); resolve() }, ms)
+            if (signal) {
+                onAbort = function () { cleanup(); reject(makeError('canceled', '已取消请求。')) }
+                signal.addEventListener('abort', onAbort)
+            }
+        })
+    }
+
     async function request(provider, aiSettings, options) {
         if (!provider || !isConfigured(provider)) {
             throw makeError('config', '尚未配置 AI 渠道，请先在设置中填写渠道地址、模型和 API Key。')
@@ -376,12 +414,19 @@
         const settings = aiSettings || {}
         const opts = options || {}
         const retries = Math.max(0, Math.min(3, Number(settings.retries) || 0))
+        const baseMs = Number(settings.retryBaseMs) > 0 ? Number(settings.retryBaseMs) : 500
         for (let attempt = 0; ; attempt++) {
             try {
                 return await requestOnce(provider, settings, opts)
             } catch (err) {
                 const canceled = opts.signal && opts.signal.aborted
                 if (canceled || attempt >= retries || !isRetryable(err)) throw err
+                // 指数退避；服务商给出 Retry-After 时取两者较大值，最长 10 秒
+                let delay = Math.min(10000, baseMs * Math.pow(2, attempt))
+                if (Number(err && err.retryAfterMs) > 0) {
+                    delay = Math.max(delay, Math.min(10000, Number(err.retryAfterMs)))
+                }
+                await waitBeforeRetry(delay, opts.signal)
             }
         }
     }
@@ -393,9 +438,10 @@
         const timeout = timeoutMsOf(settings, 60)
         const controller = typeof AbortController === 'function' ? new AbortController() : null
         let timer = null
+        let timedOut = false
         let externalAbort = null
         if (controller) {
-            timer = setTimeout(function () { controller.abort() }, timeout)
+            timer = setTimeout(function () { timedOut = true; controller.abort() }, timeout)
             if (options && options.signal) {
                 if (options.signal.aborted) controller.abort()
                 else {
@@ -411,39 +457,54 @@
         }
         if (controller) init.signal = controller.signal
         const doFetch = transport || defaultTransport
-        let response
-        try {
-            response = await doFetch(req.url, init)
-        } catch (err) {
-            if (timer) clearTimeout(timer)
-            if (externalAbort && options && options.signal) options.signal.removeEventListener('abort', externalAbort)
+        const classifyThrown = function (err) {
             const normalized = normalizeError(err)
             if (options && options.signal && options.signal.aborted) {
                 normalized.kind = 'canceled'
                 normalized.message = '已取消请求。'
+            } else if (timedOut) {
+                normalized.kind = 'timeout'
+                normalized.message = '请求超时，可在设置中调大超时时间后重试。'
+            } else if (normalized.kind === 'unknown') {
+                normalized.kind = 'network'
+                normalized.message = '请求失败或响应中断，请检查网络后重试：' + ((err && err.message) || '未知错误')
             }
-            throw normalized
+            return normalized
         }
-        if (timer) clearTimeout(timer)
-        if (externalAbort && options && options.signal) options.signal.removeEventListener('abort', externalAbort)
-        const status = response && typeof response.status === 'number' ? response.status : 0
-        let rawText = ''
         try {
-            rawText = typeof response.text === 'function' ? await response.text() : ''
-        } catch (e) {
-            rawText = ''
+            let response
+            try {
+                response = await doFetch(req.url, init)
+            } catch (err) {
+                throw classifyThrown(err)
+            }
+            const status = response && typeof response.status === 'number' ? response.status : 0
+            let rawText = ''
+            try {
+                rawText = typeof response.text === 'function' ? await response.text() : ''
+            } catch (err) {
+                throw classifyThrown(err)
+            }
+            const parsedBody = parseBody(rawText)
+            const ok = response && typeof response.ok === 'boolean' ? response.ok : (status >= 200 && status < 300)
+            if (!ok) {
+                const httpError = classifyHttpError(status, parsedBody.data, parsedBody.text)
+                const retryAfter = retryAfterMsOf(response)
+                if (retryAfter > 0) httpError.retryAfterMs = retryAfter
+                throw httpError
+            }
+            if (!parsedBody.data) {
+                throw makeError('badjson', '服务商返回内容无法解析为 JSON。')
+            }
+            const result = parseResponse(provider, parsedBody.data)
+            if (options && options.expectText && !result.text && !isTruncatedFinish(result.finish)) {
+                throw makeError('badjson', '模型没有返回文本内容。')
+            }
+            return result
+        } finally {
+            if (timer) clearTimeout(timer)
+            if (externalAbort && options && options.signal) options.signal.removeEventListener('abort', externalAbort)
         }
-        const parsedBody = parseBody(rawText)
-        const ok = response && typeof response.ok === 'boolean' ? response.ok : (status >= 200 && status < 300)
-        if (!ok) throw classifyHttpError(status, parsedBody.data, parsedBody.text)
-        if (!parsedBody.data) {
-            throw makeError('badjson', '服务商返回内容无法解析为 JSON。')
-        }
-        const result = parseResponse(provider, parsedBody.data)
-        if (options && options.expectText && !result.text) {
-            throw makeError('badjson', '模型没有返回文本内容。')
-        }
-        return result
     }
 
     async function chat(provider, aiSettings, options) {
@@ -461,37 +522,48 @@
         const timeout = timeoutMsOf(settings, 30)
         const controller = typeof AbortController === 'function' ? new AbortController() : null
         let timer = null
-        if (controller) timer = setTimeout(function () { controller.abort() }, timeout)
+        let timedOut = false
+        if (controller) timer = setTimeout(function () { timedOut = true; controller.abort() }, timeout)
         const init = { method: 'GET', headers: headers }
         if (controller) init.signal = controller.signal
         const doFetch = transport || defaultTransport
-        let response
         try {
-            response = await doFetch(url, init)
-        } catch (err) {
+            let response
+            try {
+                response = await doFetch(url, init)
+            } catch (err) {
+                if (timedOut) throw makeError('timeout', '请求超时，可在设置中调大超时时间后重试。')
+                throw normalizeError(err)
+            }
+            const status = response && typeof response.status === 'number' ? response.status : 0
+            let rawText = ''
+            try {
+                rawText = typeof response.text === 'function' ? await response.text() : ''
+            } catch (err) {
+                if (timedOut) throw makeError('timeout', '请求超时，可在设置中调大超时时间后重试。')
+                const normalized = normalizeError(err)
+                if (normalized.kind === 'unknown') normalized.kind = 'network'
+                throw normalized
+            }
+            const parsedBody = parseBody(rawText)
+            const ok = response && typeof response.ok === 'boolean' ? response.ok : (status >= 200 && status < 300)
+            if (!ok) throw classifyHttpError(status, parsedBody.data, parsedBody.text)
+            const data = parsedBody.data
+            let rows = []
+            if (data && Array.isArray(data.data)) rows = data.data
+            else if (data && Array.isArray(data.models)) rows = data.models
+            else if (Array.isArray(data)) rows = data
+            const models = []
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i]
+                const id = typeof row === 'string' ? row : (row && (row.id || row.name || row.model))
+                if (id && models.indexOf(String(id)) < 0) models.push(String(id))
+            }
+            models.sort()
+            return models
+        } finally {
             if (timer) clearTimeout(timer)
-            throw normalizeError(err)
         }
-        if (timer) clearTimeout(timer)
-        const status = response && typeof response.status === 'number' ? response.status : 0
-        let rawText = ''
-        try { rawText = typeof response.text === 'function' ? await response.text() : '' } catch (e) { rawText = '' }
-        const parsedBody = parseBody(rawText)
-        const ok = response && typeof response.ok === 'boolean' ? response.ok : (status >= 200 && status < 300)
-        if (!ok) throw classifyHttpError(status, parsedBody.data, parsedBody.text)
-        const data = parsedBody.data
-        let rows = []
-        if (data && Array.isArray(data.data)) rows = data.data
-        else if (data && Array.isArray(data.models)) rows = data.models
-        else if (Array.isArray(data)) rows = data
-        const models = []
-        for (let i = 0; i < rows.length; i++) {
-            const row = rows[i]
-            const id = typeof row === 'string' ? row : (row && (row.id || row.name || row.model))
-            if (id && models.indexOf(String(id)) < 0) models.push(String(id))
-        }
-        models.sort()
-        return models
     }
 
     async function testConnection(provider, aiSettings) {
@@ -522,6 +594,7 @@
         buildHeaders: buildHeaders,
         buildRequest: buildRequest,
         parseResponse: parseResponse,
+        isTruncatedFinish: isTruncatedFinish,
         classifyHttpError: classifyHttpError,
         normalizeError: normalizeError,
         request: request,

@@ -123,10 +123,8 @@
         }
         if (rule.special === 'docNumber') {
             const prefix = match[1]
-            const open = /[\[]/.test(match[0].slice(prefix.length, prefix.length + 1)) ? '[' : '【'
-            const close = open === '[' ? ']' : '】'
-            const original = open + match[2] + close
             const start = match.index + prefix.length
+            const original = text.slice(start, match.index + match[0].length)
             result.push({
                 ruleId: rule.id,
                 type: 'format',
@@ -178,6 +176,16 @@
         return result
     }
 
+    function expandReplacement(template, match) {
+        return String(template).replace(/\$(\$|&|\d{1,2})/g, function (whole, token) {
+            if (token === '$') return '$'
+            if (token === '&') return match[0]
+            const index = Number(token)
+            if (index > 0 && index < match.length) return match[index] == null ? '' : match[index]
+            return whole
+        })
+    }
+
     function regexCandidates(rule, text, category) {
         const list = []
         if (!rule.pattern) return list
@@ -192,7 +200,8 @@
             }
             let suggestion = match[0]
             if (rule.to) {
-                suggestion = match[0].replace(new RegExp(rule.pattern.source, rule.pattern.flags.replace('g', '')), rule.to)
+                // 用当前匹配的捕获组展开替换模板，依赖 lookaround 的规则也能得到建议
+                suggestion = expandReplacement(rule.to, match)
             }
             if (!suggestion || suggestion === match[0]) continue
             list.push({
@@ -579,13 +588,19 @@
         const byId = {}
         for (let i = 0; i < paragraphs.length; i++) {
             const p = paragraphs[i]
-            if (p.batchId) byId[p.batchId] = p
+            if (p.batchId) {
+                byId[String(p.batchId)] = p
+                byId[String(p.batchId).replace(/^p/i, '')] = p
+            }
+            if (p.para != null) byId[String(p.para)] = p
         }
         const issues = []
         let dropped = parsed.dropped
         for (let i = 0; i < parsed.items.length; i++) {
             const item = parsed.items[i]
-            const paragraph = byId[item.id]
+            const rawId = String(item.id == null ? '' : item.id).trim()
+            const bareId = rawId.replace(/^p/i, '')
+            const paragraph = byId[rawId] || byId[bareId] || byId['p' + bareId]
             if (!paragraph) { dropped++; continue }
             const originalText = paragraph.text
             let fixed = item.fixed.replace(/\r\n/g, '\n')
@@ -811,7 +826,8 @@
         for (let i = 0; i < prevIssues.length; i++) {
             const issue = prevIssues[i]
             if (issue.status === 'applied') {
-                applied.push(issue)
+                const mapped = oldParaToNew[issue.para]
+                if (mapped != null) applied.push(Object.assign({}, issue, { para: mapped }))
                 continue
             }
             if (issue.status === 'ignored') {
