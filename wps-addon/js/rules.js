@@ -145,7 +145,11 @@
         }
 
         const format = rule.paragraph || {}
-        if (typeof format.alignment === 'number') paragraph.Alignment = format.alignment
+        if (typeof format.alignment === 'number') {
+            // 0/1/2/3 对应左/中/右/两端，未知值与 XML 路径一样退到两端对齐
+            const alignment = format.alignment
+            paragraph.Alignment = alignment >= 0 && alignment <= 3 ? alignment : 3
+        }
         if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {
             try {
                 paragraph.CharacterUnitLeftIndent = 0
@@ -158,13 +162,40 @@
                 try { paragraph.FirstLineIndent = 0 } catch (e) { }
             }
         }
-        if (typeof format.outlineLevel === 'number') paragraph.OutlineLevel = format.outlineLevel
+        if (typeof format.outlineLevel === 'number') {
+            paragraph.OutlineLevel = Math.max(1, Math.min(10, format.outlineLevel))
+        }
         try {
-            if (typeof format.spaceBefore === 'number') paragraph.Format.SpaceBefore = format.spaceBefore
-            if (typeof format.spaceAfter === 'number') paragraph.Format.SpaceAfter = format.spaceAfter
+            // 与 XML 路径同步：写字号间距前清掉按行/自动间距，避免旧值覆盖磅值
+            if (typeof format.spaceBefore === 'number') {
+                try { paragraph.Format.LineUnitBefore = 0 } catch (e) { }
+                try { paragraph.Format.SpaceBeforeAuto = 0 } catch (e) { }
+                paragraph.Format.SpaceBefore = format.spaceBefore
+            }
+            if (typeof format.spaceAfter === 'number') {
+                try { paragraph.Format.LineUnitAfter = 0 } catch (e) { }
+                try { paragraph.Format.SpaceAfterAuto = 0 } catch (e) { }
+                paragraph.Format.SpaceAfter = format.spaceAfter
+            }
         } catch (e) { }
-        if (format.lineSpacingRule !== undefined) paragraph.Format.LineSpacingRule = format.lineSpacingRule
-        if (format.lineSpacing !== undefined) paragraph.Format.LineSpacing = format.lineSpacing
+        if (typeof format.lineSpacingRule === 'number' || typeof format.lineSpacing === 'number') {
+            try {
+                if (typeof format.lineSpacingRule === 'number') {
+                    const rule = format.lineSpacingRule
+                    // 与 XML 路径一致：4=固定值，3=最小值，0/1/2=单倍/1.5倍/两倍，其余按多倍
+                    paragraph.Format.LineSpacingRule = rule === 4 ? 4
+                        : rule === 3 ? 3
+                            : rule >= 0 && rule <= 2 ? rule : 5
+                    if (typeof format.lineSpacing !== 'number' && rule >= 0 && rule <= 2) {
+                        // 对应 XML 的 240 + 120 * rule（磅）：12 / 18 / 24
+                        paragraph.Format.LineSpacing = 12 + 6 * rule
+                    }
+                }
+                if (typeof format.lineSpacing === 'number') {
+                    paragraph.Format.LineSpacing = format.lineSpacing
+                }
+            } catch (e) { }
+        }
     }
 
     function matches(rule, text) {
@@ -605,6 +636,44 @@
         return result
     }
 
+    // 段落格式指纹：逐段汇总文本与 pPr/rPr 摘要，再带上文档包内其他部件（样式、编号定义等）。
+    // 让出期间用户可能只改格式不改文字，靠它检测字号/加粗/对齐/样式/ListString 的变化。
+    function formatFingerprint(session) {
+        const xml = global.GwDocXml
+        const serializer = new global.XMLSerializer()
+        const list = xml.paragraphs(session, true)
+        const parts = []
+        for (let i = 0; i < list.length; i++) {
+            const paragraph = list[i]
+            const props = []
+            const pPrs = xml.descendants(paragraph, 'pPr')
+            for (let j = 0; j < pPrs.length; j++) {
+                props.push(serializer.serializeToString(pPrs[j]))
+            }
+            const rPrs = xml.descendants(paragraph, 'rPr')
+            for (let j = 0; j < rPrs.length; j++) {
+                props.push(serializer.serializeToString(rPrs[j]))
+            }
+            parts.push(xml.paragraphText(paragraph) + '\u0002' + props.join('\u0001'))
+        }
+        const pkgNs = 'http://schemas.microsoft.com/office/2006/xmlPackage'
+        if (session.pkgDoc && typeof session.pkgDoc.getElementsByTagNameNS === 'function') {
+            try {
+                const pkgParts = session.pkgDoc.getElementsByTagNameNS(pkgNs, 'part')
+                for (let i = 0; i < pkgParts.length; i++) {
+                    let name = ''
+                    try {
+                        name = pkgParts[i].getAttributeNS(pkgNs, 'name') ||
+                            pkgParts[i].getAttribute('pkg:name') || ''
+                    } catch (e) { }
+                    if (!name || name === '/word/document.xml') continue
+                    parts.push(name + '\u0002' + serializer.serializeToString(pkgParts[i]))
+                }
+            } catch (e) { }
+        }
+        return parts.join('\n')
+    }
+
     async function tryFullFormatXml(options) {
         const opts = options || {}
         if (opts.selectionOnly || !global.GwDocXml || typeof global.DOMParser !== 'function') return null
@@ -691,6 +760,12 @@
             const listStrings = numbering.map
             const numberTargets = []
 
+            // 每 500 段会让出一次；先取格式基线，让出后用来发现用户改过的格式
+            let baselineFormat = null
+            if (paragraphs.length > 500) {
+                try { baselineFormat = formatFingerprint(session) } catch (e) { baselineFormat = null }
+            }
+
             let firstContentHandled = false
             let counts = {}
             let done = 0
@@ -705,6 +780,11 @@
                     let liveText = ''
                     try { liveText = global.GwDocXml.normalizeText(doc.Content.Text) } catch (e) { liveText = '' }
                     if (liveText && liveText !== global.GwDocXml.normalizeText(session.textBefore)) {
+                        return fallback('edited-during-yield')
+                    }
+                    let liveFormat = null
+                    try { liveFormat = formatFingerprint(global.GwDocXml.open()) } catch (e) { liveFormat = null }
+                    if (baselineFormat === null || liveFormat === null || liveFormat !== baselineFormat) {
                         return fallback('edited-during-yield')
                     }
                 }
@@ -847,6 +927,15 @@
         notify(0, total, '正在准备排版…')
         let aborted = false
         let cancelled = false
+        let formatted = false
+        // 取消/中止/异常时把已经改过的半成品整体撤掉
+        function undoFormatting() {
+            if (!formatted) return
+            formatted = false
+            try {
+                if (doc && typeof doc.Undo === 'function') doc.Undo(1)
+            } catch (e) { }
+        }
         try {
             if (!selectionOnly) api.applyPageSetup()
 
@@ -924,6 +1013,7 @@
                     firstContentHandled = true
                     if (!matched) continue
                     counts[matched.name] = (counts[matched.name] || 0) + 1
+                    formatted = true
 
                     if (matched.id === 'title') {
                         try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
@@ -950,7 +1040,9 @@
                     }
                 }
             })
+            if (cancelled || aborted) undoFormatting()
         } catch (e) {
+            undoFormatting()
             throw e
         } finally {
             try { app.ScreenUpdating = screenUpdating } catch (e) { }
