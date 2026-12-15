@@ -1038,9 +1038,12 @@ test('附件排版：XML 快路径识别附件区并写回格式', async () => {
     const paragraphs = inserted.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
     assert.equal(paragraphs.length, 13)
     assert.match(paragraphs[2], /w:eastAsia="仿宋"/)
-    assert.match(paragraphs[2], /w:firstLineChars="200"/)
-    assert.match(paragraphs[3], /w:leftChars="500"/, '多附件说明续行左缩进到上一行序号位置')
-    assert.match(paragraphs[3], /w:firstLineChars="0"/)
+    assert.match(paragraphs[2], /w:left="1840"/)
+    assert.match(paragraphs[2], /w:hanging="1200"/, '说明首行回行对齐名称首字')
+    assert.doesNotMatch(paragraphs[2], /w:leftChars=|w:hangingChars=/, '悬挂缩进按 twips 写，避免 WPS 字符单位换算偏差')
+    assert.match(paragraphs[3], /w:left="1840"/, '多附件说明续行左缩进到名称首字位置')
+    assert.match(paragraphs[3], /w:hanging="240"/, '续行回行对齐名称首字')
+    assert.doesNotMatch(paragraphs[3], /w:leftChars=|w:hangingChars=/)
     assert.doesNotMatch(paragraphs[3], /w:outlineLvl w:val="2"/, '多附件说明续行不能写成三级标题')
 
     assert.match(paragraphs[5], /w:eastAsia="黑体"/)
@@ -1162,7 +1165,10 @@ test('附件排版：XML 快路径自动补分页与标题前空行', async () =
 
     const paragraphs = inserted.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
     assert.equal(paragraphs.length, 8, '缺空行时自动补一段')
-    assert.match(paragraphs[3], /w:leftChars="500"/)
+    assert.match(paragraphs[2], /w:left="1840"/)
+    assert.match(paragraphs[2], /w:hanging="1200"/)
+    assert.match(paragraphs[3], /w:left="1840"/)
+    assert.match(paragraphs[3], /w:hanging="240"/)
     assert.match(paragraphs[4], /<w:pageBreakBefore w:val="1"\/>/)
     assert.match(paragraphs[4], /w:eastAsia="黑体"/)
     assert.match(paragraphs[5], /w:eastAsia="仿宋"/)

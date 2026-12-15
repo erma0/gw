@@ -716,11 +716,12 @@ test('一键排版：附件区按公文格式处理（多附件）', async () =>
     ])
 
     assert.equal(paragraphs[2].Range.Font.Name, '仿宋', '附件说明用正文字体')
-    assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2)
+    assert.equal(paragraphs[2].LeftIndent, 92, '说明回行位置 5.75 字符（按 16 磅折算 92 磅）')
+    assert.equal(paragraphs[2].FirstLineIndent, -60, '说明首行悬挂：首行缩进 2 字，回行对齐名称首字')
     assert.equal(paragraphs[3].Range.Font.Name, '仿宋', '多附件说明续行不按三级标题排')
     assert.equal(paragraphs[3].OutlineLevel, 10)
-    assert.equal(paragraphs[3].CharacterUnitFirstLineIndent, 0)
-    assert.equal(paragraphs[3].CharacterUnitLeftIndent, 5, '续行左缩进对齐到上一行序号位置')
+    assert.equal(paragraphs[3].LeftIndent, 92, '续行首行对齐序号，回行对齐名称首字')
+    assert.equal(paragraphs[3].FirstLineIndent, -12)
 
     assert.equal(paragraphs[4].Range.Font.Name, '黑体', '附件标识顶格黑体')
     assert.equal(paragraphs[4].Range.Font.Size, 16)
@@ -756,6 +757,8 @@ test('一键排版：自动补附件页分页与标题前空行', async () => {
     ])
 
     assert.equal(paragraphs.length, 7, '标识与标题之间缺空行时自动补一个空段')
+    assert.equal(paragraphs[2].LeftIndent, 80, '单附件说明回行对齐名称首字')
+    assert.equal(paragraphs[2].FirstLineIndent, -48)
     assert.equal(paragraphs[3].Range.Font.Name, '黑体')
     assert.equal(paragraphs[3].PageBreakBefore, -1, '附件标识前无分页时自动另起一页')
     assert.equal(paragraphs[4].Range.Font.Name, '仿宋')
@@ -930,6 +933,19 @@ test('应用规则：段落格式与 XML 路径对齐（间距/行距/对齐/大
     assert.equal(paragraph.Format.SpaceBefore, 6)
     assert.equal(paragraph.Format.SpaceAfter, 12)
     assert.equal(paragraph.Format.LineSpacingRule, 4)
+
+    const hanging = {
+        CharacterUnitLeftIndent: 0,
+        LeftIndent: 0,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 0,
+        Format: {}
+    }
+    sandbox.GwRules.applyRule({ paragraph: { leftIndent: 5.75, firstLineIndent: -3.75 } }, hanging, true)
+    assert.equal(hanging.LeftIndent, 92)
+    assert.equal(hanging.FirstLineIndent, -60)
+    assert.equal(hanging.CharacterUnitLeftIndent, 0)
+    assert.equal(hanging.CharacterUnitFirstLineIndent, 0)
     assert.equal(paragraph.Format.LineSpacing, 28)
 
     const single = { Format: {} }

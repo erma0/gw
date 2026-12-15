@@ -1001,14 +1001,28 @@
             if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
                 typeof format.leftIndent === 'number') {
                 const ind = upsertChild(pPr, 'ind', 23)
-                setAttr(ind, 'leftChars', String(Math.round(
-                    typeof format.leftIndent === 'number' ? Math.max(0, format.leftIndent) * 100 : 0)))
-                setAttr(ind, 'left', '0')
-                if (typeof format.firstLineIndent === 'number') {
-                    setAttr(ind, 'firstLineChars', String(Math.round(format.firstLineIndent * 100)))
+                const hanging = typeof format.firstLineIndent === 'number' && format.firstLineIndent < 0
+                if (hanging) {
+                    // WPS 对 leftChars + hangingChars 的组合换算与 OOXML 口径不一致，
+                    // 悬挂缩进统一按字号折算成 twips，渲染与 Word 口径一致。
+                    const fontSize = font && typeof font.size === 'number' ? font.size : 16
+                    const left = typeof format.leftIndent === 'number' ? Math.max(0, format.leftIndent) : 0
+                    removeAttr(ind, 'leftChars')
+                    removeAttr(ind, 'firstLineChars')
+                    removeAttr(ind, 'hangingChars')
                     removeAttr(ind, 'firstLine')
+                    setAttr(ind, 'left', String(Math.round(left * fontSize * 20)))
+                    setAttr(ind, 'hanging', String(Math.round(-format.firstLineIndent * fontSize * 20)))
+                } else {
+                    setAttr(ind, 'leftChars', String(Math.round(
+                        typeof format.leftIndent === 'number' ? Math.max(0, format.leftIndent) * 100 : 0)))
+                    setAttr(ind, 'left', '0')
                     removeAttr(ind, 'hanging')
                     removeAttr(ind, 'hangingChars')
+                    if (typeof format.firstLineIndent === 'number') {
+                        removeAttr(ind, 'firstLine')
+                        setAttr(ind, 'firstLineChars', String(Math.round(format.firstLineIndent * 100)))
+                    }
                 }
             }
             if (typeof format.alignment === 'number') {

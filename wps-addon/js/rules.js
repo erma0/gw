@@ -170,12 +170,25 @@
         }
 
         const format = rule.paragraph || {}
+        const hanging = typeof format.firstLineIndent === 'number' && format.firstLineIndent < 0
         if (typeof format.alignment === 'number') {
             // 0/1/2/3 对应左/中/右/两端，未知值与 XML 路径一样退到两端对齐
             const alignment = format.alignment
             paragraph.Alignment = alignment >= 0 && alignment <= 3 ? alignment : 3
         }
-        if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
+        if (hanging) {
+            // WPS 的 CharacterUnitFirstLineIndent 负数会把悬挂量再加到左缩进上，
+            // 悬挂缩进直接按磅设置 LeftIndent/FirstLineIndent，与 XML 路径保持一致。
+            const font = resolveFont(rule)
+            const fontSize = font && typeof font.size === 'number' ? font.size : 16
+            const left = typeof format.leftIndent === 'number' ? Math.max(0, format.leftIndent) : 0
+            try {
+                paragraph.CharacterUnitLeftIndent = 0
+                paragraph.CharacterUnitFirstLineIndent = 0
+            } catch (e) { }
+            try { paragraph.LeftIndent = left * fontSize } catch (e) { }
+            try { paragraph.FirstLineIndent = format.firstLineIndent * fontSize } catch (e) { }
+        } else if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
             typeof format.leftIndent === 'number') {
             try {
                 paragraph.CharacterUnitLeftIndent = typeof format.leftIndent === 'number'
@@ -184,7 +197,7 @@
                 paragraph.LeftIndent = 0
             } catch (e) { }
         }
-        if (typeof format.firstLineIndent === 'number') {
+        if (!hanging && typeof format.firstLineIndent === 'number') {
             paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
             if (format.firstLineIndent === 0) {
                 try { paragraph.FirstLineIndent = 0 } catch (e) { }
@@ -296,13 +309,16 @@
         return true
     }
 
-    // 以全角字符为 1 列估算前缀宽度，供多附件说明续行对齐
+    // 估算前缀显示宽度（全角字符 1 列，数字/字母 0.5 列，半角句点 0.25 列），供附件说明对齐
     function displayWidthChars(text) {
         let width = 0
         for (let i = 0; i < text.length; i++) {
-            width += text.charCodeAt(i) >= 0x2E80 ? 1 : 0.5
+            const code = text.charCodeAt(i)
+            if (code >= 0x2E80) width += 1
+            else if (text.charAt(i) === '.' || text.charAt(i) === ',') width += 0.25
+            else width += 0.5
         }
-        return Math.ceil(width)
+        return width
     }
 
     function createAttachmentTracker() {
@@ -409,14 +425,24 @@
         return true
     }
 
-    // 多附件说明续行：左缩进到上一行“附件：”之后的序号位置，首行不再额外缩进
-    function withAttachmentItemIndent(rule, tracker) {
+    // 附件说明（含多附件续行）按悬挂缩进排版：
+    // 首行仍从首行缩进位置起，回行与上一行附件名称首字对齐；续行首行先对齐到序号位置
+    function withAttachmentNoteLayout(rule, tracker, text, isContinuation) {
         const base = Number(rule.paragraph && rule.paragraph.firstLineIndent) || 0
         const prefix = tracker && tracker.state ? Number(tracker.state.notePrefixWidth) || 3 : 3
+        const source = String(text || '')
+        const itemMatch = isContinuation
+            ? source.match(/^([0-9０-９]{1,2}\s*[.．、])/)
+            : source.match(/^附件\s*[：:]\s*([0-9０-９]{1,2}\s*[.．、])/)
+        const marker = displayWidthChars(itemMatch ? itemMatch[1] : '')
+        const leftIndent = Math.round((base + prefix + marker) * 100) / 100
+        const firstLineIndent = isContinuation
+            ? -Math.round(marker * 100) / 100
+            : -Math.round((prefix + marker) * 100) / 100
         return Object.assign({}, rule, {
             paragraph: Object.assign({}, rule.paragraph, {
-                firstLineIndent: 0,
-                leftIndent: base + prefix
+                firstLineIndent: firstLineIndent,
+                leftIndent: leftIndent
             })
         })
     }
@@ -1019,8 +1045,10 @@
                 counts[matched.name] = (counts[matched.name] || 0) + 1
 
                 let effectiveRule = matched
-                if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
-                    effectiveRule = withAttachmentItemIndent(matched, attachmentTracker)
+                if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
+                    effectiveRule = withAttachmentNoteLayout(matched, attachmentTracker, info.text, false)
+                } else if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
+                    effectiveRule = withAttachmentNoteLayout(matched, attachmentTracker, info.text, true)
                 } else if (matched.id === 'attachmentLabel' &&
                     attachmentNeedsPageBreakXml(paragraphs, i)) {
                     effectiveRule = Object.assign({}, matched, {
@@ -1268,8 +1296,10 @@
                     formatted = true
 
                     let effective = matched
-                    if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
-                        effective = withAttachmentItemIndent(matched, attachmentTracker)
+                    if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
+                        effective = withAttachmentNoteLayout(matched, attachmentTracker, info.text, false)
+                    } else if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
+                        effective = withAttachmentNoteLayout(matched, attachmentTracker, info.text, true)
                     } else if (matched.id === 'attachmentLabel' &&
                         attachmentNeedsPageBreakCom(paragraphs, i)) {
                         effective = Object.assign({}, matched, {
