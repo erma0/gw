@@ -65,6 +65,11 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 | `js/docxml.js` | XML 快路径：直接读写 `document.xml`，带结构校验和回退 |
 | `js/rules.js` | 规则化自动排版、默认规则、规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
+| `js/proofread.js` | 校对规则扫描、AI 结果解析、冲突合并、增量重算 |
+| `js/ai.js` | AI 渠道协议、请求重试、模型列表与连通性测试 |
+| `js/data/proof-words.js` | 校对词表与标点 / 格式规则 |
+| `js/commands/proofread.js` | 校对命令层：段落读取、缓存、AI 分批、落笔与撤回 |
+| `ui/proofread.*` | 右侧校对侧栏：结果、设置、AI 对话 |
 | `ui/rules.*` | 排版规则编辑页 |
 | `ui/templates.*` | 多模板管理页 |
 | `ui/settings.*` | 页面与字体设置 |
@@ -95,7 +100,9 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 
 ## 实现约定
 
-- 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格或侧边栏；UI 文案要短。
+- 功能入口统一放顶部 Ribbon，按「组 + 菜单」组织，不新增任务窗格或侧边栏；UI 文案要短。唯一例外是「校对」组的右侧 TaskPane，因为结果列表必须与正文并排；不要把这个例外扩展到其他功能。
+- 校对状态与 WPS 事件由侧栏页面独占，主页只通过 `GwProofread.open(view)` 开关窗口并投递 `gwProofJob`；侧栏页面必须设置 `window.GW_TASKPANE = true`，否则 `api.js` 的对话框心跳会堵住标题栏提示。
+- 校对设置统一放 `settings.proofread`，不进模板快照。`applied` 归档只在切换文档或范围重建时清空，重新扫描、设置变更和 AI 失效不能清掉它。
 - 控件图标统一用 `images/icons/*.png`，规格见下文「图标」；主按钮和菜单入口写 `getImage="GetImage"`；菜单内子项要么全带图标、要么全不带，保持文字对齐；未映射时返回空字符串，不用占位图。
 - 不使用 `splitButton`，WPS 下图标显示不稳定。
 - 组右下角用 `<dialogBoxLauncher>` 放设置类入口（页面设置、排版规则、字体设置）。
@@ -161,6 +168,9 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 - 样式快捷键依赖 Word `KeyBindings`，WPS JSAPI 不支持。
 - WPS 文字不支持 `Application.StatusBar`，操作反馈统一走 `GwApi.notify()`（只改窗口标题栏，不弹提示窗）。对话框由宿主补发提示；批量任务（含一键排版）走 `GwApi.runTask` + `ui/format-progress.html`，可取消。
 - Ribbon `keytip` 已按需求主动移除，不是兼容性问题；除明确要求外不要补回。
+- 校对侧栏依赖 `wps.CreateTaskPane` / `GetTaskPane`；创建失败时回退非模态 `showDialog`。AI 请求由 webview 直连服务商，受 CORS、混合内容和网络环境影响；本地渠道可免 Key。
+- 校对缓存使用 `PluginStorage`（不可跨进程持久化）并带 localStorage 兜底，读取时按段落指纹、范围和基础设置校验；WPS 重启后缓存为空，需要重新校对。
+- 全文自动增量在段落数超过 1500 或 XML 快路径失败降级为 COM 时关闭，只保留手动「重新校对」；选区模式不做自动增量，内容变化只提示「选区已变动」。
 - 朗读使用 Web Speech API，中文语音依赖系统。
 - `wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。
 - WPS 与 Word 行为不完全一致，关键接口先做特性检测和最小实机验证。
@@ -173,7 +183,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 2. `npm test` 通过（规则识别、命令层、Ribbon 控件与图标一致性）。
 3. `npm run build` 通过；也可以直接跑 `npm run verify`。
 4. 改到安装器或发布流程时，再跑 `npm run build:exe`，解包确认 `install.ps1`、`install.bat` 和 `xkl-gw-wps_<version>/` 都在。
-5. WPS 实机加载，「公文助手」选项卡的 8 个分组和 3 个组启动器正常。
+5. WPS 实机加载，「公文助手」选项卡的 9 个分组和 4 个组启动器正常，校对侧栏能打开、切换视图并读写文档。
 6. 涉及的操作在选区 / 全文两种场景下各测一次。
 7. 撤销可用，无控制台报错。
 8. 功能有增减时同步更新 `README.md`。
