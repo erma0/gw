@@ -68,6 +68,8 @@
         mnuChineseLatin: 'languages',
         mnuClean: 'sparkles',
         btnCleanGuide: 'wand-sparkles',
+        btnProofread: 'spell-check',
+        btnAiChat: 'message-square',
         mnuSecurity: 'shield-check',
         mnuOptions: 'sparkles',
         'clean.bracketsToSix': 'brackets',
@@ -111,6 +113,9 @@
         btnDlgFonts: function () { global.GwLayout.openSettings('fonts') },
         btnDlgPage: function () { global.GwLayout.openSettings('page') },
         btnGeneralSettings: function () { global.GwLayout.openGeneralSettings() },
+        btnProofread: function () { global.GwProofread.open('result') },
+        btnAiChat: function () { global.GwProofread.open('chat') },
+        btnProofSettings: function () { global.GwProofread.open('settings') },
 
         btnH1: function () { global.GwHeading.setLevel(1) },
         btnH2: function () { global.GwHeading.setLevel(2) },

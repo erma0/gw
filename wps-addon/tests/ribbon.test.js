@@ -42,6 +42,7 @@ function loadRibbon(overrides, extraGlobals) {
         GwExport: callable,
         GwSecurity: callable,
         GwUpdate: callable,
+        GwProofread: { open() { } },
         GwSettings: {
             get() { return { replaceRules: [] } }
         }
@@ -61,11 +62,11 @@ function loadRibbon(overrides, extraGlobals) {
     return { sandbox: sandbox, warnings: warnings, errors: errors }
 }
 
-test('功能区：8 个分组、控件 id 唯一且全部已注册', () => {
+test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     const { xml, controls } = readControls()
 
-    assert.equal((xml.match(/<group\b/g) || []).length, 8)
-    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 3)
+    assert.equal((xml.match(/<group\b/g) || []).length, 9)
+    assert.equal((xml.match(/<dialogBoxLauncher>/g) || []).length, 4)
     assert.ok(controls.length > 100)
     assert.ok(!xml.includes('<splitButton'), 'WPS 下 splitButton 图标失效，保持三行普通按钮布局')
 

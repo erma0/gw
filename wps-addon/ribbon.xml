@@ -161,6 +161,15 @@
                     <button id="btnCustomReplace" label="自定义替换" getImage="GetImage" onAction="OnAction" screentip="按自定义规则批量替换" supertip="在弹窗里逐行设置查找和替换内容，勾选 * 使用通配符；有选区只处理选区。" />
                 </group>
 
+                <group id="grpProof" label="校对">
+                    <separator id="sepGroupProof" />
+                    <button id="btnProofread" label="校对" size="large" getImage="GetImage" onAction="OnAction" screentip="在右侧打开校对面板" supertip="检查错别字、标点、格式和文字规范；存在选区时默认只校对选区。" />
+                    <button id="btnAiChat" label="AI 对话" getImage="GetImage" onAction="OnAction" screentip="在右侧打开 AI 对话" supertip="就文档内容提问、改写选区或插入文本，需先配置 AI 渠道。" />
+                    <dialogBoxLauncher>
+                        <button id="btnProofSettings" onAction="OnAction" screentip="校对设置" supertip="设置校对类别、AI 渠道与提示词、对话写入方式。" />
+                    </dialogBoxLauncher>
+                </group>
+
                 <group id="grpExport" label="导出与保护">
                     <separator id="sepGroup8" />
                     <menu id="mnuCopy" label="副本导出" size="large" getImage="GetImage" getEnabled="GetEnabled" screentip="在文档目录生成 PDF、DOC 或图片副本" supertip="副本文件名与原文档相同，图片按页输出。" >

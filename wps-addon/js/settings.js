@@ -48,6 +48,35 @@
             speakVoice: '',
             autoCheckUpdate: true
         },
+        // 校对是全局工具设置，不进多模板快照（与 seal、replaceRules 同类）
+        proofread: {
+            base: { typo: true, punct: true, format: true, spacing: false },
+            includeTables: false,
+            applyMode: 'direct',
+            batchHighConfidenceOnly: false,
+            disabledRules: [],
+            whitelist: [],
+            ai: {
+                enabledByDefault: false,
+                noticeAccepted: false,
+                providerId: 'siliconflow',
+                providers: [],
+                temperature: 0,
+                timeout: 60,
+                retries: 1,
+                batchChars: 1500,
+                maxTokens: 0,
+                headers: {},
+                extraBody: {},
+                prompts: { proofread: '', rewrite: '', chat: '' }
+            },
+            chat: {
+                applyMode: 'direct',
+                preview: true,
+                maxParagraphs: 30,
+                maxChars: 3000
+            }
+        },
         seal: {
             path: '',
             mode: 'embed',

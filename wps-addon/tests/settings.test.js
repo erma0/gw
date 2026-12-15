@@ -105,6 +105,46 @@ test('字体预设：按公文标准核对字体与字号', () => {
     })
 })
 
+test('校对：默认开启基础规则，文字规范和 AI 默认关闭', () => {
+    const settings = loadSettings(null)
+    const proofread = settings.get().proofread
+    assert.equal(proofread.base.typo, true)
+    assert.equal(proofread.base.punct, true)
+    assert.equal(proofread.base.format, true)
+    assert.equal(proofread.base.spacing, false)
+    assert.equal(proofread.includeTables, false)
+    assert.equal(proofread.applyMode, 'direct')
+    assert.equal(proofread.ai.enabledByDefault, false)
+    assert.equal(proofread.ai.noticeAccepted, false)
+    assert.equal(proofread.ai.providerId, 'siliconflow')
+    assert.equal(proofread.chat.applyMode, 'direct')
+    assert.equal(proofread.chat.preview, true)
+    assert.equal(proofread.chat.maxParagraphs, 30)
+    assert.equal(proofread.chat.maxChars, 3000)
+})
+
+test('校对：旧设置缺少校对字段时自动合并默认值', () => {
+    const settings = loadSettings({ version: 3, proofread: { applyMode: 'revision' } })
+    const proofread = settings.get().proofread
+    assert.equal(proofread.applyMode, 'revision')
+    assert.equal(proofread.base.typo, true)
+    assert.equal(proofread.chat.preview, true)
+    assert.equal(proofread.ai.prompts.proofread, '')
+    assert.equal(proofread.ai.prompts.rewrite, '')
+    assert.equal(proofread.ai.prompts.chat, '')
+})
+
+test('校对：校对设置不写入模板快照', () => {
+    const settings = loadSettings(null)
+    const current = settings.get()
+    current.proofread.applyMode = 'comment'
+    current.proofread.base.spacing = true
+    settings.save(current)
+    const template = settings.get().templates[0]
+    assert.equal(template.proofread, undefined)
+    assert.equal(settings.get().proofread.applyMode, 'comment')
+})
+
 test('模板：新安装自动创建「公文」模板并设为当前', () => {
     const settings = loadSettings(null)
     const list = settings.getTemplates()
