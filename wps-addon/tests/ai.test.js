@@ -157,3 +157,169 @@ test('AI：错误分类与模型列表解析', async () => {
     const models = await ai.listModels(provider, { timeout: 10 })
     assert.equal(models.join(','), 'model-a,model-b')
 })
+
+test('AI 请求：body 读取期间超时归类为 timeout', async () => {
+    const ai = loadAi()
+    const provider = chatProvider(ai)
+    ai.setTransport(function (url, init) {
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text() {
+                return new Promise(function (resolve, reject) {
+                    const fail = function () {
+                        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+                    }
+                    if (init.signal.aborted) fail()
+                    else init.signal.addEventListener('abort', fail)
+                })
+            }
+        })
+    })
+    await assert.rejects(ai.chat(provider, { timeoutMs: 20, retries: 0 }, {
+        messages: [{ role: 'user', content: 'ping' }]
+    }), function (err) {
+        assert.equal(err.kind, 'timeout')
+        assert.match(err.message, /超时/)
+        return true
+    })
+})
+
+test('AI 请求：body 读取期间取消归类为 canceled，读取异常归类为 network', async () => {
+    const ai = loadAi()
+    const provider = chatProvider(ai)
+    ai.setTransport(function (url, init) {
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text() {
+                return new Promise(function (resolve, reject) {
+                    const fail = function () {
+                        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+                    }
+                    if (init.signal.aborted) fail()
+                    else init.signal.addEventListener('abort', fail)
+                })
+            }
+        })
+    })
+    const controller = new AbortController()
+    setTimeout(function () { controller.abort() }, 10)
+    await assert.rejects(ai.chat(provider, { timeoutMs: 5000, retries: 0 }, {
+        messages: [{ role: 'user', content: 'ping' }],
+        signal: controller.signal
+    }), function (err) {
+        assert.equal(err.kind, 'canceled')
+        assert.equal(err.message, '已取消请求。')
+        return true
+    })
+
+    const ai2 = loadAi()
+    ai2.setTransport(function () {
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text() { return Promise.reject(new Error('socket hang up')) }
+        })
+    })
+    await assert.rejects(ai2.chat(chatProvider(ai2), { timeoutMs: 1000, retries: 0 }, {
+        messages: [{ role: 'user', content: 'ping' }]
+    }), function (err) {
+        assert.equal(err.kind, 'network')
+        return true
+    })
+})
+
+test('AI 请求：429 按 Retry-After 退避后重试', async () => {
+    const ai = loadAi()
+    const provider = chatProvider(ai)
+    let count = 0
+    const started = Date.now()
+    ai.setTransport(function () {
+        count++
+        if (count === 1) {
+            return Promise.resolve({
+                status: 429,
+                ok: false,
+                headers: {
+                    get(name) { return String(name).toLowerCase() === 'retry-after' ? '0.02' : null }
+                },
+                text() { return Promise.resolve(JSON.stringify({ error: { message: '慢点' } })) }
+            })
+        }
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text() {
+                return Promise.resolve(JSON.stringify({
+                    choices: [{ message: { content: '好了' }, finish_reason: 'stop' }]
+                }))
+            }
+        })
+    })
+    const result = await ai.chat(provider, { retries: 1, timeout: 1000, retryBaseMs: 1 }, {
+        messages: [{ role: 'user', content: 'ping' }],
+        expectText: true
+    })
+    assert.equal(count, 2)
+    assert.equal(result.text, '好了')
+    assert.ok(Date.now() - started >= 15)
+})
+
+test('AI 截断：finish 判定覆盖 chat length 与 Responses incomplete，默认 max_tokens 提高', async () => {
+    const ai = loadAi()
+    assert.equal(ai.isTruncatedFinish('length'), true)
+    assert.equal(ai.isTruncatedFinish('max_tokens'), true)
+    assert.equal(ai.isTruncatedFinish('max_output_tokens'), true)
+    assert.equal(ai.isTruncatedFinish('incomplete'), true)
+    assert.equal(ai.isTruncatedFinish('stop'), false)
+
+    const provider = chatProvider(ai)
+    ai.setTransport(function () {
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text() {
+                return Promise.resolve(JSON.stringify({
+                    choices: [{ message: { content: '' }, finish_reason: 'length' }]
+                }))
+            }
+        })
+    })
+    const result = await ai.chat(provider, { timeoutMs: 1000 }, {
+        messages: [{ role: 'user', content: 'ping' }],
+        expectText: true
+    })
+    assert.equal(result.finish, 'length')
+    assert.equal(result.text, '')
+
+    const responsesProvider = ai.normalizeProvider({
+        id: 'openai',
+        protocol: 'openai-responses',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-5',
+        apiKey: 'k'
+    })
+    ai.setTransport(function () {
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text() {
+                return Promise.resolve(JSON.stringify({
+                    status: 'incomplete',
+                    incomplete_details: { reason: 'max_output_tokens' },
+                    output: []
+                }))
+            }
+        })
+    })
+    const incomplete = await ai.chat(responsesProvider, { timeoutMs: 1000 }, {
+        messages: [{ role: 'user', content: 'ping' }],
+        expectText: true
+    })
+    assert.equal(incomplete.finish, 'max_output_tokens')
+    assert.equal(ai.isTruncatedFinish(incomplete.finish), true)
+
+    const request = ai.buildRequest(provider, { batchChars: 1500 }, { messages: [{ role: 'user', content: 'ping' }] })
+    assert.equal(request.body.max_tokens, 6000)
+})
