@@ -1,6 +1,7 @@
 (function () {
     const $ = function (id) { return document.getElementById(id) }
     const settings = GwSettings.get()
+    const activeTemplateId = settings.activeTemplateId
     let dirty = false
 
     function showError(message) {
@@ -64,18 +65,27 @@
         }
         showError('')
         const scale = Number($('imageScale').value)
-        // 只写本页负责的字段，避免旧快照覆盖其他窗口的修改
-        GwSettings.patch({
-            general: {
-                speakRate: rate,
-                speakVoice: $('speakVoice').value || '',
-                imageScale: isNaN(scale) ? 0 : scale,
-                imageFormat: $('imageFormat').value === 'jpg' ? 'jpg' : 'png',
-                redHeaderNumber: $('redHeaderNumber').checked,
-                autoCheckUpdate: $('autoCheckUpdate').checked
-            },
-            rulesIncludeTables: $('rulesIncludeTables').checked
-        })
+        // 只写本页负责的字段，避免旧快照覆盖其他窗口的修改；
+        // 表格段落属于当前模板快照，模板期间被切换时放弃保存
+        try {
+            GwSettings.patch({
+                general: {
+                    speakRate: rate,
+                    speakVoice: $('speakVoice').value || '',
+                    imageScale: isNaN(scale) ? 0 : scale,
+                    imageFormat: $('imageFormat').value === 'jpg' ? 'jpg' : 'png',
+                    redHeaderNumber: $('redHeaderNumber').checked,
+                    autoCheckUpdate: $('autoCheckUpdate').checked
+                },
+                rulesIncludeTables: $('rulesIncludeTables').checked
+            }, { activeTemplateId: activeTemplateId })
+        } catch (e) {
+            if (e && e.code === 'template-changed') {
+                showError(e.message)
+                return
+            }
+            throw e
+        }
         dirty = false
         window.close()
     }

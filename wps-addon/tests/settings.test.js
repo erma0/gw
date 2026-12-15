@@ -236,3 +236,145 @@ test('模板：删除当前模板后切回剩余模板，最后一套不能删�
     assert.equal(settings.getTemplates().length, 1)
     assert.equal(settings.removeTemplate(firstId), false)
 })
+
+test('设置合并：设置页保存页面与字体，不覆盖并发写入的校对和模板', () => {
+    const store = createStore()
+    const windowA = loadSettings(null, store)
+    const windowB = loadSettings(null, store)
+    const stale = JSON.parse(JSON.stringify(windowA.get()))
+    const activeTemplateId = windowA.getActiveTemplateId()
+
+    windowB.createTemplate('方案')
+    windowB.switchTemplate(activeTemplateId)
+    const b = windowB.get()
+    b.proofread.applyMode = 'comment'
+    b.proofread.ai.providers = [{ id: 'local', name: '本地' }]
+    b.general.speakRate = 1.6
+    windowB.save(b)
+
+    stale.page.top = 30
+    stale.fonts.body.name = '方正仿宋'
+    stale.general.latinFont = '仿宋'
+    windowA.patch({
+        page: stale.page,
+        fonts: stale.fonts,
+        general: { latinFont: stale.general.latinFont, numberFont: stale.general.numberFont }
+    })
+
+    const merged = windowA.get()
+    assert.equal(merged.page.top, 30)
+    assert.equal(merged.fonts.body.name, '方正仿宋')
+    assert.equal(merged.general.latinFont, '仿宋')
+    assert.equal(merged.proofread.applyMode, 'comment')
+    assert.deepEqual(JSON.parse(JSON.stringify(merged.proofread.ai.providers)), [{ id: 'local', name: '本地' }])
+    assert.equal(merged.general.speakRate, 1.6)
+    assert.equal(merged.templates.length, 2)
+    assert.equal(merged.activeTemplateId, activeTemplateId)
+    assert.equal(merged.templates[0].page.top, 30)
+    assert.equal(merged.templates[0].fonts.body.name, '方正仿宋')
+    assert.equal(merged.templates[0].latinFont, '仿宋')
+})
+
+test('设置合并：常规页保存只写自身字段，保留并发字体与校对设置', () => {
+    const store = createStore()
+    const windowA = loadSettings(null, store)
+    const windowB = loadSettings(null, store)
+
+    windowB.patch({
+        general: { latinFont: '楷体', numberFont: '楷体' },
+        proofread: { applyMode: 'comment' }
+    })
+    windowA.patch({
+        general: {
+            speakRate: 1.5,
+            speakVoice: 'Microsoft Huihui',
+            imageScale: 0.5,
+            imageFormat: 'jpg',
+            redHeaderNumber: false,
+            autoCheckUpdate: false
+        },
+        rulesIncludeTables: true
+    })
+
+    const merged = windowA.get()
+    assert.equal(merged.general.speakRate, 1.5)
+    assert.equal(merged.general.speakVoice, 'Microsoft Huihui')
+    assert.equal(merged.general.imageScale, 0.5)
+    assert.equal(merged.general.imageFormat, 'jpg')
+    assert.equal(merged.general.redHeaderNumber, false)
+    assert.equal(merged.general.autoCheckUpdate, false)
+    assert.equal(merged.general.latinFont, '楷体')
+    assert.equal(merged.general.numberFont, '楷体')
+    assert.equal(merged.proofread.applyMode, 'comment')
+    assert.equal(merged.rulesIncludeTables, true)
+    assert.equal(merged.templates[0].latinFont, '楷体')
+    assert.equal(merged.templates[0].rulesIncludeTables, true)
+})
+
+test('设置合并：替换规则页保存只写规则，保留并发校对设置与模板', () => {
+    const store = createStore()
+    const windowA = loadSettings(null, store)
+    const windowB = loadSettings(null, store)
+
+    windowB.patch({ proofread: { whitelist: ['保留项'] } })
+    windowB.createTemplate('方案')
+    const templatesBefore = windowB.getTemplates()
+
+    windowA.patch({ replaceRules: ['甲 => 乙'], replaceRulesMigrated: true })
+
+    const merged = windowA.get()
+    assert.deepEqual(JSON.parse(JSON.stringify(merged.replaceRules)), ['甲 => 乙'])
+    assert.equal(merged.replaceRulesMigrated, true)
+    assert.deepEqual(JSON.parse(JSON.stringify(merged.proofread.whitelist)), ['保留项'])
+    assert.equal(merged.templates.length, 2)
+    assert.deepEqual(JSON.parse(JSON.stringify(windowA.getTemplates())), JSON.parse(JSON.stringify(templatesBefore)))
+})
+
+test('设置合并：patch 切换当前模板后按新模板回填顶层字段', () => {
+    const store = createStore()
+    const windowA = loadSettings(null, store)
+    const firstId = windowA.getActiveTemplateId()
+    const created = windowA.createTemplate('方案')
+    windowA.patch({ page: { top: 25 } })
+
+    windowA.patch({ activeTemplateId: firstId })
+
+    assert.equal(windowA.get().activeTemplateId, firstId)
+    assert.equal(windowA.get().page.top, 37)
+    assert.equal(windowA.getTemplates().length, 2)
+    assert.equal(created.name, '方案')
+    const templates = windowA.get().templates
+    assert.equal(templates[1].page.top, 25)
+})
+
+test('设置合并：活动模板已切换时拒绝写入模板字段，新模板保持原样', () => {
+    const store = createStore()
+    const windowA = loadSettings(null, store)
+    const expected = windowA.getActiveTemplateId()
+    const windowB = loadSettings(null, store)
+    const created = windowB.createTemplate('方案')
+
+    assert.throws(function () {
+        windowA.patch({ page: { top: 20 }, fonts: { body: { name: '黑体' } } }, { activeTemplateId: expected })
+    }, /模板已切换/)
+
+    const merged = windowB.get()
+    assert.equal(merged.activeTemplateId, created.id)
+    assert.equal(merged.page.top, 37)
+    assert.equal(merged.fonts.body.name, '仿宋')
+    const stored = JSON.parse(store.data.get(KEY))
+    assert.equal(stored.templates[1].page.top, 37)
+    assert.equal(stored.templates[1].fonts.body.name, '仿宋')
+    assert.equal(stored.templates[0].page.top, 37)
+})
+
+test('设置合并：活动模板未变时允许写入模板字段', () => {
+    const store = createStore()
+    const windowA = loadSettings(null, store)
+    const expected = windowA.getActiveTemplateId()
+
+    windowA.patch({ page: { top: 30 } }, { activeTemplateId: expected })
+
+    assert.equal(windowA.get().page.top, 30)
+    assert.equal(windowA.get().templates[0].page.top, 30)
+})

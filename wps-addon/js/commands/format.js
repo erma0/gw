@@ -66,7 +66,9 @@
 
     // 字体替换优先走 XML：一次遍历 rFonts，比整篇 Find 快一个量级。
     // 返回 null 表示没走成（选区、修订跟踪、接口不可用、写回失败），调用方回退旧路径。
-    function tryXmlFontRemap(spec, undoName) {
+    // options.deferUndo 为 true 时由调用方统一开撤销记录，避免一次操作拆成多条撤销。
+    function tryXmlFontRemap(spec, undoName, options) {
+        const opts = options || {}
         const doc = api.getDocument()
         if (!global.GwDocXml || typeof global.DOMParser !== 'function') return null
         try {
@@ -86,9 +88,11 @@
                 if (api.perfLog) api.perfLog(undoName, Date.now() - started, 'xml 无匹配')
                 return { changed: 0 }
             }
-            api.withBulk(undoName, function () {
+            const write = function () {
                 global.GwDocXml.write(session, undefined, {})
-            })
+            }
+            if (opts.deferUndo) write()
+            else api.withBulk(undoName, write)
             if (api.perfLog) {
                 api.perfLog(undoName, Date.now() - started,
                     'xml runs=' + changed.runs + ' fonts=' + changed.fonts +
@@ -275,40 +279,44 @@
         const selectionOnly = api.hasSelection(selection)
         if (!selectionOnly && !confirm('未选定范围，将把全文西文和数字字体改为 ' + fontName + '。\n继续执行？')) return
         const target = selectionOnly ? selection : api.getDocument().Content
+        let missNotice = false
+        // 全文文字替换、样式设置与 Normal 样式修改放在同一条撤销记录里
+        api.withBulk('西文字体替换', function () {
+            let xmlChanged = 0
+            if (!selectionOnly) {
+                const result = tryXmlFontRemap(
+                    { charPattern: '[A-Za-z0-9]', asciiTo: fontName },
+                    '西文字体替换',
+                    { deferUndo: true }
+                )
+                if (result) xmlChanged = result.changed || 0
+            }
 
-        let xmlChanged = 0
-        if (!selectionOnly) {
-            const result = tryXmlFontRemap({ charPattern: '[A-Za-z0-9]', asciiTo: fontName }, '西文字体替换')
-            if (result) xmlChanged = result.changed || 0
-        }
-
-        if (!xmlChanged) {
-            let found = false
-            api.withBulk('西文字体替换', function () {
+            if (!xmlChanged) {
+                let found = false
                 if (replaceInRange(target, '[A-Za-z]', '^&', true, fontName)) found = true
                 if (replaceInRange(target, '[0-9]', '^&', true, fontName)) found = true
-            })
-            if (!selectionOnly && !found) api.notify('未找到需要替换的西文或数字')
-        }
+                if (!selectionOnly && !found) missNotice = true
+            }
 
-        applyWesternFontSettings(fontName, selectionOnly)
+            applyWesternFontSettings(fontName, selectionOnly)
+        })
+        if (missNotice) api.notify('未找到需要替换的西文或数字')
     }
 
     function applyWesternFontSettings(fontName, selectionOnly) {
-        api.withUndo('西文字体设置', function () {
-            const settings = GwSettings.get()
-            settings.general.latinFont = fontName
-            settings.general.numberFont = fontName
-            GwSettings.save(settings)
+        const settings = GwSettings.get()
+        settings.general.latinFont = fontName
+        settings.general.numberFont = fontName
+        GwSettings.save(settings)
 
-            if (!selectionOnly) {
-                try {
-                    const normal = api.getDocument().Styles.Item(-1)
-                    normal.Font.NameAscii = fontName
-                    normal.Font.NameOther = fontName
-                } catch (e) { }
-            }
-        })
+        if (!selectionOnly) {
+            try {
+                const normal = api.getDocument().Styles.Item(-1)
+                normal.Font.NameAscii = fontName
+                normal.Font.NameOther = fontName
+            } catch (e) { }
+        }
     }
 
     function openFontChangeDialog() {

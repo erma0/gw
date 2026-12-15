@@ -236,3 +236,47 @@ test('检查更新：重启后 localStorage 里的跳过记录仍然阻止同版
     assert.equal(result.state, 'update')
     assert.equal(confirms.length, 0)
 })
+
+test('更新检查：localStorage 记录较新时优先于 PluginStorage', async () => {
+    const now = Date.now()
+    const localStorage = createStorage()
+    const pluginStorage = createStorage()
+    localStorage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: now - 1000 }))
+    pluginStorage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: now - 25 * 60 * 60 * 1000 }))
+    const { sandbox } = createUpdateSandbox({ localStorage: localStorage, storage: pluginStorage })
+
+    const result = await sandbox.GwUpdate.check({ manual: false })
+
+    assert.equal(result.state, 'throttled')
+})
+
+test('更新检查：PluginStorage 记录较新时同样优先采用', async () => {
+    const now = Date.now()
+    const localStorage = createStorage()
+    const pluginStorage = createStorage()
+    localStorage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: now - 25 * 60 * 60 * 1000 }))
+    pluginStorage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: now - 1000 }))
+    const { sandbox } = createUpdateSandbox({ localStorage: localStorage, storage: pluginStorage })
+
+    const result = await sandbox.GwUpdate.check({ manual: false })
+
+    assert.equal(result.state, 'throttled')
+})
+
+test('更新检查：写入同时落到 localStorage 与 PluginStorage', async () => {
+    const localStorage = createStorage()
+    const pluginStorage = createStorage()
+    const { sandbox } = createUpdateSandbox({
+        localStorage: localStorage,
+        storage: pluginStorage,
+        confirm: false,
+        release: { tag_name: 'v2.0.1', html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1' }
+    })
+
+    await sandbox.GwUpdate.check({ manual: true })
+
+    assert.ok(JSON.parse(localStorage.getItem('gwUpdateCheck:v1')).time)
+    assert.ok(JSON.parse(pluginStorage.getItem('gwUpdateCheck:v1')).time)
+    assert.match(localStorage.getItem('gwUpdateSkip:v1'), /2\.0\.1/)
+    assert.match(pluginStorage.getItem('gwUpdateSkip:v1'), /2\.0\.1/)
+})

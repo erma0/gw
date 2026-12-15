@@ -1,6 +1,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const { DOMParser, XMLSerializer } = require('@xmldom/xmldom')
 const { createSandbox, loadScript } = require('./helpers/load-addon')
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml'
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
@@ -577,4 +581,249 @@ test('一键排版：进度交给 api.runTask，非模态并在 1.5 秒后开窗
     sandbox.GwRules.openFullFormat()
     assert.equal(calls.length, 2)
     assert.deepEqual(notices, [])
+})
+
+function documentXml(body) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="' + W + '" xmlns:w14="' + W14 + '">' +
+        '<w:body>' + body + '</w:body></w:document>'
+}
+
+function makeRuleParagraph(text) {
+    return {
+        Range: {
+            Text: text + '\r',
+            Information() { return 0 },
+            ListFormat: { ListString: '', RemoveNumbers() { } },
+            Font: {},
+            ParagraphFormat: {}
+        },
+        Format: {
+            SpaceBefore: 0,
+            SpaceAfter: 0,
+            LineUnitBefore: 0,
+            LineUnitAfter: 0,
+            SpaceBeforeAuto: 0,
+            SpaceAfterAuto: 0
+        },
+        Style: { NameLocal: '正文' }
+    }
+}
+
+test('应用规则：段落格式与 XML 路径对齐（间距/行距/对齐/大纲/缩进）', () => {
+    const sandbox = createSandbox({ GwApi: {} })
+    loadScript(sandbox, 'js/rules.js')
+    const paragraph = {
+        Alignment: 0,
+        OutlineLevel: 0,
+        CharacterUnitLeftIndent: 3,
+        LeftIndent: 30,
+        CharacterUnitFirstLineIndent: 0,
+        FirstLineIndent: 12,
+        Format: {
+            SpaceBefore: 99,
+            SpaceAfter: 99,
+            LineUnitBefore: 99,
+            LineUnitAfter: 99,
+            SpaceBeforeAuto: 99,
+            SpaceAfterAuto: 99,
+            LineSpacingRule: 9,
+            LineSpacing: 9
+        }
+    }
+
+    sandbox.GwRules.applyRule({
+        paragraph: {
+            alignment: 9,
+            firstLineIndent: 2,
+            outlineLevel: 42,
+            spaceBefore: 6,
+            spaceAfter: 12,
+            lineSpacingRule: 4,
+            lineSpacing: 28
+        }
+    }, paragraph, true)
+
+    assert.equal(paragraph.Alignment, 3)
+    assert.equal(paragraph.OutlineLevel, 10)
+    assert.equal(paragraph.CharacterUnitLeftIndent, 0)
+    assert.equal(paragraph.LeftIndent, 0)
+    assert.equal(paragraph.CharacterUnitFirstLineIndent, 2)
+    assert.equal(paragraph.Format.LineUnitBefore, 0)
+    assert.equal(paragraph.Format.LineUnitAfter, 0)
+    assert.equal(paragraph.Format.SpaceBeforeAuto, 0)
+    assert.equal(paragraph.Format.SpaceAfterAuto, 0)
+    assert.equal(paragraph.Format.SpaceBefore, 6)
+    assert.equal(paragraph.Format.SpaceAfter, 12)
+    assert.equal(paragraph.Format.LineSpacingRule, 4)
+    assert.equal(paragraph.Format.LineSpacing, 28)
+
+    const single = { Format: {} }
+    sandbox.GwRules.applyRule({ paragraph: { lineSpacingRule: 0 } }, single, true)
+    assert.equal(single.Format.LineSpacingRule, 0)
+    assert.equal(single.Format.LineSpacing, 12)
+
+    const oneHalf = { Format: {} }
+    sandbox.GwRules.applyRule({ paragraph: { lineSpacingRule: 1 } }, oneHalf, true)
+    assert.equal(oneHalf.Format.LineSpacingRule, 1)
+    assert.equal(oneHalf.Format.LineSpacing, 18)
+
+    const exact = { Format: {} }
+    sandbox.GwRules.applyRule({ paragraph: { lineSpacingRule: 3 } }, exact, true)
+    assert.equal(exact.Format.LineSpacingRule, 3)
+    assert.equal(exact.Format.LineSpacing, undefined)
+
+    const unknown = { Format: {} }
+    sandbox.GwRules.applyRule({ paragraph: { lineSpacingRule: 9 } }, unknown, true)
+    assert.equal(unknown.Format.LineSpacingRule, 5)
+})
+
+test('一键排版：COM 回退中途取消时撤销已排内容并恢复 ScreenUpdating', async () => {
+    const paragraphs = []
+    for (let i = 0; i < 12; i++) paragraphs.push(makeRuleParagraph('正文内容'))
+    const undoCalls = []
+    const app = { ScreenUpdating: true, StatusBar: '' }
+    const doc = {
+        Content: { Start: 0, End: 100 },
+        Undo(times) { undoCalls.push(times); return true }
+    }
+    const selection = {
+        Characters: { Count: 1 },
+        Start: 0,
+        End: 0,
+        Text: '',
+        Paragraphs: {
+            Count: paragraphs.length,
+            Item(index) { return paragraphs[index - 1] }
+        }
+    }
+    const settings = {
+        fonts: {},
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: true
+    }
+    const sandbox = createSandbox({
+        GwSettings: {
+            get() { return settings },
+            save() { }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return app },
+            hasSelection() { return true },
+            withUndo(name, action) { return action() },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { return action() },
+            applyPageSetup() { },
+            perfLog() { }
+        },
+        GwHeading: {
+            applyToRange() { },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/rules.js')
+
+    let checks = 0
+    const result = await sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true,
+        shouldCancel() {
+            checks += 1
+            return checks >= 2
+        },
+        onProgress() { }
+    })
+
+    assert.equal(result.cancelled, true)
+    assert.equal(checks, 2)
+    assert.deepEqual(undoCalls, [1])
+    assert.equal(app.ScreenUpdating, true)
+    assert.equal(paragraphs[0].Alignment, 3)
+    assert.equal(paragraphs[9].Alignment, undefined)
+})
+
+test('一键排版：让出期间只改格式（加粗）也会放弃 XML 路径', async (t) => {
+    const plain = '<w:p><w:r><w:t>正文</w:t></w:r></w:p>'
+    const bold = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>正文</w:t></w:r></w:p>'
+    let body = ''
+    for (let i = 0; i < 501; i++) body += plain
+    const raw = documentXml(body)
+    const changedRaw = documentXml(bold + body.replace(plain, ''))
+    const perfLogs = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '', Start: 0, End: 100 },
+        Paragraphs: { Count: 0, Item() { return null } }
+    }
+    const selection = {
+        Start: 0,
+        End: 100,
+        Characters: { Count: 1 },
+        Text: '',
+        Paragraphs: { Count: 0, Item() { return null } }
+    }
+    const settings = {
+        fonts: {},
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: true,
+        general: {}
+    }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        GwSettings: {
+            get() { return settings },
+            save(next) { return next }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return true },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { return action() },
+            applyPageSetup() { },
+            perfLog(name, ms, detail) { perfLogs.push({ name: name, detail: String(detail || '') }) }
+        },
+        GwHeading: {
+            applyToRange() { },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/rules.js')
+
+    const originalOpen = sandbox.GwDocXml.open
+    let opens = 0
+    sandbox.GwDocXml.open = function (options) {
+        opens += 1
+        if (opens === 2) doc.Content.WordOpenXML = changedRaw
+        return originalOpen(options)
+    }
+    const originalWrite = sandbox.GwDocXml.write
+    let writes = 0
+    sandbox.GwDocXml.write = function () {
+        writes += 1
+        return originalWrite.apply(this, arguments)
+    }
+
+    const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+
+    assert.equal(opens, 2, '初始打开一次，让出时重新打开一次')
+    assert.equal(writes, 0, '格式变化后不能写回')
+    assert.equal(result.viaXml, undefined)
+    assert.ok(perfLogs.some(function (item) {
+        return item.name === 'XML排版回退' && /edited-during-yield/.test(item.detail)
+    }), '应因让出期间格式变化回退')
 })

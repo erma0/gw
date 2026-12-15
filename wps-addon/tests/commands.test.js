@@ -1563,3 +1563,221 @@ test('清理向导：空白页判断保护空段落里的可见格式和内容�
     assert.equal(writes.length, 0)
     assert.equal(result.timings[0].name, 'removeBlankPages')
 })
+
+function createFormatSandbox(config) {
+    const cfg = config || {}
+    const state = {
+        notices: [],
+        undoRecords: [],
+        undoSnapshots: [],
+        bulkRecords: [],
+        findCalls: [],
+        remapCalls: [],
+        perfLogs: [],
+        openCalls: 0,
+        writeCalls: 0,
+        settingsSaves: 0,
+        normalFont: {}
+    }
+    function makeFind() {
+        const find = {
+            Font: {},
+            Replacement: { Font: {}, ClearFormatting() { } },
+            ClearFormatting() { },
+            Execute() {
+                state.findCalls.push({
+                    oldFont: find.Font.NameFarEast,
+                    newFont: find.Replacement.Font.NameFarEast,
+                    fontName: find.Replacement.Font.Name,
+                    findText: String(arguments[0]),
+                    wildcard: !!arguments[3]
+                })
+                return typeof cfg.findResult === 'function'
+                    ? !!cfg.findResult(arguments[0], state.findCalls.length)
+                    : !!cfg.findResult
+            }
+        }
+        return find
+    }
+    const contentFind = makeFind()
+    const selectionFind = makeFind()
+    const document = {
+        Content: { Text: '', Find: contentFind },
+        Styles: { Item() { return { Font: state.normalFont } } },
+        TrackRevisions: false
+    }
+    const selection = { Find: selectionFind }
+    const settings = { general: {} }
+    const api = {
+        getDocument() { return document },
+        getSelection() { return selection },
+        hasSelection() { return cfg.selectionOnly === true },
+        withUndo(name, action) {
+            state.undoRecords.push(name)
+            const out = action()
+            state.undoSnapshots.push({
+                name: name,
+                normalFont: Object.assign({}, state.normalFont)
+            })
+            return out
+        },
+        withBulk(name, action) {
+            state.undoRecords.push(name)
+            state.bulkRecords.push(name)
+            return action()
+        },
+        withUndoAsync(name, action) {
+            state.undoRecords.push(name)
+            return action()
+        },
+        notify(text) { state.notices.push(text) },
+        perfLog(name, ms, detail) { state.perfLogs.push({ name: name, detail: detail }) },
+        showDialog() { }
+    }
+    if (cfg.runTask) api.runTask = cfg.runTask
+    const sandbox = createSandbox({
+        DOMParser: function DOMParser() { },
+        GwApi: api,
+        GwDocXml: {
+            open() {
+                state.openCalls += 1
+                return { paragraphsBefore: 1 }
+            },
+            remapFonts(session, spec) {
+                state.remapCalls.push(spec)
+                if (cfg.remapFonts) return cfg.remapFonts(spec, state.remapCalls.length)
+                return { runs: 1, fonts: 0 }
+            },
+            write() { state.writeCalls += 1 }
+        },
+        GwSettings: {
+            get() { return settings },
+            save(next) { state.settingsSaves += 1; return next }
+        }
+    })
+    loadScript(sandbox, 'js/commands/format.js')
+    return {
+        sandbox: sandbox,
+        state: state,
+        document: document,
+        settings: settings,
+        contentFind: contentFind,
+        selectionFind: selectionFind
+    }
+}
+
+test('字体替换：XML remap 抛错时回退 COM Find', () => {
+    const ctx = createFormatSandbox({
+        findResult: true,
+        remapFonts() { throw new Error('remap boom') }
+    })
+
+    assert.doesNotThrow(function () {
+        ctx.sandbox.GwFormat.fontSwitch('仿宋', '黑体', true)
+    })
+    assert.equal(ctx.state.openCalls, 1)
+    assert.equal(ctx.state.findCalls.length, 1)
+    assert.equal(ctx.state.findCalls[0].oldFont, '仿宋')
+    assert.equal(ctx.state.findCalls[0].newFont, '黑体')
+    assert.equal(ctx.state.writeCalls, 0)
+    assert.deepEqual(ctx.state.bulkRecords, ['替换字体'])
+})
+
+test('字体替换：XML 未命中时用 COM 处理，真无匹配才提示', () => {
+    const found = createFormatSandbox({
+        findResult: true,
+        remapFonts() { return { runs: 0, fonts: 0 } }
+    })
+    found.sandbox.GwFormat.fontSwitch('仿宋', '黑体')
+    assert.equal(found.state.findCalls.length, 1)
+    assert.deepEqual(found.state.notices, [])
+
+    const missing = createFormatSandbox({
+        findResult: false,
+        remapFonts() { return { runs: 0, fonts: 0 } }
+    })
+    missing.sandbox.GwFormat.fontSwitch('仿宋', '黑体')
+    assert.equal(missing.state.findCalls.length, 1)
+    assert.equal(missing.state.notices.length, 1)
+    assert.match(missing.state.notices[0], /未找到使用“仿宋”的文本/)
+})
+
+test('西文字体：XML 未命中回退 COM，命中时不重复替换，设置都在撤销记录内', () => {
+    const fallback = createFormatSandbox({
+        findResult: true,
+        remapFonts() { return { runs: 0, fonts: 0 } }
+    })
+    fallback.sandbox.GwFormat.applyWesternFont('Times New Roman')
+    assert.equal(fallback.state.findCalls.length, 2)
+    assert.equal(fallback.state.findCalls[0].findText, '[A-Za-z]')
+    assert.equal(fallback.state.findCalls[1].findText, '[0-9]')
+    assert.equal(fallback.state.normalFont.NameAscii, 'Times New Roman')
+    assert.equal(fallback.state.normalFont.NameOther, 'Times New Roman')
+    assert.deepEqual(fallback.state.notices, [])
+    // 文字替换、Normal 样式与设置保存在同一条撤销记录内
+    assert.deepEqual(fallback.state.undoRecords, ['西文字体替换'])
+    assert.deepEqual(fallback.state.bulkRecords, ['西文字体替换'])
+
+    const noMatch = createFormatSandbox({
+        findResult: false,
+        remapFonts() { return { runs: 0, fonts: 0 } }
+    })
+    noMatch.sandbox.GwFormat.applyWesternFont('Arial')
+    assert.equal(noMatch.state.notices.length, 1)
+    assert.match(noMatch.state.notices[0], /未找到需要替换的西文或数字/)
+
+    const xmlHit = createFormatSandbox({
+        findResult: true,
+        remapFonts() { return { runs: 3, fonts: 0 } }
+    })
+    xmlHit.sandbox.GwFormat.applyWesternFont('Arial')
+    assert.equal(xmlHit.state.findCalls.length, 0)
+    assert.equal(xmlHit.state.normalFont.NameAscii, 'Arial')
+    assert.deepEqual(xmlHit.state.undoRecords, ['西文字体替换'])
+})
+
+test('字体预设：多组字体合并为一次 XML 会话、一次写回、一条撤销', () => {
+    const ctx = createFormatSandbox({
+        findResult: true,
+        remapFonts(spec, index) {
+            return index === 1 ? { runs: 2, fonts: 0 } : { runs: 0, fonts: 0 }
+        },
+        runTask(options) { return options.work({ update() { } }) }
+    })
+
+    const result = ctx.sandbox.GwFormat.applyFontPreset('xbs2ht')
+
+    assert.equal(result.summary, '已处理 2 组字体')
+    assert.equal(ctx.state.openCalls, 1)
+    assert.equal(ctx.state.remapCalls.length, 2)
+    assert.equal(ctx.state.remapCalls[0].eastAsiaFrom, '方正小标宋_GBK')
+    assert.equal(ctx.state.remapCalls[1].eastAsiaFrom, '方正小标宋简体')
+    assert.equal(ctx.state.writeCalls, 1)
+    assert.deepEqual(ctx.state.undoRecords, ['字体预设替换'])
+    assert.deepEqual(ctx.state.bulkRecords, ['字体预设替换'])
+    assert.equal(ctx.state.findCalls.length, 1)
+    assert.equal(ctx.state.findCalls[0].oldFont, '方正小标宋简体')
+    assert.equal(ctx.state.findCalls[0].newFont, '黑体')
+})
+
+test('字体预设：XML 全部未命中或抛错时整批回退 COM，仍只有一条撤销', () => {
+    const miss = createFormatSandbox({
+        findResult: true,
+        remapFonts() { return { runs: 0, fonts: 0 } },
+        runTask(options) { return options.work({ update() { } }) }
+    })
+    miss.sandbox.GwFormat.applyFontPreset('xbs2ht')
+    assert.equal(miss.state.writeCalls, 0)
+    assert.equal(miss.state.findCalls.length, 2)
+    assert.deepEqual(miss.state.bulkRecords, ['字体预设替换'])
+
+    const failed = createFormatSandbox({
+        findResult: true,
+        remapFonts() { throw new Error('remap boom') },
+        runTask(options) { return options.work({ update() { } }) }
+    })
+    failed.sandbox.GwFormat.applyFontPreset('xbs2ht')
+    assert.equal(failed.state.writeCalls, 0)
+    assert.equal(failed.state.findCalls.length, 2)
+    assert.deepEqual(failed.state.bulkRecords, ['字体预设替换'])
+})

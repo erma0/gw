@@ -340,9 +340,16 @@
         return target
     }
 
-    // 按字段合并写入：先读最新设置，只覆盖 patch 给出的字段，避免并发窗口的改动被旧快照覆盖
-    function patch(changes) {
+    // 按字段合并写入：先读最新设置，只覆盖 patch 给出的字段，避免并发窗口的改动被旧快照覆盖。
+    // options.activeTemplateId 用于写入模板字段时确认活动模板未被其他窗口切换。
+    function patch(changes, options) {
+        const opts = options || {}
         const data = load()
+        if (opts.activeTemplateId && data.activeTemplateId !== opts.activeTemplateId) {
+            const err = new Error('当前排版模板已切换，请关闭后重新打开设置再保存。')
+            err.code = 'template-changed'
+            throw err
+        }
         const previousActive = data.activeTemplateId
         mergePatch(data, changes)
         if (data.activeTemplateId !== previousActive) {

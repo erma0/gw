@@ -212,15 +212,24 @@
         const numberChanged = result.general.numberFont !== original.general.numberFont
         const pageNumberChanged = result.page.pageNumberMode !== original.page.pageNumberMode
 
-        // 只写页面、字体和西文字体，避免旧快照覆盖其他窗口的修改
-        GwSettings.patch({
-            page: result.page,
-            fonts: result.fonts,
-            general: {
-                latinFont: result.general.latinFont,
-                numberFont: result.general.numberFont
+        // 只写页面、字体和西文字体，避免旧快照覆盖其他窗口的修改；
+        // 同时确认页面仍属于打开时的活动模板，防止写到期间切换后的模板
+        try {
+            GwSettings.patch({
+                page: result.page,
+                fonts: result.fonts,
+                general: {
+                    latinFont: result.general.latinFont,
+                    numberFont: result.general.numberFont
+                }
+            }, { activeTemplateId: original.activeTemplateId })
+        } catch (e) {
+            if (e && e.code === 'template-changed') {
+                showError(e.message)
+                return
             }
-        })
+            throw e
+        }
         try {
             if (layoutChanged) GwLayout.applyPageSetup()
             else {

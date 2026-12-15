@@ -110,3 +110,33 @@ test('批量任务：用户取消时写入 cancelText 并返回 null', async () 
     assert.equal(job.state, 'cancelled')
     assert.equal(job.cancelText, '排版已取消')
 })
+
+test('批量任务：工作已返回结果时取消标记不再丢弃结果', async () => {
+    const writes = []
+    const storage = {
+        getItem(key) {
+            return String(key).indexOf('gwFormatCancel') >= 0 ? '1' : null
+        },
+        setItem(key, value) { writes.push(JSON.parse(value)) },
+        removeItem() { }
+    }
+    const sandbox = loadApi(storage)
+
+    const result = await sandbox.GwApi.runTask({
+        title: '一键排版',
+        delay: 60000,
+        modal: false,
+        cancelText: '排版已取消',
+        work: async function () { return { summary: '正文 2' } },
+        describe: function (value) {
+            return value.aborted
+                ? { state: 'aborted', text: '排版已中止：文档内容发生变化' }
+                : { state: 'done' }
+        }
+    })
+
+    assert.deepEqual(result, { summary: '正文 2' })
+    const job = writes[writes.length - 1]
+    assert.equal(job.state, 'done')
+    assert.equal(job.summary, '正文 2')
+})
