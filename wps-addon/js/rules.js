@@ -28,6 +28,21 @@
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
         },
         {
+            id: 'attachmentNote', name: '附件说明', builtin: true, enabled: true,
+            matchType: 'context', context: 'attachmentNote', pattern: '', fontRole: 'body',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'attachmentLabel', name: '附件标识', builtin: true, enabled: true,
+            matchType: 'context', context: 'attachmentLabel', pattern: '', fontRole: 'attachmentLabel',
+            paragraph: { alignment: 0, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'attachmentTitle', name: '附件标题', builtin: true, enabled: true,
+            matchType: 'context', context: 'attachmentTitle', pattern: '', fontRole: 'attachmentTitle',
+            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
             id: 'body', name: '正文', builtin: true, enabled: true,
             matchType: 'fallback', pattern: '', fontRole: 'body',
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
@@ -82,11 +97,21 @@
             changed = true
         }
 
-        DEFAULT_RULES.forEach(function (rule) {
-            if (!settings.rules.some(function (item) { return item.id === rule.id })) {
-                settings.rules.push(clone(rule))
-                changed = true
+        DEFAULT_RULES.forEach(function (rule, index) {
+            if (settings.rules.some(function (item) { return item.id === rule.id })) return
+            // 缺失的内置规则按默认顺序插到下一个仍存在的内置规则前面，避免跑到正文兜底之后
+            let insertAt = settings.rules.length
+            for (let j = index + 1; j < DEFAULT_RULES.length; j++) {
+                const nextIndex = settings.rules.findIndex(function (item) {
+                    return item.id === DEFAULT_RULES[j].id
+                })
+                if (nextIndex >= 0) {
+                    insertAt = nextIndex
+                    break
+                }
             }
+            settings.rules.splice(insertAt, 0, clone(rule))
+            changed = true
         })
 
         const rulesVersion = settings.rulesVersion || 1
@@ -247,10 +272,68 @@
         return !/[。；;，,：:！!？?]$/.test(info.text)
     }
 
-    function detectRule(rules, info, isFirstContent, selectionOnly) {
+    // 附件区上下文：附件说明在正文末尾，其后才可能出现附件页。
+    // 单个附件的标识是“附件”二字，多个附件才是“附件1”“附件2”……
+    const ATTACHMENT_NOTE_PATTERN = /^附件\s*[：:]/
+    const ATTACHMENT_LABEL_PATTERN = /^附件(?:\s*[0-9０-９]{1,2})?$/
+    const ATTACHMENT_ITEM_PATTERN = /^[0-9０-９]{1,2}\s*[.．、]/
+
+    function isAttachmentTitleCandidate(text) {
+        if (!text || text.length > 80) return false
+        if (/[。；;，,：:！!？?]$/.test(text)) return false
+        if (CN_ORDINAL.test(text)) return false
+        if (/^[（(][0-9０-９]+[）)]/.test(text)) return false
+        if (/^[0-9０-９]+\s*[.．、]/.test(text)) return false
+        return true
+    }
+
+    function createAttachmentTracker() {
+        const state = {
+            noteSeen: false,
+            noteActive: false,
+            inAttachment: false,
+            expectTitle: false
+        }
+        // 传入段落纯文本（可为空串），返回本段应走的附件上下文类型；null 表示按普通规则处理
+        function observe(rawText) {
+            const text = String(rawText == null ? '' : rawText).trim()
+            if (!text) {
+                state.noteActive = false
+                return state.expectTitle ? 'attachmentBlank' : null
+            }
+            if (state.noteActive) {
+                if (ATTACHMENT_ITEM_PATTERN.test(text)) return 'attachmentNote'
+                state.noteActive = false
+            }
+            if (!state.noteSeen && ATTACHMENT_NOTE_PATTERN.test(text) &&
+                text.length <= 120 && text.indexOf('。') < 0) {
+                state.noteSeen = true
+                state.noteActive = true
+                return 'attachmentNote'
+            }
+            if (state.noteSeen && ATTACHMENT_LABEL_PATTERN.test(text)) {
+                state.inAttachment = true
+                state.expectTitle = true
+                return 'attachmentLabel'
+            }
+            if (state.expectTitle) {
+                state.expectTitle = false
+                return isAttachmentTitleCandidate(text) ? 'attachmentTitle' : null
+            }
+            return null
+        }
+        return { state: state, observe: observe }
+    }
+
+    function detectRule(rules, info, isFirstContent, selectionOnly, contextKind) {
         let matched = null
 
-        if (!selectionOnly && isFirstContent) {
+        if (contextKind) {
+            matched = rules.find(function (rule) {
+                return rule.matchType === 'context' && rule.context === contextKind
+            })
+        }
+        if (!matched && !selectionOnly && isFirstContent) {
             const titleRule = rules.find(function (rule) { return rule.matchType === 'firstParagraph' })
             if (titleRule && isTitleCandidate(info)) matched = titleRule
         }
@@ -263,6 +346,38 @@
             matched = rules.find(function (rule) { return rule.matchType === 'fallback' })
         }
         return matched
+    }
+
+    // 附件标识与标题之间的空行按正文格式规范行高，让附件标题落在版心第三行
+    function getAttachmentBlankRule(rules) {
+        const body = rules.find(function (rule) { return rule.matchType === 'fallback' })
+        if (!body) return null
+        return Object.assign({}, body, {
+            paragraph: Object.assign({}, body.paragraph, { firstLineIndent: 0 })
+        })
+    }
+
+    function isSafeBlankCom(paragraph) {
+        try {
+            const raw = String(paragraph.Range.Text || '')
+            if (raw.replace(/[\r\u0007]/g, '').length) return false
+        } catch (e) {
+            return false
+        }
+        try {
+            const pageBreakBefore = paragraph.Format && paragraph.Format.PageBreakBefore
+            if (pageBreakBefore && pageBreakBefore !== 9999999 && pageBreakBefore !== 0) return false
+        } catch (e) {
+            return false
+        }
+        const names = ['InlineShapes', 'ShapeRange', 'Fields']
+        for (let i = 0; i < names.length; i++) {
+            try {
+                const collection = paragraph.Range[names[i]]
+                if (collection && Number(collection.Count) > 0) return false
+            } catch (e) { }
+        }
+        return true
     }
 
     function isWholeDocument(selection, doc) {
@@ -769,6 +884,8 @@
             let firstContentHandled = false
             let counts = {}
             let done = 0
+            const attachmentTracker = createAttachmentTracker()
+            const blankRule = getAttachmentBlankRule(rules)
             const applyStarted = Date.now()
             for (let i = 0; i < paragraphs.length; i++) {
                 if (shouldCancel && (i === 0 || i % 200 === 0) && shouldCancel()) {
@@ -790,11 +907,21 @@
                 }
                 const paragraph = paragraphs[i]
                 const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()
-                if (!text) continue
+                const inTable = global.GwDocXml.isInTable(paragraph)
+                const contextKind = inTable ? null : attachmentTracker.observe(text)
+                if (!text) {
+                    if (contextKind === 'attachmentBlank' && blankRule &&
+                        global.GwDocXml.canFormatBlank(paragraph)) {
+                        const changed = global.GwDocXml.applyParagraph(paragraph, blankRule,
+                            resolveFont(blankRule), false, latinFont, false)
+                        if (changed) session.dirty = true
+                    }
+                    continue
+                }
                 const gwIndex = indexByParagraph.get(paragraph)
                 const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')
                 const info = { text: text, listString: listString, full: (listString + text).trim() }
-                const matched = detectRule(rules, info, !firstContentHandled, false)
+                const matched = detectRule(rules, info, !firstContentHandled, false, contextKind)
                 firstContentHandled = true
                 if (!matched) continue
                 counts[matched.name] = (counts[matched.name] || 0) + 1
@@ -912,6 +1039,8 @@
         const includeTables = settings.rulesIncludeTables === true
         const counts = {}
         let firstContentHandled = false
+        const attachmentTracker = selectionOnly ? null : createAttachmentTracker()
+        const blankRule = attachmentTracker ? getAttachmentBlankRule(rules) : null
         let lastProgressAt = 0
         let progressDone = 0
         let screenUpdating = true
@@ -1002,14 +1131,23 @@
                     const paragraph = paragraphs.Item(i)
                     if (!paragraph) continue
 
+                    let inTable = false
                     try {
-                        if (!includeTables && paragraph.Range.Information(api.ENUM.informationInTable)) continue
+                        inTable = !!paragraph.Range.Information(api.ENUM.informationInTable)
                     } catch (e) { }
+                    if (!includeTables && inTable) continue
 
                     const info = getParagraphInfo(paragraph)
-                    if (!info.text) continue
+                    const contextKind = attachmentTracker && !inTable ? attachmentTracker.observe(info.text) : null
+                    if (!info.text) {
+                        if (contextKind === 'attachmentBlank' && blankRule && isSafeBlankCom(paragraph)) {
+                            formatted = true
+                            applyRule(blankRule, paragraph)
+                        }
+                        continue
+                    }
 
-                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly)
+                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly, contextKind)
                     firstContentHandled = true
                     if (!matched) continue
                     counts[matched.name] = (counts[matched.name] || 0) + 1
@@ -1136,6 +1274,7 @@
         getParagraphInfo: getParagraphInfo,
         isHeadingMatch: isHeadingMatch,
         isTitleCandidate: isTitleCandidate,
+        createAttachmentTracker: createAttachmentTracker,
         detectRule: detectRule,
         isWholeDocument: isWholeDocument
     }

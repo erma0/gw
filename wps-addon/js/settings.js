@@ -33,6 +33,8 @@
             title3: { name: '仿宋', size: 16, bold: false, italic: false },
             title4: { name: '仿宋', size: 16, bold: false, italic: false },
             body: { name: '仿宋', size: 16, bold: false, italic: false },
+            attachmentLabel: { name: '黑体', size: 16, bold: false, italic: false },
+            attachmentTitle: { name: '方正小标宋简体', size: 22, bold: false, italic: false },
             head: { name: '黑体', size: 16, bold: false, italic: false },
             name: { name: '楷体', size: 16, bold: false, italic: false },
             foot: { name: '仿宋', size: 14, bold: false, italic: false },

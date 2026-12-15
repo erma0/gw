@@ -54,6 +54,16 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.body.paragraph.firstLineIndent, 2)
     assert.equal(byId.body.paragraph.spaceBefore, 0)
     assert.equal(byId.body.paragraph.spaceAfter, 0)
+
+    assert.equal(byId.attachmentNote.fontRole, 'body')
+    assert.equal(byId.attachmentNote.paragraph.alignment, 3)
+    assert.equal(byId.attachmentNote.paragraph.firstLineIndent, 2)
+    assert.equal(byId.attachmentLabel.fontRole, 'attachmentLabel')
+    assert.equal(byId.attachmentLabel.paragraph.alignment, 0)
+    assert.equal(byId.attachmentLabel.paragraph.firstLineIndent, 0)
+    assert.equal(byId.attachmentTitle.fontRole, 'attachmentTitle')
+    assert.equal(byId.attachmentTitle.paragraph.alignment, 1)
+    assert.equal(byId.attachmentTitle.paragraph.firstLineIndent, 0)
 })
 
 test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
@@ -294,7 +304,78 @@ test('空规则自动补全内置规则', () => {
     const result = rules.getRules()
 
     assert.equal(result.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,body')
+        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,body')
+})
+
+test('旧设置补全附件内置规则并插在正文兜底之前', () => {
+    const { rules: loaded } = loadRules()
+    const legacy = clone(loaded.DEFAULT_RULES).filter(function (rule) {
+        return !/^attachment/.test(rule.id)
+    })
+    const { rules, state } = loadRules({ fonts: {}, rules: legacy, rulesVersion: 3 })
+    const migrated = rules.getRules()
+
+    assert.equal(migrated.map(function (rule) { return rule.id }).join(','),
+        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,body')
+    assert.equal(migrated.find(function (rule) { return rule.id === 'attachmentLabel' }).enabled, true)
+    assert.equal(state.data.rulesVersion, 3)
+})
+
+test('附件识别：单个附件不带序号，多个附件带序号', () => {
+    const { rules } = loadRules()
+    const list = rules.DEFAULT_RULES
+    function run(tracker, text) {
+        const kind = tracker.observe(text)
+        const rule = kind && kind !== 'attachmentBlank'
+            ? rules.detectRule(list, paragraphInfo(text), false, false, kind)
+            : null
+        return { kind: kind, id: rule ? rule.id : null }
+    }
+
+    const single = rules.createAttachmentTracker()
+    assert.equal(run(single, '正文内容。').kind, null)
+    assert.deepEqual(run(single, '附件：年度工作要点'), { kind: 'attachmentNote', id: 'attachmentNote' })
+    assert.deepEqual(run(single, '附件'), { kind: 'attachmentLabel', id: 'attachmentLabel' })
+    assert.deepEqual(run(single, ''), { kind: 'attachmentBlank', id: null })
+    assert.deepEqual(run(single, '年度工作要点'), { kind: 'attachmentTitle', id: 'attachmentTitle' })
+    assert.equal(run(single, '一、总体要求').kind, null)
+
+    const multi = rules.createAttachmentTracker()
+    const first = run(multi, '附件：1.第一份材料')
+    assert.equal(first.id, 'attachmentNote')
+    // 多附件说明的续行不能被三级标题正则抢走
+    const second = run(multi, '2.第二份材料')
+    assert.deepEqual(second, { kind: 'attachmentNote', id: 'attachmentNote' })
+    assert.deepEqual(run(multi, '附件1'), { kind: 'attachmentLabel', id: 'attachmentLabel' })
+    assert.deepEqual(run(multi, ''), { kind: 'attachmentBlank', id: null })
+    assert.deepEqual(run(multi, '第一份材料'), { kind: 'attachmentTitle', id: 'attachmentTitle' })
+    assert.equal(run(multi, '正文内容。').kind, null)
+    assert.deepEqual(run(multi, '附件2'), { kind: 'attachmentLabel', id: 'attachmentLabel' })
+    assert.deepEqual(run(multi, ''), { kind: 'attachmentBlank', id: null })
+    assert.deepEqual(run(multi, '第二份材料'), { kind: 'attachmentTitle', id: 'attachmentTitle' })
+
+    // 没有附件说明时，独立的“附件”不能仅凭文本被判成附件标识
+    const plain = rules.createAttachmentTracker()
+    assert.equal(run(plain, '附件').kind, null)
+
+    // 附件说明后遇到其他正文（如署名、日期）结束序号续行，之后编号段落正常识别
+    const sign = rules.createAttachmentTracker()
+    assert.equal(run(sign, '附件：1.甲').kind, 'attachmentNote')
+    assert.equal(run(sign, 'XX市应急管理局').kind, null)
+    assert.equal(run(sign, '2.加强组织领导').kind, null)
+
+    // 上下文命中的附件标题优先于三级标题正则
+    assert.equal(rules.detectRule(list, paragraphInfo('1.第一份材料'), false, false, 'attachmentTitle').id,
+        'attachmentTitle')
+})
+
+test('附件识别：标识后若直接是正文标题则不误当附件标题', () => {
+    const { rules } = loadRules()
+    const tracker = rules.createAttachmentTracker()
+    tracker.observe('附件：1.甲')
+    assert.equal(tracker.observe('附件1'), 'attachmentLabel')
+    assert.equal(tracker.observe('一、工作要求'), null)
+    assert.equal(tracker.observe('具体要求如下。'), null)
 })
 
 test('一键排版：取消缺失字体提示后再次执行仍会提示', async () => {
@@ -608,6 +689,144 @@ function makeRuleParagraph(text) {
         },
         Style: { NameLocal: '正文' }
     }
+}
+
+test('一键排版：附件区按公文格式处理（多附件）', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '附件：1.第一份材料',
+        '2.第二份材料',
+        '附件1',
+        '',
+        '第一份材料',
+        '一、总体要求',
+        '附件2',
+        '',
+        '第二份材料'
+    ])
+
+    assert.equal(paragraphs[2].Range.Font.Name, '仿宋', '附件说明用正文字体')
+    assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2)
+    assert.equal(paragraphs[3].Range.Font.Name, '仿宋', '多附件说明续行不按三级标题排')
+    assert.equal(paragraphs[3].OutlineLevel, 10)
+    assert.equal(paragraphs[3].CharacterUnitFirstLineIndent, 2)
+
+    assert.equal(paragraphs[4].Range.Font.Name, '黑体', '附件标识顶格黑体')
+    assert.equal(paragraphs[4].Range.Font.Size, 16)
+    assert.equal(paragraphs[4].Alignment, 0)
+    assert.equal(paragraphs[4].CharacterUnitFirstLineIndent, 0)
+
+    assert.equal(paragraphs[5].Range.Font.Name, '仿宋', '标识与标题之间的空行套用正文行高')
+    assert.equal(paragraphs[5].Alignment, 3)
+    assert.equal(paragraphs[5].CharacterUnitFirstLineIndent, 0)
+
+    assert.equal(paragraphs[6].Range.Font.Name, '方正小标宋简体', '附件标题居中二号小标宋')
+    assert.equal(paragraphs[6].Range.Font.Size, 22)
+    assert.equal(paragraphs[6].Alignment, 1)
+    assert.equal(paragraphs[6].CharacterUnitFirstLineIndent, 0)
+
+    assert.equal(paragraphs[7].Range.Font.Name, '黑体', '附件正文里的分级标题仍按通用规则处理')
+    assert.equal(paragraphs[8].Range.Font.Name, '黑体', '第二个附件标识')
+    assert.equal(paragraphs[8].Alignment, 0)
+    assert.equal(paragraphs[10].Range.Font.Name, '方正小标宋简体', '第二个附件标题')
+    assert.equal(paragraphs[10].Alignment, 1)
+})
+
+test('一键排版：单个附件标识不带序号', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '附件：年度工作要点',
+        '附件',
+        '',
+        '年度工作要点',
+        '一、总体要求'
+    ])
+
+    assert.equal(paragraphs[3].Range.Font.Name, '黑体')
+    assert.equal(paragraphs[3].Alignment, 0)
+    assert.equal(paragraphs[3].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[4].Range.Font.Name, '仿宋')
+    assert.equal(paragraphs[4].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[5].Range.Font.Name, '方正小标宋简体')
+    assert.equal(paragraphs[5].Alignment, 1)
+    assert.equal(paragraphs[5].CharacterUnitFirstLineIndent, 0)
+})
+
+async function runComFullFormat(texts) {
+    const paragraphs = texts.map(makeRuleParagraph)
+    const fonts = {
+        title: { name: '方正小标宋简体', size: 22 },
+        title1: { name: '黑体', size: 16 },
+        title2: { name: '楷体', size: 16 },
+        title3: { name: '仿宋', size: 16 },
+        title4: { name: '仿宋', size: 16 },
+        body: { name: '仿宋', size: 16 },
+        attachmentLabel: { name: '黑体', size: 16 },
+        attachmentTitle: { name: '方正小标宋简体', size: 22 },
+        head: { name: '黑体', size: 16 },
+        name: { name: '楷体', size: 16 },
+        foot: { name: '仿宋', size: 14 },
+        pageNumber: { name: '宋体', size: 14 }
+    }
+    const settings = {
+        fonts: fonts,
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: true
+    }
+    const selection = {
+        Characters: { Count: 0 },
+        Start: 0,
+        End: 0,
+        Text: '',
+        Paragraphs: { Count: 0, Item() { return null } }
+    }
+    const doc = {
+        Content: { Start: 0, End: 100 },
+        Paragraphs: {
+            Count: paragraphs.length,
+            Item(index) { return paragraphs[index - 1] }
+        }
+    }
+    const sandbox = createSandbox({
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        GwSettings: {
+            get() { return settings },
+            save() { }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { action() },
+            applyPageSetup() { },
+            perfLog() { },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
+        },
+        GwHeading: {
+            applyToRange() { },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true },
+        console: { warn() { } }
+    })
+    loadScript(sandbox, 'js/rules.js')
+    const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    return { paragraphs: paragraphs, result: result }
 }
 
 test('应用规则：段落格式与 XML 路径对齐（间距/行距/对齐/大纲/缩进）', () => {

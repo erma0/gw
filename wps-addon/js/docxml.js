@@ -898,6 +898,26 @@
         applyRunProps(ensureRPr(run), font, latinFont)
     }
 
+    // 附件标识与标题之间的空行可以安全套用正文格式；含分页/分节/图片/域的段落不动
+    function canFormatBlank(paragraph) {
+        if (!paragraph) return false
+        if (paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()) return false
+        const pPr = directChild(paragraph, 'pPr')
+        if (pPr) {
+            const pageBreakBefore = directChild(pPr, 'pageBreakBefore')
+            if (pageBreakBefore) {
+                const val = attr(pageBreakBefore, 'val')
+                if (val !== '0' && val !== 'false' && val !== 'off') return false
+            }
+        }
+        const risky = ['br', 'sectPr', 'drawing', 'pict', 'object', 'fldChar', 'instrText',
+            'fldSimple', 'sym', 'footnoteReference', 'endnoteReference', 'commentReference', 'hyperlink']
+        for (let i = 0; i < risky.length; i++) {
+            if (paragraph.getElementsByTagNameNS(W_NS, risky[i]).length) return false
+        }
+        return true
+    }
+
     function applyParagraph(paragraph, rule, font, paragraphOnly, latinFont, removeNumber) {
         beginChange()
         let changed = false
@@ -1292,6 +1312,7 @@
         hasRiskyMarkup: hasRiskyMarkup,
         complexFieldTypes: complexFieldTypes,
         applyParagraph: applyParagraph,
+        canFormatBlank: canFormatBlank,
         removeNumbering: removeNumbering,
         isInTable: isInTable,
         isInTextBox: isInTextBox,

@@ -92,6 +92,8 @@ test('字体预设：按公文标准核对字体与字号', () => {
         title3: ['仿宋', 16],
         title4: ['仿宋', 16],
         body: ['仿宋', 16],
+        attachmentLabel: ['黑体', 16],
+        attachmentTitle: ['方正小标宋简体', 22],
         head: ['黑体', 16],
         name: ['楷体', 16],
         foot: ['仿宋', 14],
