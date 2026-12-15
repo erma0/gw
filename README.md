@@ -3,13 +3,27 @@
 > 基于 [小恐龙公文排版助手](https://github.com/xkonglong/gw) 二次开发，用 WPS JSAPI 重写；非原项目官方发布。
 
 [![CI](https://github.com/erma0/gw/actions/workflows/ci.yml/badge.svg)](https://github.com/erma0/gw/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/erma0/gw?display_name=tag&sort=semver)](https://github.com/erma0/gw/releases/latest)
+[![License](https://img.shields.io/github/license/erma0/gw)](LICENSE)
 
-按《党政机关公文格式》（GB/T 9704—2012）整理公文排版：标题分级、字体字号、页边距、红头版记、页码、批量清理等功能集中在 WPS 文字顶部的「公文助手」选项卡。免费开源，不上传文档；检查更新只请求 GitHub Release 版本信息。
+按《党政机关公文格式》（GB/T 9704—2012）整理公文排版：标题分级、字体字号、页边距、红头版记、页码、批量清理、校对和 AI 对话，都收在 WPS 文字顶部的「公文助手」选项卡里。免费开源，文档只在本地处理。
 
-- 原项目：[xkonglong/gw](https://github.com/xkonglong/gw)（[官网](https://gw.xkonglong.com)）
-- 本仓库：[erma0/gw](https://github.com/erma0/gw)
-- 问题反馈：[Issues](https://github.com/erma0/gw/issues)
-- 许可证：[MIT](LICENSE)
+[在线安装](https://erma0.github.io/gw/) · [下载安装包](https://github.com/erma0/gw/releases/latest) · [常见问题](#常见问题) · [问题反馈](https://github.com/erma0/gw/issues)
+
+## 快速开始
+
+1. **完全退出 WPS**（包括后台进程）。
+2. 到 [Releases](https://github.com/erma0/gw/releases/latest) 下载最新的 `wps-addon-vX.Y.Z.exe`，双击安装。
+3. 重新打开 WPS 文字，顶部出现「公文助手」选项卡即可使用。
+
+也可以打开[在线安装页](https://erma0.github.io/gw/)点「安装到 WPS」，或下载 zip 离线包双击 `install.bat`。三种方式均不需要管理员权限，也不会覆盖其他加载项。
+
+| 项目 | 说明 |
+| --- | --- |
+| 运行环境 | Windows 10 / 11 + WPS 文字（建议 12.1.0.16910 及以上） |
+| 安装方式 | exe 安装包（推荐）、zip 离线包、在线安装 |
+| 数据与隐私 | 文档本地处理；AI 校对 / 对话仅向用户配置的服务商发送所选内容，密钥只保存在本机 |
+| 开源许可 | [MIT](LICENSE) |
 
 ## 功能
 
@@ -56,7 +70,7 @@
 - **专项清理**：删表后空页、删幽灵字符（零宽字符、BOM、软连字符等）。
 - **自定义替换**：逐行填写「查找 / 替换为」，`*` 使用 Word 通配符，`\1` 引用括号；按当前规则处理选区或全文，可一键恢复内置规则。
 
-### 校对
+### 校对与 AI
 
 - **基础校对**：用本地规则检查错别字、标点、公文格式和文字规范（中英文空格默认关闭）；有选区时只校对选区，否则校对全文。结果按「待处理 / 已应用 / 已忽略」分组，可单条修正、批量修正或撤回。
 - **AI 校对**：支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 三类协议，内置 DeepSeek、硅基流动、OpenAI、Claude、本地和自定义渠道；将当前范围的段落发送给所选模型，结果并入同一列表。
@@ -76,7 +90,13 @@
 
 ## 与原版的差异
 
-原版是 Word/VSTO 加载项，WPS 专版用 JSAPI 重写，只支持 Windows 版 WPS 文字。页面版式、标题格式、公文部件和清理口径基本沿用原版；界面集中为「公文助手」选项卡的 9 个分组（仅校对使用右侧侧栏），相对原版新增了规则化一键排版、多模板、清理向导、插入 Word / PDF / Excel、批量盖章、校对与 AI 对话等功能。加载项标识 `xkl-gw-wps` 与原版 `xkl-gw-addon` 不同，可同时安装、分别卸载。
+原版是 Word/VSTO 加载项，WPS 专版用 JSAPI 重写，只支持 Windows 版 WPS 文字。页面版式、标题格式、公文部件和清理口径基本沿用原版。
+
+| 对比项 | 说明 |
+| --- | --- |
+| 界面入口 | 顶部「公文助手」选项卡共 9 个分组，仅「校对」使用右侧侧栏 |
+| 增强能力 | 规则化一键排版、多模板、清理向导、插入 Word / PDF / Excel、批量盖章、校对与 AI 对话 |
+| 加载项标识 | `xkl-gw-wps`，与原版 `xkl-gw-addon` 不同，可同时安装、分别卸载 |
 
 WPS 专版未提供：
 
@@ -89,13 +109,17 @@ WPS 专版未提供：
 
 ## 安装
 
-运行环境：Windows 10 / 11 + WPS 文字（建议 12.1.0.16910 及以上），不支持 Word 和 Linux / macOS 版 WPS。
+| 方式 | 适合场景 | 说明 |
+| --- | --- | --- |
+| **exe 安装包**（推荐） | 日常使用、需要稳定图标 | 下载 `wps-addon-vX.Y.Z.exe`，关闭 WPS 后双击安装，重启 WPS。升级时直接安装新版即可 |
+| **zip 离线包** | 离线或受限网络 | 下载 `wps-addon-vX.Y.Z.zip`，解压后双击 `install.bat`，内容与 exe 一致 |
+| **在线安装** | 快速试用 | 打开[在线安装页](https://erma0.github.io/gw/)点「安装到 WPS」，资源从本站加载，首次图标可能需要几秒 |
 
-到 [Releases](https://github.com/erma0/gw/releases) 下载最新的 `wps-addon-vX.Y.Z.exe`，关闭 WPS 后双击安装，再重启 WPS。安装不需要管理员权限，也不会覆盖其他加载项；SmartScreen 提示时选「更多信息 → 仍要运行」。升级时直接安装新版即可。
-
-也可以使用离线包（下载 `wps-addon-vX.Y.Z.zip`，解压后双击 `install.bat`）或[在线安装](https://erma0.github.io/gw/)。
-
-卸载时删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_x.y.z` 目录，并从同目录 `publish.xml` 中删掉对应的 `<jsplugin>` 节点。重启后仍没有「公文助手」选项卡时，检查 `publish.xml` 中的 `xkl-gw-wps` 记录，并确认 WPS 已完全退出（包括后台进程）后重新打开。
+- 安装不需要管理员权限，不会覆盖其他加载项的登记。
+- exe 没有代码签名，Windows SmartScreen 提示时选「更多信息 → 仍要运行」。
+- Release 同时提供 `SHA256SUMS.txt`，可自行核对文件。
+- 卸载：删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_x.y.z` 目录，并从同目录 `publish.xml` 中删掉对应的 `<jsplugin>` 节点；在线安装页也提供卸载按钮。
+- 装完重启仍没有「公文助手」选项卡：先确认 `publish.xml` 里有 `xkl-gw-wps` 记录，再确认 WPS 版本，并完全退出 WPS（包括后台进程）后重新打开。
 
 ## 使用
 
@@ -105,6 +129,51 @@ WPS 专版未提供：
 4. 红头文件用「插入 → 公文部件」；收尾清理用「清理 → 清理向导」；成稿检查用「校对」，需要模型辅助先在「校对设置」里配置 AI 渠道；交付前用「导出与保护」生成副本。
 
 「选项 → 帮助」打开的也是这份说明。
+
+## 校对与 AI 说明
+
+- 本地规则校对完全离线，只读取当前选区或全文文字。
+- AI 校对和 AI 对话默认关闭，配置渠道并主动触发后，才会把当前范围的段落或提问发送到所选服务商。
+- API Key 只保存在本机 WPS 的 localStorage 中，不随仓库或安装包分发。
+- 写入文档前支持预览，可选直接修改、修订留痕或替换并加批注。
+
+## 常见问题
+
+<details>
+<summary>安装后没有看到「公文助手」？</summary>
+
+先完全退出并重启 WPS；仍未出现时检查 `publish.xml` 中的 `xkl-gw-wps` 记录，并确认 WPS 版本满足要求。
+</details>
+
+<details>
+<summary>点击在线安装提示无法连接 WPS？</summary>
+
+确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。推荐使用 Edge 或 Chrome；网络不稳定时直接下载 exe / zip 离线包。
+</details>
+
+<details>
+<summary>会和原版或旧版冲突吗？</summary>
+
+不会。本专版标识为 `xkl-gw-wps`，原版为 `xkl-gw-addon`，早期测试版也使用过后者；彼此不覆盖，可以同时安装、分别卸载。
+</details>
+
+<details>
+<summary>多套模板怎么用？</summary>
+
+在「排版」组点「多模板」新建并改名，再用「页面设置」「字体设置」「排版规则」调整，改动只写入当前模板；「一键排版」按当前模板执行。
+</details>
+
+<details>
+<summary>支持 Word、macOS 或 Linux 版 WPS 吗？</summary>
+
+当前只在 Windows 10 / 11 的 WPS 文字实测过。加载项虽由 JS 编写，但安装脚本、字体和部分导出接口都按 Windows 准备，其他平台尚未验证。
+</details>
+
+<details>
+<summary>怎么升级？</summary>
+
+下载新版本 exe 直接安装即可，不需要先卸载旧版；在线安装刷新页面后点「重新安装」。
+</details>
 
 ## 开发
 
@@ -130,10 +199,15 @@ WPS 专版未提供：
 
 ```text
 gw/
-├─ wps-addon/    加载项源码（WPS JSAPI + Vite + wpsjs）
-├─ .github/      CI 与 Release 工作流
-├─ AGENTS.md     开发约定、代码结构、已知限制
-└─ LICENSE       MIT
+├─ wps-addon/
+│  ├─ main.js / ribbon.xml     加载项入口与功能区声明
+│  ├─ js/                      核心逻辑与功能命令
+│  ├─ ui/                      设置、校对侧栏等弹窗页面
+│  ├─ pages/                   在线安装页（GitHub Pages）
+│  └─ tests/                   单元与回归测试
+├─ .github/                    CI、Release 与 Pages 工作流
+├─ AGENTS.md                   开发约定、代码结构、已知限制
+└─ LICENSE                     MIT
 ```
 
 本地回归样本放在 `samples/`，已被 `.gitignore` 忽略，不随仓库提交。
