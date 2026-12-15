@@ -12,39 +12,55 @@
     const START_DELAY = 8000
     const REQUEST_TIMEOUT = 8000
 
-    function getStorage() {
-        const storage = global.wps && global.wps.PluginStorage
-        if (storage && typeof storage.getItem === 'function' && typeof storage.setItem === 'function') {
-            return storage
-        }
+    // localStorage 跨进程持久化，PluginStorage 不能；读取时取较新、较完整的记录
+    function getStorages() {
+        const list = []
         try {
-            if (global.localStorage) return global.localStorage
+            if (global.localStorage) list.push(global.localStorage)
         } catch (e) { }
-        return null
+        try {
+            const storage = global.wps && global.wps.PluginStorage
+            if (storage && typeof storage.getItem === 'function' && typeof storage.setItem === 'function') {
+                list.push(storage)
+            }
+        } catch (e) { }
+        return list
     }
 
     function readJson(key) {
-        const storage = getStorage()
-        if (!storage) return null
-        try {
-            const raw = storage.getItem(key)
-            if (!raw) return null
-            const data = JSON.parse(raw)
-            return data && typeof data === 'object' ? data : null
-        } catch (e) {
-            return null
+        const storages = getStorages()
+        let best = null
+        let bestTime = 0
+        for (let i = 0; i < storages.length; i++) {
+            try {
+                const raw = storages[i].getItem(key)
+                if (!raw) continue
+                const data = JSON.parse(raw)
+                if (!data || typeof data !== 'object') continue
+                const time = Number(data.time)
+                const stamp = Number.isFinite(time) ? time : 0
+                if (!best || stamp > bestTime ||
+                    (stamp === bestTime && Object.keys(data).length > Object.keys(best).length)) {
+                    best = data
+                    bestTime = stamp
+                }
+            } catch (e) { }
         }
+        return best
     }
 
     function writeJson(key, value) {
-        const storage = getStorage()
-        if (!storage) return false
-        try {
-            storage.setItem(key, JSON.stringify(value))
-            return true
-        } catch (e) {
-            return false
+        const storages = getStorages()
+        if (!storages.length) return false
+        const text = JSON.stringify(value)
+        let written = false
+        for (let i = 0; i < storages.length; i++) {
+            try {
+                storages[i].setItem(key, text)
+                written = true
+            } catch (e) { }
         }
+        return written
     }
 
     function parseVersion(value) {

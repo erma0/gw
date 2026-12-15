@@ -43,6 +43,7 @@ function createUpdateSandbox(options) {
     const opened = []
     const sandbox = createSandbox({
         wps: { PluginStorage: storage },
+        localStorage: opts.localStorage,
         XMLHttpRequest: createXhr(opts.release, opts.status),
         GwApi: {
             openUrl(url) { opened.push(url) }
@@ -198,4 +199,40 @@ test('检查更新：没有 Release 时给出可理解的提示', async () => {
     assert.equal(result.state, 'error')
     assert.equal(alerts.length, 1)
     assert.match(alerts[0], /还没有可用的 Release/)
+})
+
+test('检查更新：重启后 localStorage 里的上次检查记录仍然生效', async () => {
+    const localStorage = createStorage()
+    const first = createUpdateSandbox({
+        localStorage: localStorage,
+        release: { tag_name: 'v1.1.0', html_url: 'https://github.com/erma0/gw/releases/tag/v1.1.0' }
+    })
+    await first.sandbox.GwUpdate.check({ manual: true })
+    assert.ok(localStorage.getItem('gwUpdateCheck:v1'))
+
+    // 新进程里 PluginStorage 为空，只有 localStorage 保留上次记录
+    const second = createUpdateSandbox({
+        localStorage: localStorage,
+        release: { tag_name: 'v2.0.1', html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1' }
+    })
+    const result = await second.sandbox.GwUpdate.check({ manual: false })
+
+    assert.equal(result.state, 'throttled')
+    assert.equal(second.confirms.length, 0)
+})
+
+test('检查更新：重启后 localStorage 里的跳过记录仍然阻止同版本再次弹窗', async () => {
+    const now = Date.now()
+    const localStorage = createStorage()
+    localStorage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: now - 25 * 60 * 60 * 1000 }))
+    localStorage.setItem('gwUpdateSkip:v1', JSON.stringify({ version: '2.0.1', time: now }))
+    const { sandbox, confirms } = createUpdateSandbox({
+        localStorage: localStorage,
+        release: { tag_name: 'v2.0.1', html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1' }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: false })
+
+    assert.equal(result.state, 'update')
+    assert.equal(confirms.length, 0)
 })
