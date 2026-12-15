@@ -6,10 +6,12 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#1f5fbf">
 <title>小恐龙公文排版助手 WPS 专版 · WPS 文字加载项</title>
-<meta name="description" content="小恐龙公文排版助手 WPS 专版，基于原项目二次开发：一键排版、多模板、标题分级、公文部件、批量清理、字体与导出。免费开源，支持在线安装。">
+<meta name="description" content="小恐龙公文排版助手 WPS 专版，基于原项目二次开发：一键排版、多模板、标题分级、公文部件、批量清理、校对与 AI 对话、字体修复与导出。免费开源，支持在线安装。">
 <meta property="og:title" content="小恐龙公文排版助手 WPS 专版 · WPS 文字加载项">
-<meta property="og:description" content="按《党政机关公文格式》把标题、字体字号、版心、红头、页码和批量清理收进 WPS 顶部一个选项卡。">
+<meta property="og:description" content="按《党政机关公文格式》把标题、字体字号、版心、红头、页码、批量清理和校对 AI 收进 WPS 顶部一个选项卡。">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="小恐龙公文排版助手 WPS 专版">
 <link rel="icon" href="./addon/images/icons/heading.png">
 <style>
   :root {
@@ -130,13 +132,16 @@
     font-size: 13px;
   }
   .hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
-  .hero-meta span::before {
+  .hero-meta span::before,
+  .hero-meta a::before {
     content: "";
     width: 5px;
     height: 5px;
     border-radius: 50%;
     background: #93c5fd;
   }
+  .hero-meta a { display: inline-flex; align-items: center; gap: 7px; color: var(--blue); font-weight: 600; }
+  .hero-meta a:hover { text-decoration: none; color: var(--blue-dark); }
   .origin-note { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
 
   .btn {
@@ -277,6 +282,8 @@
   .pill.ok { color: var(--ok); background: var(--ok-bg); }
   .pill.warn { color: var(--warn); background: var(--warn-bg); }
   .pill.err { color: var(--err); background: var(--err-bg); }
+  .pill.warn .dot { animation: pulse 1.3s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .install-desc { margin: 18px 0 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
   .install-main .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
@@ -346,8 +353,25 @@
     background: var(--blue-soft);
     color: var(--blue);
   }
-  .feature h3 { margin: 0 0 6px; font-size: 15px; }
+  .feature h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; }
   .feature p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+  .badge-new {
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .noscript {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    font-size: 12px;
+  }
 
   .faq { padding: 4px 28px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
   .faq details { border-bottom: 1px solid var(--line); }
@@ -413,6 +437,7 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .btn, .feature { transition: none; }
+    .pill.warn .dot { animation: none; }
   }
 </style>
 </head>
@@ -455,6 +480,7 @@
         <span>免费开源</span>
         <span>本地处理，不上传文档</span>
         <span>规则可编辑</span>
+        <a id="latestRelease" href="https://github.com/erma0/gw/releases/latest" target="_blank" rel="noopener">最新版本</a>
       </div>
       <p class="origin-note">本项目基于原版小恐龙公文排版助手二次开发，非原项目官方发布。</p>
     </div>
@@ -520,6 +546,9 @@
           <button id="retry" class="btn ghost" type="button">重新检测</button>
         </div>
         <div id="message" class="msg" role="status" aria-live="polite"></div>
+        <noscript>
+          <p class="noscript">当前浏览器禁用了 JavaScript，无法在线检测和安装，请直接<a href="https://github.com/erma0/gw/releases/latest" target="_blank" rel="noopener">下载离线安装包</a>。</p>
+        </noscript>
       </div>
       <div class="install-steps">
         <div class="step"><span class="num">1</span><div><strong>点击安装</strong><p>浏览器提示打开 WPS 时选择允许。</p></div></div>
@@ -554,7 +583,7 @@
     <div class="section-head">
       <span class="eyebrow">功能</span>
       <h2>把重复操作收进一个选项卡</h2>
-      <p>排版、标题、公文部件、清理、字体和导出，按公文习惯组织，不改变 WPS 原有操作方式。</p>
+      <p>排版、标题、公文部件、清理、校对与 AI、字体和导出，按公文习惯组织，不改变 WPS 原有操作方式。</p>
     </div>
     <div class="feature-grid">
       <article class="feature">
@@ -640,6 +669,17 @@
       <article class="feature">
         <div class="f-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 16 6-12 6 12"/>
+            <path d="M8 12h8"/>
+            <path d="m16 20 2 2 4-4"/>
+          </svg>
+        </div>
+        <h3>文字规范</h3>
+        <p>中英文空格、标点互转、括号转换，以及中文引号、破折号、省略号的字体修复。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="4 7 4 4 20 4 20 7"/>
             <line x1="9" x2="15" y1="20" y2="20"/>
             <line x1="12" x2="12" y1="4" y2="20"/>
@@ -647,6 +687,27 @@
         </div>
         <h3>字体工具</h3>
         <p>GBK / GB2312 互转、西文改 Times New Roman，支持字体嵌入和指定字体替换。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <h3>校对与 AI <span class="badge-new">1.1</span></h3>
+        <p>本地规则查错别字、标点和公文格式；可按需配置 AI 校对与对话，支持修订留痕、批注和撤回。</p>
+      </article>
+      <article class="feature">
+        <div class="f-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+            <circle cx="9" cy="9" r="2"/>
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+          </svg>
+        </div>
+        <h3>图片与对象</h3>
+        <p>选择全部图形、浮动与随文互转排版，按页导出 PNG / JPG 图片副本。</p>
       </article>
       <article class="feature">
         <div class="f-icon">
@@ -700,6 +761,14 @@
         <p>在本页点「卸载」；或关闭 WPS 后删除 <code>%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*</code>，并从 <code>publish.xml</code> 删除对应节点。</p>
       </details>
       <details>
+        <summary>AI 校对和对话会上传文档吗？</summary>
+        <p>不会上传到本项目。基础校对完全在本地按规则扫描；只有配置 AI 渠道并主动触发时，才会把当前选中的段落或提问发送到你选择的服务商。API Key 只保存在本机。</p>
+      </details>
+      <details>
+        <summary>怎么升级到新版本？</summary>
+        <p>下载新版 exe 直接安装即可，不需要先卸载旧版；使用在线安装时，刷新本页后点「重新安装」。</p>
+      </details>
+      <details>
         <summary>会上传文档吗？</summary>
         <p>不会。文档只在本地处理；检查更新只请求 GitHub Release 的版本信息。</p>
       </details>
@@ -713,6 +782,7 @@
     <div class="footer-links">
       <a href="https://github.com/erma0/gw" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/erma0/gw/releases" target="_blank" rel="noopener">版本发布</a>
+      <a href="https://github.com/erma0/gw#readme" target="_blank" rel="noopener">使用文档</a>
       <a href="https://github.com/erma0/gw/issues" target="_blank" rel="noopener">问题反馈</a>
       <a href="https://gw.xkonglong.com" target="_blank" rel="noopener">原项目官网</a>
       <a href="https://github.com/erma0/gw/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
@@ -926,12 +996,40 @@
     }
   }
 
+  function loadLatestRelease() {
+    var el = document.getElementById('latestRelease');
+    if (!el || typeof fetch !== 'function') return;
+    var timer = null;
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    if (controller) timer = setTimeout(function () { controller.abort(); }, 5000);
+    try {
+      fetch('https://api.github.com/repos/erma0/gw/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller ? controller.signal : undefined
+      }).then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      }).then(function (data) {
+        var tag = data && String(data.tag_name || '').trim();
+        if (tag) {
+          el.textContent = '最新版本 ' + tag;
+          if (data.html_url) el.href = data.html_url;
+        }
+      }).catch(function () { }).then(function () {
+        if (timer) clearTimeout(timer);
+      });
+    } catch (error) {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   installBtn.addEventListener('click', function () { run('enable'); });
   uninstallBtn.addEventListener('click', function () {
     if (confirm('确定要卸载小恐龙公文排版助手 WPS 专版吗？')) run('disable');
   });
   retryBtn.addEventListener('click', refresh);
 
+  loadLatestRelease();
   refresh();
 })();
 </script>
