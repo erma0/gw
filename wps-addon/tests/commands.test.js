@@ -171,7 +171,7 @@ test('清理命令：删除空格按选区或全文选择查找范围', () => {
     })
 })
 
-test('清理页眉水印：按锚点故事长度区分页眉图片与正文左上角图片', () => {
+test('清理页眉水印：按页眉部件形状 id 删除，正文左上角图片保留', () => {
     const deleted = []
     function makeShape(id, storyLength) {
         return {
@@ -185,8 +185,13 @@ test('清理页眉水印：按锚点故事长度区分页眉图片与正文左�
         }
     }
     const items = [makeShape(1, 2), makeShape(2, 6)]
+    const packageXml = '<pkg:package>' +
+        '<pkg:part pkg:name="/word/header1.xml"><pkg:xmlData>' +
+        '<w:hdr><w:p><w:r><w:drawing><wp:anchor wp:simplePos="0">' +
+        '<wp:docPr id="1" name="页眉图片"/></wp:anchor></w:drawing></w:r></w:p></w:hdr>' +
+        '</pkg:xmlData></pkg:part></pkg:package>'
     const doc = {
-        Content: { WordOpenXML: '' },
+        Content: { WordOpenXML: packageXml },
         Shapes: { Count: items.length, Item(index) { return items[index - 1] } },
         Sections: {
             Count: 1,
@@ -387,6 +392,10 @@ test('自定义替换：规则列表可为空，通配符规则可执行', () =>
     assert.equal(wildcard.calls[0][0], '\\[([0-9]{1,8})\\]')
     assert.equal(wildcard.calls[0][3], true)
     assert.equal(wildcard.calls[0][9], '〔\\1〕')
+
+    // 分隔符后只吃掉一个空格，替换内容里的空格要保留
+    const space = run({ replaceRules: ['[2026] =>' + '  '] })
+    assert.equal(space.calls[0][9], ' ')
 })
 
 test('清理命令：幽灵字符按连续区间批量删除', () => {
@@ -1543,4 +1552,3 @@ test('清理向导：空白页判断保护空段落里的可见格式和内容�
     assert.equal(writes.length, 0)
     assert.equal(result.timings[0].name, 'removeBlankPages')
 })
-

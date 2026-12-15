@@ -22,14 +22,16 @@
 
     // 设置里仍按 “* 查找 => 替换” 存字符串，弹窗里拆成两个输入框
     function parseLine(line) {
-        const text = String(line || '').trim()
+        const text = String(line || '').replace(/^\s+/, '')
         const index = text.indexOf('=>')
         if (index <= 0) return null
         let find = text.substring(0, index).trim()
         const wildcard = find.charAt(0) === '*'
         if (wildcard) find = find.substring(1).trim()
         if (!find) return null
-        return { wildcard: wildcard, find: find, replace: text.substring(index + 2).trim() }
+        // 分隔符后只吃掉一个空格，其余空格属于替换内容
+        const raw = text.substring(index + 2)
+        return { wildcard: wildcard, find: find, replace: raw.charAt(0) === ' ' ? raw.substring(1) : raw }
     }
 
     function addRow(rule, focus) {
@@ -38,7 +40,7 @@
 
         const wild = document.createElement('label')
         wild.className = 'check wild'
-        wild.title = '按 Word 通配符解析查找内容'
+        wild.title = '勾选后按 Word 通配符查找，括号可用 \\1 引用'
         const checkbox = document.createElement('input')
         checkbox.type = 'checkbox'
         checkbox.checked = !!(rule && rule.wildcard)
@@ -96,7 +98,7 @@
         return items.filter(function (item) {
             return item.find
         }).map(function (item) {
-            return (item.wildcard ? '* ' : '') + item.find + ' => ' + String(item.replace).trim()
+            return (item.wildcard ? '* ' : '') + item.find + ' => ' + String(item.replace)
         })
     }
 
@@ -131,7 +133,7 @@
             setError('替换失败：' + ((e && e.message) || e))
             return
         }
-        setStatus('已执行 ' + result.total + ' 条规则，命中 ' + result.hits + ' 条' +
+        setStatus('已执行 ' + result.total + ' 条规则，命中 ' + result.hits + ' 条规则' +
             (result.selectionOnly ? '（选区）' : '（全文）'))
     }
 

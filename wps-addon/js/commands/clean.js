@@ -132,6 +132,9 @@
         punctuationToEnglish: true
     }
 
+    // 只有纯文本改写才适合前后抽样比对格式；删段、删符等结构类动作段落索引会变。
+    const TEXT_FORMAT_ACTIONS = /^(removeAllSpaces|removeParagraphLeadingSpaces|punctuationToChinese|punctuationToEnglish)$/
+
     function removeXmlNode(node) {
         try {
             if (node && node.parentNode) node.parentNode.removeChild(node)
@@ -209,7 +212,8 @@
             if (text) continue
             const breaks = xml.descendants(paragraph, 'br')
             const tabs = xml.descendants(paragraph, 'tab')
-            if (breaks.length || tabs.length) continue
+            const crs = xml.descendants(paragraph, 'cr')
+            if (breaks.length || tabs.length || crs.length) continue
             // 空段落可能承载分节符、图片、书签、批注锚点等，删段前必须排除
             if (paragraphHasProtectedContent(xml, paragraph)) continue
             removeXmlNode(paragraph)
@@ -224,6 +228,17 @@
         const text = xml.paragraphText(paragraph).replace(/[\s\u3000\r\u0007]/g, '')
         if (text) return true
         if (paragraphHasProtectedContent(xml, paragraph)) return true
+        // 手动换行、分栏符、制表符和回车符本身占可见位置，不能把承载它们的段落当空段删掉；
+        // 分页符由 removeBlankPagesXml 自己处理，不能在这里当成正文内容。
+        const breaks = xml.descendants(paragraph, 'br')
+        for (let i = 0; i < breaks.length; i++) {
+            if (xml.getAttr(breaks[i], 'type') !== 'page') return true
+        }
+        const tabs = xml.descendants(paragraph, 'tab')
+        for (let i = 0; i < tabs.length; i++) {
+            if (!xml.isTabStop(tabs[i])) return true
+        }
+        if (xml.descendants(paragraph, 'cr').length) return true
         // 域、修订内容即使没有可见文字也不能跟着空段落删掉
         const nodes = ['fldChar', 'instrText', 'fldSimple', 'ins', 'del', 'moveFrom', 'moveTo']
         for (let i = 0; i < nodes.length; i++) {
@@ -400,6 +415,17 @@
         let count = 0
         for (let i = breaks.length - 1; i >= 0; i--) {
             if (xml.getAttr(breaks[i], 'type') !== 'page') continue
+            // 与 COM 的 ^m 保持一致：只查主正文，文本框和嵌套段落里的分页符不动。
+            // 文本框里的段落会形成“外层 p + 内层 p”，这里按最近段落之外是否还有祖先段落判断。
+            if (xml.isInTextBox(breaks[i])) continue
+            let parent = breaks[i].parentNode
+            let paragraphDepth = 0
+            while (parent && parent !== session.documentNode) {
+                if (parent.nodeType === 1 && xml.localName(parent) === 'p') paragraphDepth++
+                if (paragraphDepth > 1) break
+                parent = parent.parentNode
+            }
+            if (paragraphDepth > 1) continue
             removeXmlNode(breaks[i])
             count++
         }
@@ -421,8 +447,100 @@
         return count
     }
 
+    // 按段落拼出可编辑文本，同时记录每个 w:t 的区间。用于判断标点候选是否跨 run：
+    // transformText 只逐 w:t 处理，跨 run 的 ".", "——", "……" 需要回退 COM Find 才能看到。
+    function editableRunModel(xml, paragraph) {
+        let text = ''
+        const spans = []
+        function visit(node) {
+            if (!node || node.nodeType !== 1) return
+            if (xml.isInTextBox(node)) return
+            const name = xml.localName(node)
+            if (name === 'txbxContent' || name === 'ins' || name === 'del' ||
+                name === 'moveFrom' || name === 'moveTo' || name === 'fldSimple') return
+            if (name === 't') {
+                const value = node.textContent || ''
+                if (value) spans.push({ start: text.length, end: text.length + value.length })
+                text += value
+                return
+            }
+            if (name === 'tab') {
+                if (!xml.isTabStop(node)) text += '\t'
+                return
+            }
+            if (name === 'br' || name === 'cr') {
+                text += '\n'
+                return
+            }
+            if (name === 'noBreakHyphen') {
+                text += '-'
+                return
+            }
+            for (let i = 0; i < node.childNodes.length; i++) visit(node.childNodes[i])
+        }
+        visit(paragraph)
+        return { text: text, spans: spans }
+    }
+
+    function sameRunSegment(owner, start, end) {
+        if (start < 0 || end > owner.length || start >= end) return false
+        const segment = owner[start]
+        if (segment < 0) return false
+        for (let i = start + 1; i < end; i++) {
+            if (owner[i] !== segment) return false
+        }
+        return true
+    }
+
+    function modelHasCrossRunPunctuation(model, kind) {
+        const owner = []
+        for (let i = 0; i < model.text.length; i++) owner.push(-1)
+        model.spans.forEach(function (span, index) {
+            for (let i = span.start; i < span.end; i++) owner[i] = index
+        })
+        if (kind === 'chinese') {
+            // 与 XML 里的 ([^0-9])\.([^0-9]) 对齐，但段末句点也要考虑：COM 的通配符
+            // 能把“完成.”（跨 run 或句末）换成“完成。”，XML 逐 w:t 看不到。
+            for (let i = 0; i < model.text.length; i++) {
+                if (model.text.charAt(i) !== '.') continue
+                if (i === 0) continue
+                const before = model.text.charAt(i - 1)
+                const after = i + 1 < model.text.length ? model.text.charAt(i + 1) : ''
+                if (before >= '0' && before <= '9') continue
+                if (after && after >= '0' && after <= '9') continue
+                if (i + 1 >= model.text.length || !sameRunSegment(owner, i - 1, i + 2)) return true
+            }
+            return false
+        }
+        const pairs = ['——', '……']
+        for (let p = 0; p < pairs.length; p++) {
+            const needle = pairs[p]
+            let index = model.text.indexOf(needle)
+            while (index >= 0) {
+                if (!sameRunSegment(owner, index, index + needle.length)) return true
+                index = model.text.indexOf(needle, index + 1)
+            }
+        }
+        return false
+    }
+
+    function sessionHasCrossRunPunctuation(session, kind) {
+        const xml = global.GwDocXml
+        const paragraphs = xml.paragraphs(session, true)
+        for (let i = 0; i < paragraphs.length; i++) {
+            const paragraph = paragraphs[i]
+            if (!paragraph) continue
+            const model = editableRunModel(xml, paragraph)
+            if (!model.text) continue
+            if (modelHasCrossRunPunctuation(model, kind)) return true
+        }
+        // transformText 也会处理主文档里的文本框之外的 w:t；表格已包含在 paragraphs 中
+        return false
+    }
+
     function punctuationToChineseXml(session) {
         const xml = global.GwDocXml
+        if (sessionHasCrossRunPunctuation(session, 'chinese')) return null
         const pairs = [
             [',', '，'], [';', '；'], [':', '：'], ['?', '？'], ['!', '！'],
             ['~', '～'], ['(', '（'], [')', '）'], ['[', '［'], [']', '］']
@@ -456,6 +574,7 @@
 
     function punctuationToEnglishXmlBatch(session) {
         const xml = global.GwDocXml
+        if (sessionHasCrossRunPunctuation(session, 'english')) return null
         const pairs = [
             ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
             ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
@@ -505,7 +624,7 @@
             const expected = xml.fullText(session.documentNode)
             xml.markDirty(session)
             // 文本类单项不改段落格式；结构类（删空行/分页符/超链接）段落索引会变，不抽样
-            const formatSample = /^(removeAllSpaces|removeParagraphLeadingSpaces|punctuationToChinese|punctuationToEnglish)$/.test(actionName) ? 5 : 0
+            const formatSample = TEXT_FORMAT_ACTIONS.test(actionName) ? 5 : 0
             api.withUndo(undoName, function () {
                 xml.write(session, expected, { formatSample: formatSample })
             })
@@ -551,8 +670,9 @@
             }
             const expected = xml.fullText(session.documentNode)
             xml.markDirty(session)
+            const textOnly = actions.every(function (name) { return TEXT_FORMAT_ACTIONS.test(name) })
             api.withUndo('批量清理', function () {
-                xml.write(session, expected)
+                xml.write(session, expected, { formatSample: textOnly ? 5 : 0 })
             })
             const totalMs = Date.now() - started
             if (api.perfLog) api.perfLog('清理向导', totalMs, actions.length + '项 XML')
@@ -568,8 +688,8 @@
     function parseCustomRules(text) {
         return String(text || '')
             .split(/\r?\n/)
-            .map(function (line) { return line.trim() })
-            .filter(function (line) { return line && line.indexOf('=>') > 0 })
+            .map(function (line) { return line.replace(/^\s+/, '') })
+            .filter(function (line) { return line.trim() && line.indexOf('=>') > 0 })
             .map(function (line) {
                 const index = line.indexOf('=>')
                 let find = line.substring(0, index).trim()
@@ -578,10 +698,15 @@
                 return {
                     wildcard: wildcard,
                     find: find,
-                    replace: line.substring(index + 2).trim()
+                    replace: parseReplace(line.substring(index + 2))
                 }
             })
             .filter(function (rule) { return rule.find.length > 0 })
+    }
+
+    // 规则写成 “查找 => 替换”，分隔符后只吃掉一个空格，其余空格属于替换内容
+    function parseReplace(raw) {
+        return raw.charAt(0) === ' ' ? raw.substring(1) : raw
     }
 
     function hasSelectionOrConfirm(title) {
@@ -804,11 +929,12 @@
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
         const target = selectionOnly ? selection.Range : api.getDocument().Content
-        let text = ''
-        try { text = target.Text } catch (e) { }
         let hits = 0
         bulk('自定义替换', function () {
             rules.forEach(function (rule) {
+                // 每条规则前重读当前文本，上一条替换产生的新文本（A=>B、B=>C）才能接上
+                let text = ''
+                try { text = target.Text } catch (e) { }
                 if (!rule.wildcard && text && rule.find && text.indexOf(rule.find) < 0) return
                 if (wordReplace(rule.wildcard, rule.find, rule.replace, selectionOnly)) hits++
             })
@@ -850,20 +976,23 @@
                 if (paragraph.Range.InlineShapes.Count > 0) break
                 const text = paragraph.Range.Text
                 if (text.replace(/[\s\r\u0007\u3000]/g, '')) break
-                if (text.indexOf('\f') >= 0) break
+                if (/[\f\v\t]/.test(text)) break
                 paragraph.Range.Delete()
             }
         })
     }
 
     function removeParagraphLeadingSpaces() {
+        const selection = api.getSelection()
+        const selectionOnly = api.hasSelection(selection)
         const xmlCount = runXmlSingle('removeParagraphLeadingSpaces', '删除段前空格')
         if (xmlCount !== null) return
 
         const doc = api.getDocument()
 
         bulk('删除段前空格', function () {
-            const paragraphs = doc.Paragraphs
+            // 选中时只处理选区覆盖的段落，不能退化成全文
+            const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
             for (let i = paragraphs.Count; i >= 1; i--) {
                 const paragraph = paragraphs.Item(i)
                 const text = paragraph.Range.Text
@@ -938,22 +1067,9 @@
             for (let s = shapes.Count; s >= 1; s--) {
                 try {
                     const shape = shapes.Item(s)
-                    // WPS 把 Header.Shapes.AddPicture 的图形写进正文 XML，
-                    // 且 COM 不暴露页眉归属（header.Shapes 恒为 0）。这里只兜底
-                    // “首段锚点 + 图片 + 左上角 0,0 + 锚点故事长度≤2”的组合：
-                    // 页眉图形的锚点只覆盖一个段落标记，正文首段图片会带上段落文字。
-                    let anchorStart = -1
-                    let anchorEnd = -1
-                    let anchorLength = -1
-                    try {
-                        anchorStart = shape.Anchor.Start
-                        anchorEnd = shape.Anchor.End
-                        anchorLength = shape.Anchor.StoryLength
-                    } catch (e) { }
-                    const headerLike = shape.Type === 13 &&
-                        shape.Top === 0 && shape.Left === 0 &&
-                        anchorStart === 0 && anchorEnd <= 1 && anchorLength <= 2
-                    if (ids[String(shape.ID)] || headerLike) {
+                    // 只按 WordOpenXML 里页眉部件的 wp:docPr id 删；
+                    // 不能靠“锚点在首段/左上角 0,0”猜，正文首段的浮动图片也会命中。
+                    if (ids[String(shape.ID)]) {
                         shape.Delete()
                         count++
                     }
@@ -1051,6 +1167,110 @@
         return edits
     }
 
+    // Range.Text 会省略域代码/域结束符，表格单元格结束标记 '\r\x07' 两个字符只占一个位置。
+    // 从 Fields 收集被隐藏的文档位置，再按 Range.Text 逐字符推进，得到每个文本边界对应的真实位置。
+    function fieldHiddenIntervals(doc) {
+        const intervals = []
+        let fields = null
+        let count = 0
+        try {
+            fields = doc.Fields
+            count = fields ? fields.Count : 0
+        } catch (e) {
+            return null
+        }
+        for (let i = 1; i <= count; i++) {
+            try {
+                const field = fields.Item(i)
+                const code = field.Code
+                const result = field.Result
+                const codeStart = code.Start
+                const resultStart = result.Start
+                const resultEnd = result.End
+                if (resultStart > codeStart) {
+                    // 域起始符、域代码、域结果分隔符
+                    intervals.push({ start: codeStart - 1, end: resultStart, head: true })
+                }
+                if (resultEnd >= 0) {
+                    // 域结束符
+                    intervals.push({ start: resultEnd, end: resultEnd + 1, head: false })
+                }
+            } catch (e) { }
+        }
+        intervals.sort(function (a, b) {
+            return a.start - b.start || (a.head === b.head ? 0 : (a.head ? -1 : 1))
+        })
+        return intervals
+    }
+
+    function rangeTextBoundaries(doc, range) {
+        const text = String(range.Text == null ? '' : range.Text)
+        const end = range.End
+        if (typeof end !== 'number') return null
+        const intervals = fieldHiddenIntervals(doc)
+        if (intervals === null) return null
+        const start = range.Start
+        const boundaries = new Array(text.length + 1)
+        const starts = new Array(text.length)
+        let pos = start
+        let intervalIndex = 0
+
+        function skipDone() {
+            while (intervalIndex < intervals.length && intervals[intervalIndex].end <= pos) intervalIndex++
+        }
+
+        let i = 0
+        while (i < text.length) {
+            skipDone()
+            let boundary = pos
+            while (intervalIndex < intervals.length &&
+                intervals[intervalIndex].start <= pos && pos < intervals[intervalIndex].end) {
+                const interval = intervals[intervalIndex]
+                if (interval.head && pos === interval.start) {
+                    // 域结果首字符的插入/删除边界必须停在域起始符之前，不能改到域结果内部
+                    boundary = interval.start
+                }
+                pos = interval.end
+                intervalIndex++
+                skipDone()
+                if (!interval.head) boundary = pos
+            }
+            if (pos < start || pos >= end) return null
+            boundaries[i] = boundary
+            starts[i] = pos
+            const ch = text.charAt(i)
+            if (ch === '\r' && text.charAt(i + 1) === '\x07') {
+                boundaries[i + 1] = boundary
+                starts[i + 1] = pos
+                pos += 1
+                i += 2
+                continue
+            }
+            pos += 1
+            i += 1
+        }
+        skipDone()
+        while (intervalIndex < intervals.length &&
+            intervals[intervalIndex].start <= pos && pos < intervals[intervalIndex].end) {
+            pos = intervals[intervalIndex].end
+            intervalIndex++
+            skipDone()
+        }
+        if (pos !== end) return null
+        boundaries[text.length] = end
+        return { text: text, starts: starts, boundaries: boundaries }
+    }
+
+    function targetTextModel(doc, range) {
+        const model = rangeTextBoundaries(doc, range)
+        if (model) return model
+        // 无 End/Fields 的简化测试环境保持旧的“起点 + 下标”语义
+        const text = String(range.Text == null ? '' : range.Text)
+        const boundaries = new Array(text.length + 1)
+        for (let i = 0; i <= text.length; i++) boundaries[i] = range.Start + i
+        return { text: text, starts: boundaries.slice(0, text.length), boundaries: boundaries }
+    }
+
     function addSpaceBetweenChineseAndLatin() {
         const selection = api.getSelection()
         const selectionOnly = api.hasSelection(selection)
@@ -1062,8 +1282,8 @@
 
         const doc = api.getDocument()
         const range = selectionOnly ? selection.Range : doc.Content
-        const start = range.Start
-        const text = range.Text
+        const model = targetTextModel(doc, range)
+        const text = model.text
 
         const positions = []
         for (let i = 0; i < text.length - 1; i++) {
@@ -1071,7 +1291,7 @@
             const next = text.charAt(i + 1)
             if ((isChineseChar(current) && isLatinChar(next)) ||
                 (isLatinChar(current) && isChineseChar(next))) {
-                positions.push(i + 1)
+                positions.push(model.boundaries[i + 1])
             }
         }
         if (!positions.length) {
@@ -1081,8 +1301,9 @@
 
         function replace(ctx) {
             bulk('中英文之间加空格', function () {
-                for (let i = positions.length - 1; i >= 0; i--) {
-                    doc.Range(start + positions[i], start + positions[i]).Text = ' '
+                positions.sort(function (a, b) { return b - a })
+                for (let i = 0; i < positions.length; i++) {
+                    doc.Range(positions[i], positions[i]).Text = ' '
                 }
             })
             return { summary: '已添加 ' + positions.length + ' 处空格' }
@@ -1103,8 +1324,8 @@
 
         const doc = api.getDocument()
         const range = selectionOnly ? selection.Range : doc.Content
-        const start = range.Start
-        const text = range.Text
+        const model = targetTextModel(doc, range)
+        const text = model.text
 
         const ranges = []
         for (let i = 1; i < text.length - 1; i++) {
@@ -1116,7 +1337,7 @@
             const next = text.charAt(end)
             if ((isChineseChar(prev) && isLatinChar(next)) ||
                 (isLatinChar(prev) && isChineseChar(next))) {
-                ranges.push([i, end])
+                ranges.push([model.boundaries[i], model.boundaries[end]])
             }
             i = end - 1
         }
@@ -1127,8 +1348,9 @@
 
         function replace(ctx) {
             bulk('中英文之间去空格', function () {
-                for (let i = ranges.length - 1; i >= 0; i--) {
-                    doc.Range(start + ranges[i][0], start + ranges[i][1]).Text = ''
+                ranges.sort(function (a, b) { return b[0] - a[0] })
+                for (let i = 0; i < ranges.length; i++) {
+                    doc.Range(ranges[i][0], ranges[i][1]).Text = ''
                 }
             })
             return { summary: '已删除 ' + ranges.length + ' 处空格' }
@@ -1144,6 +1366,7 @@
         try {
             session = global.GwDocXml.open()
             if (global.GwDocXml.hasRiskyMarkup(session, { allowComments: true, allowDrawings: true })) return null
+            if (sessionHasCrossRunPunctuation(session, 'english')) return null
             const pairs = [
                 ['，', ','], ['。', '.'], ['；', ';'], ['：', ':'], ['？', '?'], ['！', '!'],
                 ['（', '('], ['）', ')'], ['【', '['], ['】', ']'], ['［', '['], ['］', ']'],
