@@ -324,6 +324,35 @@
         return cache
     }
 
+    function mergePatch(target, changes) {
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return target
+        Object.keys(changes).forEach(function (key) {
+            const value = changes[key]
+            if (value === undefined) return
+            const current = target[key]
+            if (value && typeof value === 'object' && !Array.isArray(value) &&
+                current && typeof current === 'object' && !Array.isArray(current)) {
+                mergePatch(current, value)
+                return
+            }
+            target[key] = clone(value)
+        })
+        return target
+    }
+
+    // 按字段合并写入：先读最新设置，只覆盖 patch 给出的字段，避免并发窗口的改动被旧快照覆盖
+    function patch(changes) {
+        const data = load()
+        const previousActive = data.activeTemplateId
+        mergePatch(data, changes)
+        if (data.activeTemplateId !== previousActive) {
+            const active = findTemplate(data.templates, data.activeTemplateId)
+            if (active) applyTemplate(data, active)
+            else data.activeTemplateId = previousActive
+        }
+        return save(data)
+    }
+
     function revision() {
         try { return localStorage.getItem(REV_KEY) || '' } catch (e) { return '' }
     }
@@ -410,6 +439,7 @@
         BUILTIN_REPLACE_RULES: BUILTIN_REPLACE_RULES,
         get: get,
         save: save,
+        patch: patch,
         revision: revision,
         getTemplates: getTemplates,
         getActiveTemplateId: getActiveTemplateId,

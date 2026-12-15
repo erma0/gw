@@ -120,9 +120,11 @@
             return
         }
         setError('')
-        settings.replaceRules = lines
-        settings.replaceRulesMigrated = true
-        GwSettings.save(settings)
+        // 只写替换规则，避免旧快照覆盖其他窗口的修改
+        GwSettings.patch({
+            replaceRules: lines,
+            replaceRulesMigrated: true
+        })
         dirty = false
 
         let result = null

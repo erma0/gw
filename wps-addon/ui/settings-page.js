@@ -212,7 +212,15 @@
         const numberChanged = result.general.numberFont !== original.general.numberFont
         const pageNumberChanged = result.page.pageNumberMode !== original.page.pageNumberMode
 
-        GwSettings.save(result)
+        // 只写页面、字体和西文字体，避免旧快照覆盖其他窗口的修改
+        GwSettings.patch({
+            page: result.page,
+            fonts: result.fonts,
+            general: {
+                latinFont: result.general.latinFont,
+                numberFont: result.general.numberFont
+            }
+        })
         try {
             if (layoutChanged) GwLayout.applyPageSetup()
             else {

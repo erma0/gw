@@ -64,14 +64,18 @@
         }
         showError('')
         const scale = Number($('imageScale').value)
-        settings.general.speakRate = rate
-        settings.general.speakVoice = $('speakVoice').value || ''
-        settings.general.imageScale = isNaN(scale) ? 0 : scale
-        settings.general.imageFormat = $('imageFormat').value === 'jpg' ? 'jpg' : 'png'
-        settings.general.redHeaderNumber = $('redHeaderNumber').checked
-        settings.rulesIncludeTables = $('rulesIncludeTables').checked
-        settings.general.autoCheckUpdate = $('autoCheckUpdate').checked
-        GwSettings.save(settings)
+        // 只写本页负责的字段，避免旧快照覆盖其他窗口的修改
+        GwSettings.patch({
+            general: {
+                speakRate: rate,
+                speakVoice: $('speakVoice').value || '',
+                imageScale: isNaN(scale) ? 0 : scale,
+                imageFormat: $('imageFormat').value === 'jpg' ? 'jpg' : 'png',
+                redHeaderNumber: $('redHeaderNumber').checked,
+                autoCheckUpdate: $('autoCheckUpdate').checked
+            },
+            rulesIncludeTables: $('rulesIncludeTables').checked
+        })
         dirty = false
         window.close()
     }
