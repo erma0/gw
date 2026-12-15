@@ -56,15 +56,17 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 
 | 路径 | 作用 |
 | --- | --- |
-| `main.js` | 按顺序加载 settings、api、update、docxml、rules、commands、ribbon |
+| `main.js` | 按顺序加载 settings、api、update、text、docxml、rules、commands、ribbon |
 | `ribbon.xml` | 功能区声明，回调统一走 `OnAction` |
 | `js/ribbon.js` | 按钮分发、图标映射 |
 | `js/api.js` | Application / Document / Selection 封装、Undo、字体、路径、错误与提示 |
 | `js/update.js` | GitHub Release 检查、版本比较、启动静默检查和手动检查 |
-| `js/settings.js` | 唯一设置入口，localStorage |
+| `js/settings.js` | 唯一设置入口，localStorage；`patch()` 按字段合并保存 |
+| `js/text.js` | 公共文本判断：中文语境与歧义标点（引号字体修复与 XML 快路径共用） |
 | `js/docxml.js` | XML 快路径：直接读写 `document.xml`，带结构校验和回退 |
 | `js/rules.js` | 规则化自动排版、默认规则、规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
+| `js/commands/quote-font.js` | 中文引号字体修复：XML 补 `w:hint="eastAsia"`，回退 COM 逐字符处理 |
 | `js/proofread.js` | 校对规则扫描、AI 结果解析、冲突合并、增量重算 |
 | `js/ai.js` | AI 渠道协议、请求重试、模型列表与连通性测试 |
 | `js/data/proof-words.js` | 校对词表与标点 / 格式规则 |
@@ -109,7 +111,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 - 长列表放独立弹窗，Ribbon 只留入口，避免菜单过长。
 - 所有文档修改包在 `GwApi.withUndo(name, fn)` 里。
 - 破坏性操作先 `confirm`；文本规范类（中英文空格、标点、括号）未选中时直接处理全文，不再弹确认。
-- 设置统一走 `GwSettings.get()` / `GwSettings.save()`，不新增零散 localStorage key。
+- 设置统一走 `GwSettings.get()` / `GwSettings.save()` / `GwSettings.patch()`，不新增零散 localStorage key；弹窗保存只 `patch()` 本页字段，模板相关保存带 `activeTemplateId` 防止写到切换后的模板。
 - 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致，`tests/update.test.js` 会校验；仓库地址变更时同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。
 - 加载项标识为 `xkl-gw-wps`，早期测试版曾用 `xkl-gw-addon`；两者互不覆盖，可同时安装，安装器只清理同名旧版本。
 - 对外名称统一为「小恐龙公文排版助手 WPS 专版」，选项卡用「公文助手」；README 和安装页注明基于原项目二次开发，非官方发布。
@@ -123,6 +125,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 - 标题同时兼容自动编号（多级列表）和手工编号；文件标题居中，一至四级标题首行缩进 2 字符。
 - 上游 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
 - 改动涉及 XML 快路径时，必须保留写回前的结构校验和失败回退；新增场景同步补 `tests/xml-regression.test.js`。
+- 测试按模块归并到 `tests/` 现有文件，重复场景合并去重，不保留 `*-fix.test.js` 之类的临时测试文件。
 
 ### 图标
 
