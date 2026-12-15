@@ -318,7 +318,8 @@
     function isCaptionCandidate(text) {
         if (!text || text.length > CAPTION_MAX_LENGTH) return false
         if (!CAPTION_PATTERN.test(text)) return false
-        return !/[。；;！!？?]$/.test(text)
+        // 句号、冒号结尾的多是正文引导语（“图1为……，说明如下：”），不当图注
+        return !/[。；;！!？?：:]$/.test(text)
     }
 
     function isTitleCandidate(info) {
