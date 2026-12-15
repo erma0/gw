@@ -175,9 +175,12 @@
             const alignment = format.alignment
             paragraph.Alignment = alignment >= 0 && alignment <= 3 ? alignment : 3
         }
-        if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {
+        if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
+            typeof format.leftIndent === 'number') {
             try {
-                paragraph.CharacterUnitLeftIndent = 0
+                paragraph.CharacterUnitLeftIndent = typeof format.leftIndent === 'number'
+                    ? Math.max(0, format.leftIndent)
+                    : 0
                 paragraph.LeftIndent = 0
             } catch (e) { }
         }
@@ -185,6 +188,12 @@
             paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
             if (format.firstLineIndent === 0) {
                 try { paragraph.FirstLineIndent = 0 } catch (e) { }
+            }
+        }
+        if (typeof format.pageBreakBefore === 'boolean') {
+            const value = format.pageBreakBefore ? -1 : 0
+            try { paragraph.PageBreakBefore = value } catch (e) {
+                try { paragraph.Format.PageBreakBefore = value } catch (err) { }
             }
         }
         if (typeof format.outlineLevel === 'number') {
@@ -287,26 +296,42 @@
         return true
     }
 
+    // 以全角字符为 1 列估算前缀宽度，供多附件说明续行对齐
+    function displayWidthChars(text) {
+        let width = 0
+        for (let i = 0; i < text.length; i++) {
+            width += text.charCodeAt(i) >= 0x2E80 ? 1 : 0.5
+        }
+        return Math.ceil(width)
+    }
+
     function createAttachmentTracker() {
         const state = {
             noteSeen: false,
             noteActive: false,
             inAttachment: false,
-            expectTitle: false
+            expectTitle: false,
+            blankSeen: false,
+            missingTitleBlank: false,
+            notePrefixWidth: 3
         }
         // 传入段落纯文本（可为空串），返回本段应走的附件上下文类型；null 表示按普通规则处理
         function observe(rawText) {
             const text = String(rawText == null ? '' : rawText).trim()
             if (!text) {
                 state.noteActive = false
-                return state.expectTitle ? 'attachmentBlank' : null
+                if (!state.expectTitle) return null
+                state.blankSeen = true
+                return 'attachmentBlank'
             }
             if (state.noteActive) {
-                if (ATTACHMENT_ITEM_PATTERN.test(text)) return 'attachmentNote'
+                if (ATTACHMENT_ITEM_PATTERN.test(text)) return 'attachmentNoteItem'
                 state.noteActive = false
             }
             if (!state.noteSeen && ATTACHMENT_NOTE_PATTERN.test(text) &&
                 text.length <= 120 && text.indexOf('。') < 0) {
+                const prefix = text.match(/^(附件\s*[：:]\s*)/)
+                state.notePrefixWidth = displayWidthChars(prefix ? prefix[1] : '附件：')
                 state.noteSeen = true
                 state.noteActive = true
                 return 'attachmentNote'
@@ -314,10 +339,13 @@
             if (state.noteSeen && ATTACHMENT_LABEL_PATTERN.test(text)) {
                 state.inAttachment = true
                 state.expectTitle = true
+                state.blankSeen = false
+                state.missingTitleBlank = false
                 return 'attachmentLabel'
             }
             if (state.expectTitle) {
                 state.expectTitle = false
+                state.missingTitleBlank = !state.blankSeen
                 return isAttachmentTitleCandidate(text) ? 'attachmentTitle' : null
             }
             return null
@@ -329,8 +357,9 @@
         let matched = null
 
         if (contextKind) {
+            const contextKey = contextKind === 'attachmentNoteItem' ? 'attachmentNote' : contextKind
             matched = rules.find(function (rule) {
-                return rule.matchType === 'context' && rule.context === contextKind
+                return rule.matchType === 'context' && rule.context === contextKey
             })
         }
         if (!matched && !selectionOnly && isFirstContent) {
@@ -378,6 +407,68 @@
             } catch (e) { }
         }
         return true
+    }
+
+    // 多附件说明续行：左缩进到上一行“附件：”之后的序号位置，首行不再额外缩进
+    function withAttachmentItemIndent(rule, tracker) {
+        const base = Number(rule.paragraph && rule.paragraph.firstLineIndent) || 0
+        const prefix = tracker && tracker.state ? Number(tracker.state.notePrefixWidth) || 3 : 3
+        return Object.assign({}, rule, {
+            paragraph: Object.assign({}, rule.paragraph, {
+                firstLineIndent: 0,
+                leftIndent: base + prefix
+            })
+        })
+    }
+
+    function isTruthyPageBreak(value) {
+        return !!value && value !== 0 && value !== 9999999
+    }
+
+    function rangeHasPageBreakCom(paragraph) {
+        try {
+            return String(paragraph.Range.Text || '').indexOf('\f') >= 0
+        } catch (e) {
+            return false
+        }
+    }
+
+    // COM 路径：附件标识是否已在页首；不在页首才补段落“段前分页”
+    function attachmentNeedsPageBreakCom(paragraphs, index) {
+        if (index <= 1) return false
+        let current = null
+        try { current = paragraphs.Item(index) } catch (e) { return false }
+        if (!current) return false
+        if (isTruthyPageBreak(current.Format && current.Format.PageBreakBefore)) return false
+        if (rangeHasPageBreakCom(current)) return false
+        for (let j = index - 1; j >= 1; j--) {
+            let prev = null
+            try { prev = paragraphs.Item(j) } catch (e) { break }
+            if (!prev) break
+            const raw = String((prev.Range && prev.Range.Text) || '')
+            const text = raw.replace(/[\r\u0007\f]/g, '').trim()
+            if (text) return raw.indexOf('\f') < 0
+            if (isTruthyPageBreak(prev.Format && prev.Format.PageBreakBefore)) return false
+            if (raw.indexOf('\f') >= 0) return false
+        }
+        return false
+    }
+
+    // XML 路径：与 COM 同口径判断附件标识前是否有分页/分节（或段前分页）
+    function attachmentNeedsPageBreakXml(paragraphs, index) {
+        const xml = global.GwDocXml
+        if (!xml || index <= 0) return false
+        const current = paragraphs[index]
+        if (!current) return false
+        if (xml.hasPageBreakBefore(current) || xml.hasPageBreak(current)) return false
+        for (let j = index - 1; j >= 0; j--) {
+            const prev = paragraphs[j]
+            if (!prev) break
+            const text = xml.paragraphText(prev).replace(/[\r\u0007]/g, '').trim()
+            if (text) return !xml.hasPageBreak(prev)
+            if (xml.hasPageBreakBefore(prev) || xml.hasPageBreak(prev)) return false
+        }
+        return false
     }
 
     function isWholeDocument(selection, doc) {
@@ -886,6 +977,7 @@
             let done = 0
             const attachmentTracker = createAttachmentTracker()
             const blankRule = getAttachmentBlankRule(rules)
+            const insertedNodes = []
             const applyStarted = Date.now()
             for (let i = 0; i < paragraphs.length; i++) {
                 if (shouldCancel && (i === 0 || i % 200 === 0) && shouldCancel()) {
@@ -926,6 +1018,25 @@
                 if (!matched) continue
                 counts[matched.name] = (counts[matched.name] || 0) + 1
 
+                let effectiveRule = matched
+                if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
+                    effectiveRule = withAttachmentItemIndent(matched, attachmentTracker)
+                } else if (matched.id === 'attachmentLabel' &&
+                    attachmentNeedsPageBreakXml(paragraphs, i)) {
+                    effectiveRule = Object.assign({}, matched, {
+                        paragraph: Object.assign({}, matched.paragraph, { pageBreakBefore: true })
+                    })
+                } else if (matched.id === 'attachmentTitle' &&
+                    attachmentTracker.state.missingTitleBlank && blankRule) {
+                    const blank = global.GwDocXml.insertBlankParagraphBefore(paragraph)
+                    if (blank) {
+                        global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
+                            false, latinFont, false)
+                        insertedNodes.push(blank)
+                        session.dirty = true
+                    }
+                }
+
                 const autoNumber = matched.autoNumber === undefined
                     ? settings.rulesAutoNumber
                     : matched.autoNumber !== false
@@ -934,7 +1045,7 @@
                     if (!alreadyNumbered) return fallback('need-auto-number')
                     if (info.listString && gwIndex !== undefined && wpsIndex[gwIndex]) {
                         numberTargets.push({
-                            index: wpsIndex[gwIndex],
+                            index: wpsIndex[gwIndex] + insertedNodes.length,
                             level: Number(matched.id.slice(-1))
                         })
                     }
@@ -942,7 +1053,7 @@
 
                 const applied = global.GwDocXml.applyParagraph(
                     paragraph,
-                    matched,
+                    effectiveRule,
                     resolveFont(matched),
                     false,
                     latinFont,
@@ -957,9 +1068,12 @@
 
             const applyMs = Date.now() - applyStarted
             const modelText = global.GwDocXml.fullText(session.documentNode)
-            if (session.textBefore !== modelText) {
+            const compareText = insertedNodes.length
+                ? global.GwDocXml.fullText(session.documentNode, insertedNodes)
+                : modelText
+            if (session.textBefore !== compareText) {
                 const before = session.textBefore
-                const after = modelText
+                const after = compareText
                 const afterList = global.GwDocXml.paragraphs(session, includeTables)
                 const sample = afterList.slice(0, 3).map(function (p) {
                     return global.GwDocXml.paragraphText(p).slice(0, 20)
@@ -983,7 +1097,7 @@
             if (onProgress) onProgress(paragraphs.length, paragraphs.length, '正在写回文档…')
             const writeStarted = Date.now()
             await api.withUndoAsync('规则化排版', async function () {
-                global.GwDocXml.write(session, undefined, {
+                global.GwDocXml.write(session, insertedNodes.length ? modelText : undefined, {
                     allowTrackChanges: trackPolicy === 'keep'
                 })
                 // XML 写回后再同步自动编号字体，避免编号仍沿用旧字体
@@ -1034,7 +1148,7 @@
 
         const app = api.getApp()
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
-        const total = paragraphs.Count
+        let total = paragraphs.Count
         const settings = GwSettings.get()
         const includeTables = settings.rulesIncludeTables === true
         const counts = {}
@@ -1128,7 +1242,7 @@
                         }
                     }
 
-                    const paragraph = paragraphs.Item(i)
+                    let paragraph = paragraphs.Item(i)
                     if (!paragraph) continue
 
                     let inTable = false
@@ -1153,6 +1267,30 @@
                     counts[matched.name] = (counts[matched.name] || 0) + 1
                     formatted = true
 
+                    let effective = matched
+                    if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
+                        effective = withAttachmentItemIndent(matched, attachmentTracker)
+                    } else if (matched.id === 'attachmentLabel' &&
+                        attachmentNeedsPageBreakCom(paragraphs, i)) {
+                        effective = Object.assign({}, matched, {
+                            paragraph: Object.assign({}, matched.paragraph, { pageBreakBefore: true })
+                        })
+                    } else if (matched.id === 'attachmentTitle' &&
+                        attachmentTracker.state.missingTitleBlank && blankRule && i > 1) {
+                        let inserted = false
+                        try {
+                            paragraphs.Item(i - 1).Range.InsertParagraphAfter()
+                            inserted = true
+                        } catch (e) { }
+                        if (inserted) {
+                            total += 1
+                            paragraph = paragraphs.Item(i + 1)
+                            const blankParagraph = paragraphs.Item(i)
+                            if (isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
+                            i += 1
+                        }
+                    }
+
                     if (matched.id === 'title') {
                         try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
                     }
@@ -1163,18 +1301,18 @@
                     if (autoNumber && /^title[1-4]$/.test(matched.id)) {
                         const alreadyNumbered = !!info.listString || matches(matched, info.text)
                         if (alreadyNumbered) {
-                            applyRule(matched, paragraph)
+                            applyRule(effective, paragraph)
                             GwHeading.syncAutoNumberFont(paragraph, Number(matched.id.slice(-1)))
                         } else {
                             GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
-                            applyRule(matched, paragraph, true)
+                            applyRule(effective, paragraph, true)
                         }
                         try {
                             paragraph.Format.SpaceBefore = 0
                             paragraph.Format.SpaceAfter = 0
                         } catch (e) { }
                     } else {
-                        applyRule(matched, paragraph)
+                        applyRule(effective, paragraph)
                     }
                 }
             })

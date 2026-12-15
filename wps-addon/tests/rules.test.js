@@ -345,7 +345,8 @@ test('附件识别：单个附件不带序号，多个附件带序号', () => {
     assert.equal(first.id, 'attachmentNote')
     // 多附件说明的续行不能被三级标题正则抢走
     const second = run(multi, '2.第二份材料')
-    assert.deepEqual(second, { kind: 'attachmentNote', id: 'attachmentNote' })
+    assert.deepEqual(second, { kind: 'attachmentNoteItem', id: 'attachmentNote' })
+    assert.equal(multi.state.notePrefixWidth, 3, '附件：占 3 个全角字符宽度')
     assert.deepEqual(run(multi, '附件1'), { kind: 'attachmentLabel', id: 'attachmentLabel' })
     assert.deepEqual(run(multi, ''), { kind: 'attachmentBlank', id: null })
     assert.deepEqual(run(multi, '第一份材料'), { kind: 'attachmentTitle', id: 'attachmentTitle' })
@@ -367,6 +368,14 @@ test('附件识别：单个附件不带序号，多个附件带序号', () => {
     // 上下文命中的附件标题优先于三级标题正则
     assert.equal(rules.detectRule(list, paragraphInfo('1.第一份材料'), false, false, 'attachmentTitle').id,
         'attachmentTitle')
+
+    // 标识与标题之间有空行时不需要补空行；没有空行时标记缺失
+    assert.equal(single.state.missingTitleBlank, false)
+    const noBlank = rules.createAttachmentTracker()
+    assert.equal(noBlank.observe('附件：1.甲'), 'attachmentNote')
+    assert.equal(noBlank.observe('附件1'), 'attachmentLabel')
+    assert.equal(noBlank.observe('甲标题'), 'attachmentTitle')
+    assert.equal(noBlank.state.missingTitleBlank, true)
 })
 
 test('附件识别：标识后若直接是正文标题则不误当附件标题', () => {
@@ -710,12 +719,14 @@ test('一键排版：附件区按公文格式处理（多附件）', async () =>
     assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2)
     assert.equal(paragraphs[3].Range.Font.Name, '仿宋', '多附件说明续行不按三级标题排')
     assert.equal(paragraphs[3].OutlineLevel, 10)
-    assert.equal(paragraphs[3].CharacterUnitFirstLineIndent, 2)
+    assert.equal(paragraphs[3].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[3].CharacterUnitLeftIndent, 5, '续行左缩进对齐到上一行序号位置')
 
     assert.equal(paragraphs[4].Range.Font.Name, '黑体', '附件标识顶格黑体')
     assert.equal(paragraphs[4].Range.Font.Size, 16)
     assert.equal(paragraphs[4].Alignment, 0)
     assert.equal(paragraphs[4].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[4].PageBreakBefore, -1, '附件标识前无分页时补段前分页')
 
     assert.equal(paragraphs[5].Range.Font.Name, '仿宋', '标识与标题之间的空行套用正文行高')
     assert.equal(paragraphs[5].Alignment, 3)
@@ -729,8 +740,45 @@ test('一键排版：附件区按公文格式处理（多附件）', async () =>
     assert.equal(paragraphs[7].Range.Font.Name, '黑体', '附件正文里的分级标题仍按通用规则处理')
     assert.equal(paragraphs[8].Range.Font.Name, '黑体', '第二个附件标识')
     assert.equal(paragraphs[8].Alignment, 0)
+    assert.equal(paragraphs[8].PageBreakBefore, -1)
     assert.equal(paragraphs[10].Range.Font.Name, '方正小标宋简体', '第二个附件标题')
     assert.equal(paragraphs[10].Alignment, 1)
+})
+
+test('一键排版：自动补附件页分页与标题前空行', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '附件：年度工作要点',
+        '附件',
+        '年度工作要点',
+        '一、总体要求'
+    ])
+
+    assert.equal(paragraphs.length, 7, '标识与标题之间缺空行时自动补一个空段')
+    assert.equal(paragraphs[3].Range.Font.Name, '黑体')
+    assert.equal(paragraphs[3].PageBreakBefore, -1, '附件标识前无分页时自动另起一页')
+    assert.equal(paragraphs[4].Range.Font.Name, '仿宋')
+    assert.equal(paragraphs[4].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[5].Range.Font.Name, '方正小标宋简体')
+    assert.equal(paragraphs[5].Alignment, 1)
+    assert.equal(paragraphs[6].Range.Font.Name, '黑体')
+})
+
+test('一键排版：已有分页符时不再额外设置段前分页', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '附件：年度工作要点',
+        '\f',
+        '附件',
+        '',
+        '年度工作要点'
+    ])
+
+    assert.equal(paragraphs[4].Range.Font.Name, '黑体')
+    assert.equal(paragraphs[4].PageBreakBefore, undefined, '已有分页符不重复加分页')
+    assert.equal(paragraphs.length, 7)
 })
 
 test('一键排版：单个附件标识不带序号', async () => {
@@ -756,6 +804,13 @@ test('一键排版：单个附件标识不带序号', async () => {
 
 async function runComFullFormat(texts) {
     const paragraphs = texts.map(makeRuleParagraph)
+    paragraphs.forEach(function (paragraph) {
+        paragraph.Range.InsertParagraphAfter = function () {
+            const at = paragraphs.indexOf(paragraph)
+            if (at < 0) return
+            paragraphs.splice(at + 1, 0, makeRuleParagraph(''))
+        }
+    })
     const fonts = {
         title: { name: '方正小标宋简体', size: 22 },
         title1: { name: '黑体', size: 16 },

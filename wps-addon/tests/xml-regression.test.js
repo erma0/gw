@@ -1039,10 +1039,12 @@ test('附件排版：XML 快路径识别附件区并写回格式', async () => {
     assert.equal(paragraphs.length, 13)
     assert.match(paragraphs[2], /w:eastAsia="仿宋"/)
     assert.match(paragraphs[2], /w:firstLineChars="200"/)
-    assert.match(paragraphs[3], /w:firstLineChars="200"/)
+    assert.match(paragraphs[3], /w:leftChars="500"/, '多附件说明续行左缩进到上一行序号位置')
+    assert.match(paragraphs[3], /w:firstLineChars="0"/)
     assert.doesNotMatch(paragraphs[3], /w:outlineLvl w:val="2"/, '多附件说明续行不能写成三级标题')
 
     assert.match(paragraphs[5], /w:eastAsia="黑体"/)
+    assert.doesNotMatch(paragraphs[5], /<w:pageBreakBefore/, '已有分页符不重复补分页')
     assert.match(paragraphs[5], /w:sz w:val="32"/)
     assert.match(paragraphs[5], /w:jc w:val="left"/)
     assert.match(paragraphs[5], /w:firstLineChars="0"/)
@@ -1057,4 +1059,115 @@ test('附件排版：XML 快路径识别附件区并写回格式', async () => {
     assert.match(paragraphs[10], /w:eastAsia="黑体"/)
     assert.match(paragraphs[12], /w:jc w:val="center"/)
     assert.match(paragraphs[4], /w:type="page"/, '分页符原样保留')
+})
+
+test('附件排版：XML 快路径自动补分页与标题前空行', async () => {
+    const raw = documentXml(
+        p('关于印发安全生产责任清单的通知') +
+        p('正文内容。') +
+        p('附件：1.甲材料') +
+        p('2.乙材料') +
+        p('附件1') +
+        p('甲材料') +
+        p('一、正文')
+    )
+    const initialLines = ['关于印发安全生产责任清单的通知', '正文内容。', '附件：1.甲材料', '2.乙材料', '附件1', '甲材料', '一、正文']
+    const afterLines = ['关于印发安全生产责任清单的通知', '正文内容。', '附件：1.甲材料', '2.乙材料', '附件1', '', '甲材料', '一、正文']
+
+    const preSignals = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return { Content: { WordOpenXML: raw, Text: '' } } },
+            perfLog() { }
+        }
+    })
+    loadScript(preSignals, 'js/text.js')
+    loadScript(preSignals, 'js/docxml.js')
+    const pre = preSignals.GwDocXml.open()
+    const preParagraphs = pre.documentNode.getElementsByTagNameNS(W, 'p')
+    assert.equal(preSignals.GwDocXml.hasPageBreakBefore(preParagraphs[4]), false)
+    assert.equal(preSignals.GwDocXml.hasPageBreak(preParagraphs[1]), false)
+
+    let inserted = ''
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: initialLines.join('\n'),
+            InsertXML(xml) {
+                inserted = xml
+                doc.Content.Text = afterLines.join('\n')
+                doc.Paragraphs.Count = afterLines.length
+            }
+        },
+        Paragraphs: { Count: initialLines.length },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 },
+            attachmentLabel: { name: '黑体', size: 16 },
+            attachmentTitle: { name: '方正小标宋简体', size: 22 }
+        },
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: false,
+        general: { latinFont: 'Times New Roman' }
+    }
+    const selection = { Characters: { Count: 0 }, Start: 0, End: 0, Text: '' }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        GwSettings: {
+            get() { return settings },
+            save(next) { return next }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { action() },
+            applyPageSetup() { },
+            perfLog() { },
+            notify() { }
+        },
+        GwHeading: {
+            applyToRange() { },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/rules.js')
+
+    const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+
+    const paragraphs = inserted.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 8, '缺空行时自动补一段')
+    assert.match(paragraphs[3], /w:leftChars="500"/)
+    assert.match(paragraphs[4], /<w:pageBreakBefore w:val="1"\/>/)
+    assert.match(paragraphs[4], /w:eastAsia="黑体"/)
+    assert.match(paragraphs[5], /w:eastAsia="仿宋"/)
+    assert.match(paragraphs[5], /w:firstLineChars="0"/)
+    assert.match(paragraphs[6], /w:eastAsia="方正小标宋简体"/)
+    assert.match(paragraphs[6], /w:jc w:val="center"/)
+    assert.match(paragraphs[7], /w:eastAsia="黑体"/)
 })

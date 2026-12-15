@@ -293,12 +293,13 @@
         return false
     }
 
-    function fullText(documentNode) {
+    function fullText(documentNode, skipParagraphs) {
         const paragraphs = descendants(documentNode, 'p')
         const rowEnds = rowEndParagraphs(documentNode)
         const lines = []
         for (let i = 0; i < paragraphs.length; i++) {
             if (isInTextBox(paragraphs[i])) continue
+            if (skipParagraphs && skipParagraphs.indexOf(paragraphs[i]) >= 0) continue
             lines.push(paragraphText(paragraphs[i]))
             // WPS 在表格行末额外算一个空段落，文本口径也要跟着补一行
             if (rowEnds.has(paragraphs[i])) lines.push('')
@@ -918,6 +919,38 @@
         return true
     }
 
+    function hasPageBreakBefore(paragraph) {
+        const pPr = directChild(paragraph, 'pPr')
+        if (!pPr) return false
+        const flag = directChild(pPr, 'pageBreakBefore')
+        if (!flag) return false
+        const val = attr(flag, 'val')
+        return val !== '0' && val !== 'false' && val !== 'off'
+    }
+
+    // 段落里带手动分页符或非连续分节符，下一个段落会另起一页
+    function hasPageBreak(paragraph) {
+        if (!paragraph) return false
+        const breaks = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, 'br') : []
+        for (let i = 0; i < breaks.length; i++) {
+            if (attr(breaks[i], 'type') === 'page') return true
+        }
+        const sections = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, 'sectPr') : []
+        for (let i = 0; i < sections.length; i++) {
+            const types = sections[i].getElementsByTagNameNS(W_NS, 'type')
+            const type = types.length ? attr(types[0], 'val') : ''
+            if (type !== 'continuous' && type !== 'nextColumn') return true
+        }
+        return false
+    }
+
+    function insertBlankParagraphBefore(paragraph) {
+        if (!paragraph || !paragraph.parentNode) return null
+        const blank = create(paragraph, 'p')
+        paragraph.parentNode.insertBefore(blank, paragraph)
+        return blank
+    }
+
     function applyParagraph(paragraph, rule, font, paragraphOnly, latinFont, removeNumber) {
         beginChange()
         let changed = false
@@ -965,9 +998,11 @@
                     }
                 }
             }
-            if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number') {
+            if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
+                typeof format.leftIndent === 'number') {
                 const ind = upsertChild(pPr, 'ind', 23)
-                setAttr(ind, 'leftChars', '0')
+                setAttr(ind, 'leftChars', String(Math.round(
+                    typeof format.leftIndent === 'number' ? Math.max(0, format.leftIndent) * 100 : 0)))
                 setAttr(ind, 'left', '0')
                 if (typeof format.firstLineIndent === 'number') {
                     setAttr(ind, 'firstLineChars', String(Math.round(format.firstLineIndent * 100)))
@@ -984,6 +1019,10 @@
             if (typeof format.outlineLevel === 'number') {
                 const level = Math.max(0, Math.min(9, format.outlineLevel - 1))
                 setAttr(upsertChild(pPr, 'outlineLvl', 31), 'val', String(level))
+            }
+            if (typeof format.pageBreakBefore === 'boolean') {
+                const flag = upsertChild(pPr, 'pageBreakBefore', 4)
+                setAttr(flag, 'val', format.pageBreakBefore ? '1' : '0')
             }
         } finally {
             changed = endChange()
@@ -1313,6 +1352,9 @@
         complexFieldTypes: complexFieldTypes,
         applyParagraph: applyParagraph,
         canFormatBlank: canFormatBlank,
+        hasPageBreakBefore: hasPageBreakBefore,
+        hasPageBreak: hasPageBreak,
+        insertBlankParagraphBefore: insertBlankParagraphBefore,
         removeNumbering: removeNumbering,
         isInTable: isInTable,
         isInTextBox: isInTextBox,
