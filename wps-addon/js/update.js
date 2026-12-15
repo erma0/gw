@@ -4,7 +4,7 @@
     const API_URL = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/releases/latest'
     const RELEASES_URL = 'https://github.com/' + OWNER + '/' + REPO + '/releases'
     // 与 package.json 的 version 保持一致，测试会做校验。
-    const CURRENT_VERSION = '1.0.0'
+    const CURRENT_VERSION = '1.1.0'
     const CHECK_KEY = 'gwUpdateCheck:v1'
     const SKIP_KEY = 'gwUpdateSkip:v1'
     const CHECK_INTERVAL = 24 * 60 * 60 * 1000
