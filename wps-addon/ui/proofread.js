@@ -1060,8 +1060,13 @@
 
     function noteAiSettingsChanged() {
         const next = aiSignature()
+        const changed = !!state.ai.signature && next !== state.ai.signature
         let stale = 0
-        if (state.ai.signature && next !== state.ai.signature) {
+        if (changed) {
+            if (state.ai.running) {
+                abortAi(false)
+                setBanner('AI 设置已变更，已停止当前 AI 校对。', 'info')
+            }
             stale = staleOpenAi('AI 设置已变更')
             if (stale) {
                 setBanner(stale + ' 条 AI 建议已失效，重新校对可恢复。', 'info', '重新校对', function () { recheck() })
