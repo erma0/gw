@@ -337,7 +337,11 @@
             const workStarted = Date.now()
             const result = await work({ update: update, isCancelled: isCancelled })
             const workMs = Date.now() - workStarted
-            if (isCancelled()) {
+            // 已产出结果说明工作完成，取消只对未完成的工作生效；
+            // undefined / null / 空对象视为没产出业务结果，仍按取消处理。
+            const finished = result !== undefined && result !== null &&
+                (typeof result !== 'object' || Object.keys(result).length > 0)
+            if (!finished && isCancelled()) {
                 write('cancelled', { cancelText: opts.cancelText || '' })
                 if (!opened) open()
                 setTimeout(cleanup, 3000)
