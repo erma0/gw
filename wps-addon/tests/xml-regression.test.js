@@ -757,7 +757,7 @@ test('字体替换：西文模式只给含字母数字的 run 加 ascii/hAnsi，
     assert.equal(session.dirty, true)
     const out = xml.serialize(session)
     assert.equal((out.match(/w:ascii="Times New Roman"/g) || []).length, 2)
-    assert.match(out, /<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"\/><w:b w:val="1"\/><\/w:rPr>/,
+    assert.match(out, /<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:hint="eastAsia"\/><w:b w:val="1"\/><\/w:rPr>/,
         'rFonts 排在 b 前面，原有加粗保留')
     assert.match(out, /<w:p><w:r><w:t>纯中文<\/w:t><\/w:r><\/w:p>/, '中文 run 不产生 rPr')
 })
@@ -784,6 +784,136 @@ test('rPr 子元素按规范排序，rFonts 不会落到 sz 之后', () => {
 
     const out = xml.serialize(session)
     assert.match(out,
-        /<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"\/><w:i w:val="0"\/><w:sz w:val="32"\/><w:szCs w:val="32"\/><\/w:rPr>/,
+        /<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:hint="eastAsia"\/><w:i w:val="0"\/><w:sz w:val="32"\/><w:szCs w:val="32"\/><\/w:rPr>/,
         'rFonts、i、sz、szCs 依次排列')
+})
+
+test('样式施加：中文引号所在 run 补 w:hint="eastAsia"，二次施加不重复改动', () => {
+    const raw = documentXml('<w:p><w:r><w:t>“正文”abc</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    const paragraph = xml.paragraphs(session, true)[0]
+    const font = { name: '仿宋', size: 16, bold: false, italic: false }
+    const latin = 'Times New Roman'
+
+    assert.equal(xml.applyParagraph(paragraph, { paragraph: {} }, font, false, latin, false), true)
+    const out = xml.serialize(session)
+    assert.match(out,
+        /<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="仿宋" w:cs="Times New Roman" w:hint="eastAsia"\/>/,
+        'run 带 hint，引号按 eastAsia 字体渲染')
+    assert.equal((out.match(/w:hint="eastAsia"/g) || []).length, 2, 'run 与段落标记各一处')
+
+    const before = xml.serialize(session)
+    assert.equal(xml.applyParagraph(paragraph, { paragraph: {} }, font, false, latin, false), false,
+        '提示位已匹配时判定为无变化')
+    assert.equal(xml.serialize(session), before)
+})
+
+test('字体替换：eastAsia 替换命中节点同时补 hint，未命中节点不动', () => {
+    const raw = documentXml(
+        '<w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="仿宋_GB2312"/></w:rPr><w:t>“旧字体”</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:rPr><w:rFonts w:eastAsia="楷体"/></w:rPr><w:t>“别的字体”</w:t></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const result = xml.remapFonts(session, { eastAsiaFrom: '仿宋_GB2312', eastAsiaTo: '仿宋' })
+
+    assert.equal(result.fonts, 1)
+    const out = xml.serialize(session)
+    assert.match(out, /w:ascii="Times New Roman" w:eastAsia="仿宋" w:hint="eastAsia"/, '命中的 rFonts 补上 hint')
+    assert.match(out, /<w:rFonts w:eastAsia="楷体"\/>/, '非目标字体不动')
+})
+
+test('回归矩阵：正文改写后首尾出现空格时标 preserve', () => {
+    const raw = documentXml('<w:p><w:r><w:t>中文</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    xml.transformText(session, function (text) {
+        return { text: ' ' + text + ' ', count: 1 }
+    })
+    assert.match(xml.serialize(session), /<w:t xml:space="preserve"> 中文 <\/w:t>/)
+})
+
+test('段落级改写：编辑跨制表符或软换行时整体回退，单 run 内仍可改写', () => {
+    const raw = documentXml('<w:p><w:r><w:t>甲</w:t><w:tab/><w:t>乙</w:t><w:br/><w:t>丙</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    const before = xml.serialize(session)
+
+    assert.equal(xml.fullText(session.documentNode), '甲\t乙\n丙')
+    const crossed = xml.rewriteRuns(session, function () {
+        return [{ start: 0, end: 5, text: '整段' }]
+    })
+    assert.equal(crossed.crossRun, true)
+    assert.equal(xml.serialize(session), before, '跨断点编辑不落地')
+
+    const crossedTab = xml.rewriteRuns(session, function () {
+        return [{ start: 0, end: 3, text: '甲乙' }]
+    })
+    assert.equal(crossedTab.crossRun, true, '含制表符的区间不能当作连续文本')
+
+    const insideRun = xml.rewriteRuns(session, function () {
+        return [{ start: 4, end: 5, text: '丁' }]
+    })
+    assert.equal(insideRun.crossRun, false)
+    assert.equal(insideRun.count, 1)
+    assert.equal(xml.fullText(session.documentNode), '甲\t乙\n丁')
+})
+
+test('复杂域识别：拆在多个 instrText 里的域代码按 fldChar 聚合，STYLEREF/NOTEREF/INDEX 也识别', () => {
+    function field(parts) {
+        return '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+            parts.map(function (text) {
+                return '<w:r><w:instrText xml:space="preserve">' + text + '</w:instrText></w:r>'
+            }).join('') +
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+            '<w:r><w:t>结果</w:t></w:r>' +
+            '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    }
+    const raw = documentXml(
+        '<w:p>' + field([' TO', 'C \\o "1-3" \\h ']) + '</w:p>' +
+        '<w:p><w:r><w:instrText xml:space="preserve"> STYLEREF 1 \\s </w:instrText></w:r></w:p>' +
+        '<w:p><w:r><w:instrText xml:space="preserve"> NOTEREF _Ref9 \\h </w:instrText></w:r></w:p>' +
+        '<w:p><w:r><w:instrText xml:space="preserve"> INDEX \\c "1" </w:instrText></w:r></w:p>' +
+        '<w:p><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    assert.equal(xml.complexFieldTypes(session).sort().join(','), 'INDEX,NOTEREF,STYLEREF,TOC')
+})
+
+test('写回：InsertXML 补出的尾段带域时不删，按校验失败回滚', () => {
+    const raw = documentXml(p('正文'))
+    let deleteCalls = 0
+    const doc = makeDoc(raw, {
+        count: 1,
+        text: '正文\r',
+        paragraphs: [{ Range: { Text: '正文\r', InlineShapes: { Count: 0 } } }],
+        insert(doc) {
+            doc._setCount(2)
+            doc._paragraphs.push({
+                Range: {
+                    Text: '\r',
+                    InlineShapes: { Count: 0 },
+                    Fields: { Count: 1 },
+                    Delete() { deleteCalls++ }
+                }
+            })
+            doc.Content.Text = '正文\r\r'
+        }
+    })
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/docxml.js')
+    const session = sandbox.GwDocXml.open()
+    let error = null
+    try {
+        sandbox.GwDocXml.write(session)
+    } catch (e) {
+        error = e
+    }
+    assert.equal(deleteCalls, 0, '带域的尾段不能当空段删掉')
+    assert.ok(error, '段数对不上时应走失败回滚')
+    assert.match(String(error.message), /段落数不一致/)
 })

@@ -507,7 +507,10 @@
                 const node = fonts[i]
                 if (isInPrChange(node) || isInTextBox(node) || isInRevision(node)) continue
                 if (attr(node, 'eastAsia') !== opts.eastAsiaFrom) continue
-                if (setAttr(node, 'eastAsia', opts.eastAsiaTo)) changedFonts++
+                let changed = false
+                if (setAttr(node, 'eastAsia', opts.eastAsiaTo)) changed = true
+                if (setAttr(node, 'hint', 'eastAsia')) changed = true
+                if (changed) changedFonts++
             }
             if (changedFonts) session.dirty = true
             return { runs: 0, fonts: changedFonts }
@@ -526,6 +529,8 @@
                 let changed = false
                 if (setAttr(rFonts, 'ascii', opts.asciiTo)) changed = true
                 if (setAttr(rFonts, 'hAnsi', opts.asciiTo)) changed = true
+                // 只改西文字体时，中文引号等歧义宽度标点仍归 eastAsia 字体
+                if (setAttr(rFonts, 'hint', 'eastAsia')) changed = true
                 if (changed) changedRuns++
             }
             if (changedRuns) session.dirty = true
@@ -533,6 +538,37 @@
         }
 
         return { runs: 0, fonts: 0 }
+    }
+
+    // 引号、破折号、省略号等宽度歧义字符默认按 ascii/hAnsi 字体渲染，
+    // 只有所在 run 的 rFonts 带 w:hint="eastAsia" 时才走 eastAsia 字体。
+    // 中文语境的 run（含汉字或中文标点）缺 hint 就补上；纯西文 run 不动，英文引号仍用西文字体。
+    function isCjkContext(text) {
+        return /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(text || '')
+    }
+
+    function repairCjkHint(session, options) {
+        if (!session) return { runs: 0 }
+        const opts = options || {}
+        const list = paragraphs(session, opts.includeTables !== false)
+        let runs = 0
+        for (let i = 0; i < list.length; i++) {
+            const nodes = list[i].getElementsByTagNameNS ? list[i].getElementsByTagNameNS(W_NS, 'r') : []
+            for (let j = 0; j < nodes.length; j++) {
+                const run = nodes[j]
+                if (isInTextBox(run) || isInDeletedRevision(run)) continue
+                const parts = textNodes(run)
+                let text = ''
+                for (let k = 0; k < parts.length; k++) text += parts[k].textContent || ''
+                if (!isCjkContext(text)) continue
+                const rFonts = upsertChild(ensureRPr(run), 'rFonts', 1)
+                if (attr(rFonts, 'hint') === 'eastAsia') continue
+                setAttr(rFonts, 'hint', 'eastAsia')
+                runs++
+            }
+        }
+        if (runs) session.dirty = true
+        return { runs: runs }
     }
 
     function countParagraphs(documentNode) {
@@ -617,6 +653,8 @@
             const mapped = mapper(oldText)
             if (!mapped || mapped.text === oldText) continue
             nodes[i].textContent = mapped.text
+            // 改写后首尾出现空格时必须标 preserve，否则 WORD/WPS 会吞掉首尾空白
+            preserveSpace(nodes[i])
             if (session) session.dirty = true
             changes++
             count += Number(mapped.count) || 0
@@ -624,8 +662,68 @@
         return { changes: changes, count: count }
     }
 
+    // 段内文本模型：w:t 是可编辑区间，w:tab / w:br / w:cr / 内联图形 / 不间断连字符各占一个不可编辑位置，
+    // 断点两侧不会被当成连续文本。
+    function inlineTextModel(paragraph) {
+        let text = ''
+        const spans = []
+        const barriers = []
+        function visit(node) {
+            if (isInTextBox(node)) return
+            const name = localName(node)
+            if (name === 't') {
+                if (isInRevisionOrField(node)) return
+                const value = node.textContent || ''
+                spans.push({ node: node, start: text.length, end: text.length + value.length })
+                text += value
+                return
+            }
+            if (name === 'tab') {
+                if (isTabStop(node)) return
+                barriers.push({ start: text.length, end: text.length + 1 })
+                text += '\t'
+                return
+            }
+            if (name === 'br' || name === 'cr') {
+                barriers.push({ start: text.length, end: text.length + 1 })
+                text += '\n'
+                return
+            }
+            if (name === 'noBreakHyphen') {
+                barriers.push({ start: text.length, end: text.length + 1 })
+                text += '-'
+                return
+            }
+            if (name === 'drawing') {
+                const mark = inlineShapeMark(node)
+                if (mark) {
+                    barriers.push({ start: text.length, end: text.length + 1 })
+                    text += mark
+                }
+                return
+            }
+            if (isInRevisionOrField(node)) return
+            const children = elementChildren(node)
+            for (let k = 0; k < children.length; k++) visit(children[k])
+        }
+        visit(paragraph)
+        return { text: text, spans: spans, barriers: barriers }
+    }
+
+    function overlapsBarrier(barriers, start, end) {
+        for (let i = 0; i < barriers.length; i++) {
+            const barrier = barriers[i]
+            if (start === end) {
+                if (barrier.start < start && start < barrier.end) return true
+            } else if (start < barrier.end && barrier.start < end) {
+                return true
+            }
+        }
+        return false
+    }
+
     // 段落级改写：planner(text) 返回 [{ start, end, text }]，只处理落在同一个 w:t 内的编辑。
-    // 任一处跨 run 就不落地，整篇返回 crossRun，交给旧 Find/COM 路径，避免拆散 run 格式。
+    // 任一处跨 run 或跨制表符/换行/图形就整篇不落地，返回 crossRun，交给旧 Find/COM 路径，避免拆散 run 格式。
     function rewriteRuns(session, planner, options) {
         if (!session || typeof planner !== 'function') return { changes: 0, count: 0, crossRun: false }
         const opts = options || {}
@@ -638,13 +736,9 @@
             // 有修订/域/文本框节点时 textNodes 会少返回节点，位置无法对齐，直接跳过该段
             const all = descendants(paragraph, 't')
             if (all.length !== nodes.length) continue
-            let text = ''
-            const spans = []
-            for (let j = 0; j < nodes.length; j++) {
-                const value = nodes[j].textContent || ''
-                spans.push({ node: nodes[j], start: text.length, end: text.length + value.length })
-                text += value
-            }
+            const model = inlineTextModel(paragraph)
+            const text = model.text
+            const spans = model.spans
             if (!text) continue
             const edits = planner(text)
             if (!edits || !edits.length) continue
@@ -654,6 +748,9 @@
                 const start = Number(edit.start)
                 const end = Number(edit.end)
                 if (!isFinite(start) || !isFinite(end) || start < 0 || end < start || end > text.length) {
+                    return { changes: 0, count: 0, crossRun: true }
+                }
+                if (overlapsBarrier(model.barriers, start, end)) {
                     return { changes: 0, count: 0, crossRun: true }
                 }
                 let span = null
@@ -719,17 +816,34 @@
     function complexFieldTypes(session) {
         if (!session) return []
         const found = {}
-        const pattern = /(?:^|\s)(TOC|PAGEREF|REF|SEQ)\b/i
-        const instr = descendants(session.documentNode, 'instrText')
-        for (let i = 0; i < instr.length; i++) {
-            const match = String(instr[i].textContent || '').match(pattern)
+        const pattern = /(?:^|\s)(TOC|PAGEREF|REF|SEQ|STYLEREF|NOTEREF|INDEX)\b/i
+        function record(instruction) {
+            const match = String(instruction || '').trim().match(pattern)
             if (match) found[match[1].toUpperCase()] = true
         }
-        const simple = descendants(session.documentNode, 'fldSimple')
-        for (let i = 0; i < simple.length; i++) {
-            const match = String(attr(simple[i], 'instr') || '').match(pattern)
-            if (match) found[match[1].toUpperCase()] = true
+        // 复杂域的域代码可能被拆进多个 w:instrText，必须按 fldChar 的 begin/separate/end 聚合后再匹配，
+        // 否则拆开的 TOC / REF 域会漏检。
+        const stack = []
+        function visit(node) {
+            const name = localName(node)
+            if (name === 'fldSimple') {
+                record(attr(node, 'instr'))
+            } else if (name === 'fldChar') {
+                const type = attr(node, 'fldCharType')
+                if (type === 'begin') stack.push('')
+                else if (type === 'separate') {
+                    if (stack.length) record(stack[stack.length - 1])
+                } else if (type === 'end' && stack.length) {
+                    record(stack.pop())
+                }
+            } else if (name === 'instrText') {
+                if (stack.length) stack[stack.length - 1] += node.textContent || ''
+                else record(node.textContent)
+            }
+            const children = elementChildren(node)
+            for (let k = 0; k < children.length; k++) visit(children[k])
         }
+        visit(session.documentNode)
         return Object.keys(found)
     }
 
@@ -740,6 +854,8 @@
         const latin = latinFont || font.name
         if (attr(rFonts, 'ascii') !== latin || attr(rFonts, 'hAnsi') !== latin ||
             attr(rFonts, 'eastAsia') !== font.name || attr(rFonts, 'cs') !== latin) return false
+        // 没有 hint 时中文弯引号会按 ascii/hAnsi 字体渲染，必须一起校验
+        if (attr(rFonts, 'hint') !== 'eastAsia') return false
         if (typeof font.size === 'number') {
             const size = String(Math.round(font.size * 2))
             const sz = directChild(rPr, 'sz')
@@ -762,6 +878,8 @@
         setAttr(rFonts, 'hAnsi', latin)
         setAttr(rFonts, 'eastAsia', eastAsia)
         setAttr(rFonts, 'cs', latin)
+        // 引号、破折号、省略号等歧义宽度字符按 hint 选字体；缺 hint 时 WPS 走西文字体
+        setAttr(rFonts, 'hint', 'eastAsia')
         if (typeof font.size === 'number') {
             const size = String(Math.round(font.size * 2))
             setAttr(upsertChild(rPr, 'sz', 4), 'val', size)
@@ -985,6 +1103,31 @@
         return JSON.stringify(before) === JSON.stringify(after)
     }
 
+    // Content.InsertXML 末尾补出来的空段落才允许删；段内有图形、域、书签、超链接、制表符、表格或分节标记时
+    // 一律不动，避免把落在末段的可见内容一起删掉。
+    function trailingParagraphEmpty(paragraph) {
+        if (!paragraph || !paragraph.Range) return false
+        const range = paragraph.Range
+        const counts = [
+            function () { return Number(range.InlineShapes.Count) || 0 },
+            function () { return Number(range.ShapeRange.Count) || 0 },
+            function () { return Number(range.Fields.Count) || 0 },
+            function () { return Number(range.Bookmarks.Count) || 0 },
+            function () { return Number(range.Hyperlinks.Count) || 0 }
+        ]
+        for (let i = 0; i < counts.length; i++) {
+            let count
+            try { count = counts[i]() } catch (e) { continue }
+            if (count > 0) return false
+        }
+        const raw = String(range.Text || '')
+        // \f 是分节符、\v 是手动换行/分页类标记，都不能当空白删掉
+        if (/[\f\v]/.test(raw)) return false
+        if (raw.replace(/[\s\r\u0007\u3000]/g, '')) return false
+        try { if (range.Information(12)) return false } catch (e) { }
+        return true
+    }
+
     function write(session, expectedText, options) {
         const opts = options || {}
         if (opts.skipIfUnchanged && session && session.dirty === false) {
@@ -1045,9 +1188,7 @@
             if (afterCountNow === expectedParagraphs + 1) {
                 try {
                     const last = doc.Paragraphs.Item(afterCountNow)
-                    let hasObject = false
-                    try { hasObject = Number(last.Range.InlineShapes.Count) > 0 } catch (ignore) { }
-                    if (!hasObject && !String(last.Range.Text || '').replace(/[\s\r\u0007\u3000]/g, '')) {
+                    if (trailingParagraphEmpty(last)) {
                         last.Range.Delete()
                         afterCountNow = Number(doc.Paragraphs.Count) || 0
                     }
@@ -1142,6 +1283,7 @@
         transformText: transformText,
         rewriteRuns: rewriteRuns,
         remapFonts: remapFonts,
+        repairCjkHint: repairCjkHint,
         fullText: fullText,
         normalizeText: normalizeText,
         hasNumbering: hasNumbering,
