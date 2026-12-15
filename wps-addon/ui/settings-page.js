@@ -6,6 +6,7 @@
         { key: 'title3', label: '三级标题' },
         { key: 'title4', label: '四级标题' },
         { key: 'body', label: '正文' },
+        { key: 'caption', label: '图注' },
         { key: 'attachmentLabel', label: '附件标识' },
         { key: 'attachmentTitle', label: '附件标题' },
         { key: 'head', label: '三号黑体' },

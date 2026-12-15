@@ -43,6 +43,22 @@
             paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
         },
         {
+            id: 'image', name: '图片', builtin: true, enabled: true,
+            matchType: 'image', pattern: '', fontRole: 'body',
+            paragraph: {
+                alignment: 1, firstLineIndent: 0, outlineLevel: 10,
+                spaceBefore: 0, spaceAfter: 0, lineSpacingRule: 0
+            }
+        },
+        {
+            id: 'caption', name: '图注', builtin: true, enabled: true,
+            matchType: 'caption', pattern: '', fontRole: 'caption',
+            paragraph: {
+                alignment: 1, firstLineIndent: 0, outlineLevel: 10,
+                spaceBefore: 0, spaceAfter: 0, lineSpacingRule: 0
+            }
+        },
+        {
             id: 'body', name: '正文', builtin: true, enabled: true,
             matchType: 'fallback', pattern: '', fontRole: 'body',
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
@@ -268,10 +284,18 @@
         } catch (e) {
             // 非列表段落读取 ListString 可能报错
         }
+        let image = false
+        if (/^\/+$/.test(text)) {
+            try {
+                const shapes = paragraph.Range.InlineShapes
+                image = !!(shapes && Number(shapes.Count) > 0)
+            } catch (e) { }
+        }
         return {
             text: text,
             listString: listString,
-            full: (listString + text).trim()
+            full: (listString + text).trim(),
+            image: image
         }
     }
 
@@ -287,6 +311,15 @@
     }
 
     const CN_ORDINAL = /^[（(]?[一二三四五六七八九十百零〇两]+[）)、]/
+
+    const CAPTION_PATTERN = /^图\s*[0-9０-９]+(?:[.．\-－—][0-9０-９]+)*/
+    const CAPTION_MAX_LENGTH = 60
+
+    function isCaptionCandidate(text) {
+        if (!text || text.length > CAPTION_MAX_LENGTH) return false
+        if (!CAPTION_PATTERN.test(text)) return false
+        return !/[。；;！!？?]$/.test(text)
+    }
 
     function isTitleCandidate(info) {
         if (CN_ORDINAL.test(info.listString) || CN_ORDINAL.test(info.text)) return false
@@ -378,7 +411,13 @@
                 return rule.matchType === 'context' && rule.context === contextKey
             })
         }
-        if (!matched && !selectionOnly && isFirstContent) {
+        if (!matched && info.image) {
+            matched = rules.find(function (rule) { return rule.matchType === 'image' })
+        }
+        if (!matched && info.afterImage && isCaptionCandidate(info.text)) {
+            matched = rules.find(function (rule) { return rule.matchType === 'caption' })
+        }
+        if (!matched && !selectionOnly && isFirstContent && !info.image) {
             const titleRule = rules.find(function (rule) { return rule.matchType === 'firstParagraph' })
             if (titleRule && isTitleCandidate(info)) matched = titleRule
         }
@@ -999,6 +1038,7 @@
             }
 
             let firstContentHandled = false
+            let afterImage = false
             let counts = {}
             let done = 0
             const attachmentTracker = createAttachmentTracker()
@@ -1025,9 +1065,10 @@
                 }
                 const paragraph = paragraphs[i]
                 const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()
+                const image = global.GwDocXml.isImageParagraph(paragraph)
                 const inTable = global.GwDocXml.isInTable(paragraph)
-                const contextKind = inTable ? null : attachmentTracker.observe(text)
-                if (!text) {
+                const contextKind = inTable || image ? null : attachmentTracker.observe(text)
+                if (!text && !image) {
                     if (contextKind === 'attachmentBlank' && blankRule &&
                         global.GwDocXml.canFormatBlank(paragraph)) {
                         const changed = global.GwDocXml.applyParagraph(paragraph, blankRule,
@@ -1038,9 +1079,20 @@
                 }
                 const gwIndex = indexByParagraph.get(paragraph)
                 const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')
-                const info = { text: text, listString: listString, full: (listString + text).trim() }
+                const info = {
+                    text: text,
+                    listString: listString,
+                    full: (listString + text).trim(),
+                    image: image,
+                    afterImage: afterImage
+                }
                 const matched = detectRule(rules, info, !firstContentHandled, false, contextKind)
-                firstContentHandled = true
+                if (image) {
+                    afterImage = true
+                } else {
+                    firstContentHandled = true
+                    afterImage = false
+                }
                 if (!matched) continue
                 counts[matched.name] = (counts[matched.name] || 0) + 1
 
@@ -1181,6 +1233,7 @@
         const includeTables = settings.rulesIncludeTables === true
         const counts = {}
         let firstContentHandled = false
+        let afterImage = false
         const attachmentTracker = selectionOnly ? null : createAttachmentTracker()
         const blankRule = attachmentTracker ? getAttachmentBlankRule(rules) : null
         let lastProgressAt = 0
@@ -1280,8 +1333,12 @@
                     if (!includeTables && inTable) continue
 
                     const info = getParagraphInfo(paragraph)
-                    const contextKind = attachmentTracker && !inTable ? attachmentTracker.observe(info.text) : null
-                    if (!info.text) {
+                    const image = info.image === true
+                    info.afterImage = afterImage
+                    const contextKind = attachmentTracker && !inTable && !image
+                        ? attachmentTracker.observe(info.text)
+                        : null
+                    if (!info.text && !image) {
                         if (contextKind === 'attachmentBlank' && blankRule && isSafeBlankCom(paragraph)) {
                             formatted = true
                             applyRule(blankRule, paragraph)
@@ -1290,7 +1347,12 @@
                     }
 
                     const matched = detectRule(rules, info, !firstContentHandled, selectionOnly, contextKind)
-                    firstContentHandled = true
+                    if (image) {
+                        afterImage = true
+                    } else {
+                        firstContentHandled = true
+                        afterImage = false
+                    }
                     if (!matched) continue
                     counts[matched.name] = (counts[matched.name] || 0) + 1
                     formatted = true
@@ -1442,6 +1504,7 @@
         getParagraphInfo: getParagraphInfo,
         isHeadingMatch: isHeadingMatch,
         isTitleCandidate: isTitleCandidate,
+        isCaptionCandidate: isCaptionCandidate,
         createAttachmentTracker: createAttachmentTracker,
         detectRule: detectRule,
         isWholeDocument: isWholeDocument

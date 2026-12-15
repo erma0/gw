@@ -64,6 +64,15 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.attachmentTitle.fontRole, 'attachmentTitle')
     assert.equal(byId.attachmentTitle.paragraph.alignment, 1)
     assert.equal(byId.attachmentTitle.paragraph.firstLineIndent, 0)
+
+    assert.equal(byId.image.fontRole, 'body')
+    assert.equal(byId.image.paragraph.alignment, 1)
+    assert.equal(byId.image.paragraph.firstLineIndent, 0)
+    assert.equal(byId.image.paragraph.lineSpacingRule, 0)
+    assert.equal(byId.caption.fontRole, 'caption')
+    assert.equal(byId.caption.paragraph.alignment, 1)
+    assert.equal(byId.caption.paragraph.firstLineIndent, 0)
+    assert.equal(byId.caption.paragraph.lineSpacingRule, 0)
 })
 
 test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
@@ -129,6 +138,15 @@ test('段落信息：清理控制符并读取自动编号', () => {
     })
     assert.equal(noList.listString, '')
     assert.equal(noList.full, '正文内容')
+
+    const image = rules.getParagraphInfo({
+        Range: { Text: '/\r', InlineShapes: { Count: 1 } }
+    })
+    assert.equal(image.image, true)
+    const slash = rules.getParagraphInfo({
+        Range: { Text: '/\r', InlineShapes: { Count: 0 } }
+    })
+    assert.equal(slash.image, false)
 })
 
 test('规则识别：文件标题与一至四级标题', () => {
@@ -172,6 +190,23 @@ test('规则识别：小数和冒号引导语不误判为标题', () => {
     assert.equal(detect('3、加强组织领导', false), 'title3')
     assert.equal(detect('3.加强组织领导', false), 'title3')
     assert.equal(detect('现将有关事项通知如下：', true), 'body')
+})
+
+test('规则识别：图片段优先于标题，图后短句识别为图注', () => {
+    const { rules } = loadRules()
+    const list = rules.DEFAULT_RULES
+    const detect = function (info, first) {
+        return rules.detectRule(list, info, !!first, false).id
+    }
+
+    assert.equal(detect({ text: '/', full: '/', image: true, afterImage: false }, true), 'image')
+    assert.equal(detect({ text: '/', full: '/', image: true, afterImage: true }, false), 'image')
+    assert.equal(detect({ text: '图1 系统架构', full: '图1 系统架构', afterImage: true }, false), 'caption')
+    assert.equal(detect({ text: '图 2-1 总体流程', full: '图 2-1 总体流程', afterImage: true }, false), 'caption')
+    assert.equal(detect({ text: '图1 系统架构', full: '图1 系统架构', afterImage: false }, false), 'body')
+    assert.equal(detect({ text: '图1 所示为系统架构。', full: '图1 所示为系统架构。', afterImage: true }, false), 'body')
+    assert.equal(detect({ text: '图1 ' + '甲'.repeat(60), full: '图1 ' + '甲'.repeat(60), afterImage: true }, false), 'body')
+    assert.equal(detect({ text: '系统架构图', full: '系统架构图', afterImage: true }, false), 'body')
 })
 
 test('规则识别：带自动编号的文档标题仍按标题处理', () => {
@@ -304,7 +339,7 @@ test('空规则自动补全内置规则', () => {
     const result = rules.getRules()
 
     assert.equal(result.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,body')
+        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,body')
 })
 
 test('旧设置补全附件内置规则并插在正文兜底之前', () => {
@@ -316,7 +351,7 @@ test('旧设置补全附件内置规则并插在正文兜底之前', () => {
     const migrated = rules.getRules()
 
     assert.equal(migrated.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,body')
+        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,body')
     assert.equal(migrated.find(function (rule) { return rule.id === 'attachmentLabel' }).enabled, true)
     assert.equal(state.data.rulesVersion, 3)
 })
@@ -685,6 +720,7 @@ function makeRuleParagraph(text) {
             Text: text + '\r',
             Information() { return 0 },
             ListFormat: { ListString: '', RemoveNumbers() { } },
+            InlineShapes: { Count: text === '/' ? 1 : 0 },
             Font: {},
             ParagraphFormat: {}
         },
@@ -768,6 +804,45 @@ test('一键排版：自动补附件页分页与标题前空行', async () => {
     assert.equal(paragraphs[6].Range.Font.Name, '黑体')
 })
 
+test('一键排版：图片居中单倍行距，图注居中且用图注字体', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '/',
+        '图1 系统架构',
+        '后续正文。'
+    ])
+
+    const image = paragraphs[2]
+    assert.equal(image.Alignment, 1)
+    assert.equal(image.CharacterUnitLeftIndent, 0)
+    assert.equal(image.CharacterUnitFirstLineIndent, 0)
+    assert.equal(image.Format.LineSpacingRule, 0, '图片段单倍行距，覆盖节级固定行距')
+    assert.equal(image.Format.LineSpacing, 12)
+
+    const caption = paragraphs[3]
+    assert.equal(caption.Alignment, 1)
+    assert.equal(caption.CharacterUnitFirstLineIndent, 0)
+    assert.equal(caption.Format.LineSpacingRule, 0)
+    assert.equal(caption.Range.Font.Name, '仿宋')
+    assert.equal(caption.Range.Font.Size, 12)
+
+    assert.equal(paragraphs[4].CharacterUnitFirstLineIndent, 2, '图注不吞掉后续正文规则')
+})
+
+test('一键排版：首段为图片时不占文件标题位', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '/',
+        '关于印发安全生产责任清单的通知',
+        '正文内容。'
+    ])
+
+    assert.equal(paragraphs[0].Alignment, 1)
+    assert.equal(paragraphs[0].Range.Font.Name, '仿宋', '图片段用正文字体')
+    assert.equal(paragraphs[1].Alignment, 1)
+    assert.equal(paragraphs[1].Range.Font.Name, '方正小标宋简体', '图片后的首个文字段仍按文件标题处理')
+})
+
 test('一键排版：已有分页符时不再额外设置段前分页', async () => {
     const { paragraphs } = await runComFullFormat([
         '关于印发安全生产责任清单的通知',
@@ -821,6 +896,7 @@ async function runComFullFormat(texts) {
         title3: { name: '仿宋', size: 16 },
         title4: { name: '仿宋', size: 16 },
         body: { name: '仿宋', size: 16 },
+        caption: { name: '仿宋', size: 12 },
         attachmentLabel: { name: '黑体', size: 16 },
         attachmentTitle: { name: '方正小标宋简体', size: 22 },
         head: { name: '黑体', size: 16 },

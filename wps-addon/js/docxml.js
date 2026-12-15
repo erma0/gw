@@ -237,6 +237,37 @@
         return inline ? '/' : ''
     }
 
+    // 段落内是否有嵌入图片（内联 drawing 或 VML 图片），文本框不算
+    function hasInlineImage(paragraph) {
+        const drawings = descendants(paragraph, 'drawing')
+        for (let i = 0; i < drawings.length; i++) {
+            if (inlineShapeMark(drawings[i]) === '/') return true
+        }
+        const picts = descendants(paragraph, 'pict')
+        for (let i = 0; i < picts.length; i++) {
+            if (isVmlImage(picts[i])) return true
+        }
+        return false
+    }
+
+    function isVmlImage(node) {
+        const all = node.getElementsByTagName ? node.getElementsByTagName('*') : []
+        let image = false
+        for (let i = 0; i < all.length; i++) {
+            const name = localName(all[i])
+            if (name === 'txbxContent' || name === 'textbox') return false
+            if (name === 'imagedata') image = true
+        }
+        return image
+    }
+
+    // 只有图片、没有其他正文的段落走图片规则；图文混排仍按正文处理
+    function isImageParagraph(paragraph) {
+        const rest = paragraphText(paragraph).replace(/\//g, '').replace(/[\r\u0007]/g, '').trim()
+        if (rest) return false
+        return hasInlineImage(paragraph)
+    }
+
     // w:pPr/w:tabs 里的 w:tab 是制表位定义，不是正文制表符，Range.Text 不会为它多算字符。
     function isTabStop(node) {
         const parent = node.parentNode
@@ -1354,6 +1385,7 @@
         serialize: serialize,
         paragraphs: paragraphs,
         paragraphText: paragraphText,
+        isImageParagraph: isImageParagraph,
         textNodes: textNodes,
         transformText: transformText,
         rewriteRuns: rewriteRuns,

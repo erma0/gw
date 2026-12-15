@@ -64,7 +64,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 | `js/settings.js` | 唯一设置入口，localStorage；`patch()` 按字段合并保存 |
 | `js/text.js` | 公共文本判断：中文语境与歧义标点（引号字体修复与 XML 快路径共用） |
 | `js/docxml.js` | XML 快路径：直接读写 `document.xml`，带结构校验和回退 |
-| `js/rules.js` | 规则化自动排版、默认规则、附件区上下文识别、规则编辑 |
+| `js/rules.js` | 规则化自动排版、默认规则、附件区上下文与图片/图注识别、规则编辑 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
 | `js/commands/quote-font.js` | 中文引号字体修复：XML 补 `w:hint="eastAsia"`，回退 COM 逐字符处理 |
 | `js/proofread.js` | 校对规则扫描、AI 结果解析、冲突合并、增量重算 |
@@ -123,6 +123,7 @@ WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publis
 - 多模板把页面设置、字体、排版规则和 `rulesAutoNumber` / `rulesIncludeTables` 快照存在 `settings.templates`，`activeTemplateId` 指向当前模板。`GwSettings.get()` 把当前模板回填到顶层字段，`save()` 再同步回当前模板；新增排版相关设置要同时写进模板字段，否则切换模板会丢。
 - 执行规则排版前检查字体是否存在，缺失时提示，不静默替换。
 - 标题同时兼容自动编号（多级列表）和手工编号；文件标题居中，一至四级标题首行缩进 2 字符。
+- 图片与图注由内置规则 `image` / `caption` 处理：仅含嵌入图片（内联 `w:drawing` 或 VML 图片，不含文本框）的段落走图片规则，居中、无缩进、单倍行距，显式覆盖节级 28 磅固定行距，且不占文件标题位；紧跟图片、以“图+编号”开头的短段落走图注规则，居中、无缩进、单倍行距，字体角色 `caption`（默认小四仿宋）。图文混排和未紧跟图片的“图1……”仍按正文。XML 路径用 `isImageParagraph`，COM 路径用 `Range.InlineShapes.Count` 判断，两条路径共用 `detectRule`。
 - 附件区只认附件说明（行首 `附件：`）之后的独立标识段：单个附件标识为“附件”，多个附件为“附件1”“附件2”，标识后的首个非空段按附件标题处理；附件说明的多行数字续行不能被三级标题正则抢走，附件说明与续行按悬挂缩进排版：首行分别从首行缩进位置或上一行序号位置起，超长名称回行与附件名称首字对齐（宽度按全角 1 列、半角数字 0.5、半角句点 0.25 估算），不改正文文字。注意 WPS 对 `leftChars + hangingChars` 的换算与标准 OOXML 不一致，XML 悬挂缩进按字号折算 twips 写 `w:left`/`w:hanging`，COM 直接用磅值设 `LeftIndent`/`FirstLineIndent`，不再写字符单位属性。这三类内置规则 `matchType` 为 `context`，由 `createAttachmentTracker` 按段落顺序判定，COM 与 XML 两条路径共用；选区排版不做附件上下文识别。标识前没有手动分页/分节/段前分页时补 `pageBreakBefore`（段前分页），不插入分页符段；标识与标题之间缺空行时补一个空段（XML 用 `insertBlankParagraphBefore`，并把新段从文本一致性校验中排除、按插入数修正自动编号目标索引），已有空行只规范行高，含分页/分节/图片/域的空段不动。
 - 上游 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
 - 改动涉及 XML 快路径时，必须保留写回前的结构校验和失败回退；新增场景同步补 `tests/xml-regression.test.js`。

@@ -1064,6 +1064,122 @@ test('附件排版：XML 快路径识别附件区并写回格式', async () => {
     assert.match(paragraphs[4], /w:type="page"/, '分页符原样保留')
 })
 
+test('图片排版：XML 快路径图片居中单倍行距并识别图注', async () => {
+    const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    const image = '<w:p><w:r><w:drawing><wp:inline xmlns:wp="' + wp + '">' +
+        '<wp:extent cx="100" cy="100"/></wp:inline></w:drawing></w:r></w:p>'
+    const raw = documentXml(
+        p('关于印发安全生产责任清单的通知') +
+        p('正文内容。') +
+        image +
+        p('图1 系统架构') +
+        p('后续正文。')
+    )
+
+    const preSignals = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return { Content: { WordOpenXML: raw, Text: '' } } },
+            perfLog() { }
+        }
+    })
+    loadScript(preSignals, 'js/text.js')
+    loadScript(preSignals, 'js/docxml.js')
+    const pre = preSignals.GwDocXml.open()
+    const initialText = preSignals.GwDocXml.normalizeText(preSignals.GwDocXml.fullText(pre.documentNode))
+    const rawParagraphs = pre.documentNode.getElementsByTagNameNS(W, 'p')
+    assert.equal(preSignals.GwDocXml.isImageParagraph(rawParagraphs[2]), true)
+    assert.equal(preSignals.GwDocXml.isImageParagraph(rawParagraphs[1]), false)
+
+    let inserted = ''
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: initialText,
+            InsertXML(xml) { inserted = xml }
+        },
+        Paragraphs: { Count: 5 },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 1 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 },
+            caption: { name: '仿宋', size: 12 },
+            attachmentLabel: { name: '黑体', size: 16 },
+            attachmentTitle: { name: '方正小标宋简体', size: 22 },
+            head: { name: '黑体', size: 16 },
+            name: { name: '楷体', size: 16 },
+            foot: { name: '仿宋', size: 14 },
+            pageNumber: { name: '宋体', size: 14 }
+        },
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: false,
+        general: { latinFont: 'Times New Roman' }
+    }
+    const selection = { Characters: { Count: 0 }, Start: 0, End: 0, Text: '' }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        GwSettings: {
+            get() { return settings },
+            save(next) { return next }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { action() },
+            applyPageSetup() { },
+            perfLog() { },
+            notify() { }
+        },
+        GwHeading: {
+            applyToRange() { },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/rules.js')
+
+    const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    assert.match(result.summary, /图片 1/)
+    assert.match(result.summary, /图注 1/)
+
+    const paragraphs = inserted.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 5)
+    assert.match(paragraphs[2], /w:jc w:val="center"/)
+    assert.match(paragraphs[2], /w:firstLineChars="0"/)
+    assert.match(paragraphs[2], /w:lineRule="auto"/, '图片段必须写单倍行距覆盖节级固定行距')
+    assert.match(paragraphs[2], /w:line="240"/)
+    assert.match(paragraphs[3], /w:jc w:val="center"/)
+    assert.match(paragraphs[3], /w:firstLineChars="0"/)
+    assert.match(paragraphs[3], /w:eastAsia="仿宋"/)
+    assert.match(paragraphs[3], /w:sz w:val="24"/, '图注默认小四号')
+    assert.match(paragraphs[3], /w:lineRule="auto"/)
+    assert.match(paragraphs[4], /w:firstLineChars="200"/, '图注后的正文仍按正文缩进')
+})
+
 test('附件排版：XML 快路径自动补分页与标题前空行', async () => {
     const raw = documentXml(
         p('关于印发安全生产责任清单的通知') +
