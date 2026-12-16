@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>汇编排版</title>
+    <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="compile.css">
+</head>
+<body class="cp-body">
+    <script>window.GW_TASKPANE = true;</script>
+    <div id="app" class="cp-app">
+        <header class="cp-header">
+            <label class="cp-template" for="templateSelect">
+                <span class="cp-template-label">排版模板</span>
+                <select id="templateSelect" class="cp-select" title="切换排版模板"></select>
+            </label>
+        </header>
+
+        <div class="cp-scroll">
+            <section id="mergePanel" class="cp-section hidden">
+                <div class="cp-card">
+                    <label class="cp-switch">
+                        <input id="appendToCurrent" type="checkbox">
+                        <span class="cp-switch-text">
+                            <span class="cp-switch-title">追加到当前文档</span>
+                            <span class="cp-switch-desc">取消勾选则新建文档合并</span>
+                        </span>
+                    </label>
+                    <div id="mergeCurrentHint" class="cp-hint hidden">将新建文档，当前文档保持不变。</div>
+                    <div id="mergeCurrentBlock" class="cp-subblock">
+                        <div class="cp-card-head">
+                            <span>当前文档</span>
+                            <span id="currentCount" class="cp-muted"></span>
+                        </div>
+                        <div id="currentTitles" class="cp-list"></div>
+                    </div>
+                </div>
+                <div class="cp-card">
+                    <div class="cp-card-head">
+                        <span>待合并文件</span>
+                        <span id="fileCount" class="cp-muted"></span>
+                    </div>
+                    <div id="pendingFiles" class="cp-list"></div>
+                    <div class="cp-file-actions">
+                        <button id="btnChooseFiles" type="button" class="cp-btn cp-btn-grow">选择文件…</button>
+                        <button id="btnClearFiles" type="button" class="cp-btn">清空</button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="currentPanel" class="cp-section hidden">
+                <div id="legacyNotice" class="cp-notice cp-notice-warn hidden">检测到疑似旧版层级：这些段落默认不勾选，请重新套用新规则或手动设置文件大标题。</div>
+                <div id="titleRuleNotice" class="cp-notice cp-notice-warn hidden">文件标题规则已停用，汇编边界仍按文件标题处理。</div>
+                <div class="cp-card">
+                    <div class="cp-card-head">
+                        <span>文件大标题</span>
+                        <span id="titleCount" class="cp-muted"></span>
+                    </div>
+                    <div id="titles" class="cp-list"></div>
+                    <button id="btnMarkSelection" type="button" class="cp-btn cp-btn-wide">将选中段落设为文件大标题</button>
+                </div>
+                <div id="suspectBlock" class="cp-card cp-card-warn hidden">
+                    <div class="cp-card-head">
+                        <span id="suspectTitle">疑似遗漏</span>
+                    </div>
+                    <div id="suspects" class="cp-list"></div>
+                </div>
+            </section>
+        </div>
+
+        <footer class="cp-footer">
+            <label class="cp-option-row"><input id="autoToc" type="checkbox"><span>自动生成目录</span></label>
+            <div class="cp-actions">
+                <button id="btnPrimary" type="button" class="cp-btn cp-btn-primary">一键排版</button>
+                <button id="btnCancel" type="button" class="cp-btn hidden">取消</button>
+            </div>
+            <div id="status" class="cp-status" role="status"></div>
+        </footer>
+    </div>
+
+    <script src="../js/settings.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/text.js"></script>
+    <script src="../js/vendor/jszip.min.js"></script>
+    <script src="../js/docxml.js"></script>
+    <script src="../js/rules.js"></script>
+    <script src="../js/compile.js"></script>
+    <script src="../js/commands/heading.js"></script>
+    <script src="../js/commands/compile.js"></script>
+    <script src="compile.js"></script>
+</body>
+</html>

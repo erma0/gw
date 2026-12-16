@@ -35,6 +35,15 @@
                         <label class="check"><input id="rulesIncludeTables" type="checkbox">一键排版包含表格内段落</label>
                         <label class="check"><input id="autoCheckUpdate" type="checkbox">启动时检查更新</label>
                     </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">自动插入</div>
+                    <div class="check-row two">
+                        <label class="check" title="第 2 篇起在文件大标题前段前分页"><input id="compileAutoPageBreak" type="checkbox">汇编文件间自动分页</label>
+                        <label class="check" title="第 2 篇起在文件大标题前补一个空段"><input id="compileAutoBlankLine" type="checkbox">汇编文件间自动空行</label>
+                        <label class="check" title="附件标识前自动段前分页"><input id="attachmentAutoPageBreak" type="checkbox">附件标识前自动分页</label>
+                        <label class="check" title="附件标识与标题之间缺空行时自动补一个空段"><input id="attachmentAutoBlankLine" type="checkbox">附件标识与标题间自动补空行</label>
+                    </div>
                     <p id="error" class="error" role="alert"></p>
                 </div>
             </section>

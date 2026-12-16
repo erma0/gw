@@ -1241,6 +1241,8 @@ test('附件排版：XML 快路径自动补分页与标题前空行', async () =
         rulesVersion: 3,
         rulesIncludeTables: false,
         rulesAutoNumber: false,
+        attachmentAutoPageBreak: true,
+        attachmentAutoBlankLine: true,
         general: { latinFont: 'Times New Roman' }
     }
     const selection = { Characters: { Count: 0 }, Start: 0, End: 0, Text: '' }
@@ -1292,4 +1294,219 @@ test('附件排版：XML 快路径自动补分页与标题前空行', async () =
     assert.match(paragraphs[6], /w:eastAsia="方正小标宋简体"/)
     assert.match(paragraphs[6], /w:jc w:val="center"/)
     assert.match(paragraphs[7], /w:eastAsia="黑体"/)
+})
+
+test('汇编 XML：有效大纲级别读取直接格式、样式继承与显式正文', () => {
+    const raw = documentXml(
+        '<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>一级</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:outlineLvl w:val="8"/></w:pPr><w:r><w:t>九级</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:outlineLvl w:val="9"/></w:pPr><w:r><w:t>正文</w:t></w:r></w:p>' +
+        p('普通')
+    )
+    const { xml, session } = loadDoc(raw)
+    const list = xml.paragraphs(session, true)
+    assert.equal(xml.effectiveOutlineLevel(session, list[0]), 1)
+    assert.equal(xml.effectiveOutlineLevel(session, list[1]), 9)
+    assert.equal(xml.effectiveOutlineLevel(session, list[2]), 10, '显式正文 val=9 应为正文')
+    assert.equal(xml.effectiveOutlineLevel(session, list[3]), 10)
+
+    const styles = '<w:styles xmlns:w="' + W + '">' +
+        '<w:docDefaults><w:pPrDefault><w:pPr><w:outlineLvl w:val="2"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Heading2"><w:basedOn w:val="Heading1"/></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>' +
+        '</w:styles>'
+    const pkg = '<pkg:package xmlns:pkg="' + PKG + '">' +
+        '<pkg:part pkg:name="/word/styles.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml">' +
+        '<pkg:xmlData>' + styles + '</pkg:xmlData></pkg:part>' +
+        '<pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">' +
+        '<pkg:xmlData>' + documentXml(
+            '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>继承一级</w:t></w:r></w:p>' +
+            '<w:p><w:pPr><w:pStyle w:val="Missing"/></w:pPr><w:r><w:t>默认样式</w:t></w:r></w:p>' +
+            p('无样式默认正文')
+        , false) + '</pkg:xmlData></pkg:part></pkg:package>'
+    const second = loadDoc(pkg)
+    const secondList = second.xml.paragraphs(second.session, true)
+    const styleInfo = second.xml.getStyleInfo(second.session)
+    assert.equal(styleInfo.available, true)
+    assert.equal(styleInfo.defaultOutline, 3)
+    assert.equal(second.xml.effectiveOutlineLevel(second.session, secondList[0], styleInfo), 1, '样式继承大纲')
+    assert.equal(second.xml.effectiveOutlineLevel(second.session, secondList[1], styleInfo), 3, '未定义样式回落文档默认')
+    assert.equal(second.xml.effectiveOutlineLevel(second.session, secondList[2], styleInfo), 10, '默认样式显式正文')
+})
+
+test('汇编 XML：允许带段前分页的空段复用，书签和分页符仍视为不安全', () => {
+    const raw = documentXml(
+        '<w:p><w:pPr><w:pageBreakBefore w:val="1"/></w:pPr></w:p>' +
+        '<w:p><w:bookmarkStart w:id="1" w:name="b"/><w:bookmarkEnd w:id="1"/></w:p>' +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+    )
+    const { xml, session } = loadDoc(raw)
+    const list = xml.paragraphs(session, true)
+    assert.equal(xml.canFormatBlank(list[0]), false)
+    assert.equal(xml.canFormatCompileBlank(list[0]), true)
+    assert.equal(xml.canFormatCompileBlank(list[1]), false)
+    assert.equal(xml.canFormatCompileBlank(list[2]), false)
+})
+
+test('汇编 XML：表格内空段不能作为篇间空段复用', () => {
+    const raw = documentXml('<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>' + p('文件标题'))
+    const { xml, session } = loadDoc(raw)
+    const list = xml.paragraphs(session, true)
+    assert.equal(xml.canFormatCompileBlank(list[0]), false)
+})
+
+function compileXmlSandbox(raw, lines, afterLines, settings) {
+    let inserted = ''
+    const doc = {
+        Content: {
+            WordOpenXML: raw,
+            Text: lines.join('\n'),
+            InsertXML(xml) {
+                inserted = xml
+                doc.Content.Text = afterLines.join('\n')
+                doc.Paragraphs.Count = afterLines.length
+            }
+        },
+        Paragraphs: { Count: lines.length },
+        TrackRevisions: false,
+        Comments: { Count: 0 }, Revisions: { Count: 0 }, Fields: { Count: 0 },
+        InlineShapes: { Count: 0 }, Shapes: { Count: 0 }, Tables: { Count: 0 },
+        Bookmarks: { Count: 0 }, Hyperlinks: { Count: 0 }, Sections: { Count: 1 },
+        Undo() { }
+    }
+    const selection = { Characters: { Count: 0 }, Start: 0, End: 0, Text: '' }
+    const s = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        GwSettings: { get() { return settings }, save(next) { return next } },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { action() },
+            applyPageSetup() { },
+            perfLog() { },
+            notify() { }
+        },
+        GwHeading: { applyToRange() { }, syncAutoNumberFont() { } },
+        confirm() { return true }
+    })
+    loadScript(s, 'js/text.js')
+    loadScript(s, 'js/docxml.js')
+    loadScript(s, 'js/rules.js')
+    return { sandbox: s, doc, getInserted: function () { return inserted } }
+}
+
+test('汇编 XML：篇间分页空行组合、索引修正与重复排版幂等', async () => {
+    const raw = documentXml(p('文件甲标题') + p('甲正文。') + p('文件乙标题') + p('乙正文。'))
+    const lines = ['文件甲标题', '甲正文。', '文件乙标题', '乙正文。']
+    const afterLines = ['文件甲标题', '甲正文。', '', '文件乙标题', '乙正文。']
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 }
+        },
+        rules: [], rulesVersion: 4, rulesIncludeTables: false, rulesAutoNumber: false,
+        general: { latinFont: 'Times New Roman' }
+    }
+    const first = compileXmlSandbox(raw, lines, afterLines, settings)
+    const result = await first.sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true,
+        compile: { boundaries: [1, 3], skipIndexes: [], autoPageBreak: true, autoBlankLine: true, skipFrontMatter: true, tocRanges: [], resetAutoNumber: true }
+    })
+    assert.equal(result.viaXml, true)
+    const output = first.getInserted()
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 5)
+    assert.match(paragraphs[0], /w:eastAsia="方正小标宋简体"/)
+    assert.match(paragraphs[1], /w:eastAsia="仿宋"/)
+    assert.match(paragraphs[2], /<w:pageBreakBefore w:val="1"\/>/, '分页设在新增空段上')
+    assert.match(paragraphs[3], /w:eastAsia="方正小标宋简体"/)
+    assert.doesNotMatch(paragraphs[3], /<w:pageBreakBefore/, '分页+空行时边界标题不再重复设置分页')
+    assert.match(paragraphs[4], /w:eastAsia="仿宋"/)
+
+    // 二次排版：已有带段前分页的空段应复用，不重复插入且零变化跳过写回
+    const second = compileXmlSandbox(output, afterLines, afterLines, settings)
+    const result2 = await second.sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true,
+        compile: { boundaries: [1, 4], skipIndexes: [], autoPageBreak: true, autoBlankLine: true, skipFrontMatter: true, tocRanges: [], resetAutoNumber: true }
+    })
+    assert.equal(result2.viaXml, true)
+    assert.equal(result2.skipped, true)
+    assert.equal(second.getInserted(), '')
+})
+
+test('汇编 XML：上一篇以表格空段结尾时，篇间空段插在表格外且不写入表格', async () => {
+    const raw = documentXml(
+        p('文件甲标题') + p('甲正文。') +
+        '<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>' +
+        p('文件乙标题') + p('乙正文。')
+    )
+    const lines = ['文件甲标题', '甲正文。', '', '', '文件乙标题', '乙正文。']
+    const afterLines = ['文件甲标题', '甲正文。', '', '', '', '文件乙标题', '乙正文。']
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 }
+        },
+        rules: [], rulesVersion: 4, rulesIncludeTables: false, rulesAutoNumber: false,
+        general: { latinFont: 'Times New Roman' }
+    }
+    const loaded = compileXmlSandbox(raw, lines, afterLines, settings)
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true,
+        compile: { boundaries: [1, 5], skipIndexes: [], autoPageBreak: true, autoBlankLine: true, skipFrontMatter: true, tocRanges: [], resetAutoNumber: true }
+    })
+    assert.equal(result.viaXml, true)
+    const output = loaded.getInserted()
+    const table = output.match(/<w:tbl>[\s\S]*?<\/w:tbl>/)
+    assert.ok(table, '表格仍保留')
+    assert.doesNotMatch(table[0], /pageBreakBefore|w:eastAsia="仿宋"/, '表格内空段不被改写')
+    const afterTable = output.slice(output.indexOf('</w:tbl>') + '</w:tbl>'.length)
+    const blank = afterTable.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/)
+    assert.ok(blank, '表格后新增了篇间空段')
+    assert.match(blank[0], /<w:pageBreakBefore w:val="1"\/>/, '分页落在表格外的新增空段上')
+    assert.match(afterTable, /文件乙标题/)
+})
+
+test('汇编 XML：跳过列表段落保持原样且不触发布局', async () => {
+    const raw = documentXml(p('文件甲标题') + p('甲正文。') + p('文件乙标题') + p('乙正文。'))
+    const lines = ['文件甲标题', '甲正文。', '文件乙标题', '乙正文。']
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 }
+        },
+        rules: [], rulesVersion: 4, rulesIncludeTables: false, rulesAutoNumber: false,
+        general: { latinFont: 'Times New Roman' }
+    }
+    const loaded = compileXmlSandbox(raw, lines, lines, settings)
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true,
+        compile: { boundaries: [1], skipIndexes: [3], autoPageBreak: false, autoBlankLine: false, skipFrontMatter: true, tocRanges: [], resetAutoNumber: true }
+    })
+    assert.equal(result.viaXml, true)
+    const paragraphs = loaded.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 4)
+    assert.doesNotMatch(paragraphs[2], /w:eastAsia=/, '取消勾选的标题不参与排版')
+    assert.match(paragraphs[3], /w:eastAsia="仿宋"/, '后一篇正文仍按篇内正文排版')
 })

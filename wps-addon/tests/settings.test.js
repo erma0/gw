@@ -58,7 +58,7 @@ test('字体迁移：旧版 Arial 西文改回 Times New Roman', () => {
     })
     assert.equal(settings.get().general.latinFont, 'Times New Roman')
     assert.equal(settings.get().general.numberFont, 'Times New Roman')
-    assert.equal(settings.get().version, 3)
+    assert.equal(settings.get().version, 4)
 })
 
 test('字体迁移：旧版空西文补默认值，自选字体保持不动', () => {
@@ -69,6 +69,27 @@ test('字体迁移：旧版空西文补默认值，自选字体保持不动', ()
     const custom = loadSettings({ version: 2, general: { latinFont: '仿宋', numberFont: '仿宋' } })
     assert.equal(custom.get().general.latinFont, '仿宋')
     assert.equal(custom.get().general.numberFont, '仿宋')
+})
+
+test('附件迁移：旧版关闭状态升级后恢复默认开启', () => {
+    const store = createStore({
+        version: 3,
+        activeTemplateId: 'tpl-old',
+        templates: [{
+            id: 'tpl-old',
+            name: '公文',
+            attachmentAutoPageBreak: false,
+            attachmentAutoBlankLine: false
+        }],
+        attachmentAutoPageBreak: false,
+        attachmentAutoBlankLine: false
+    })
+    const settings = loadSettings(null, store)
+    assert.equal(settings.get().version, 4)
+    assert.equal(settings.get().attachmentAutoPageBreak, true)
+    assert.equal(settings.get().attachmentAutoBlankLine, true)
+    assert.equal(settings.get().templates[0].attachmentAutoPageBreak, true)
+    assert.equal(settings.get().templates[0].attachmentAutoBlankLine, true)
 })
 
 test('字体默认值：新安装西文和数字都是 Times New Roman', () => {
@@ -380,4 +401,40 @@ test('设置合并：活动模板未变时允许写入模板字段', () => {
 
     assert.equal(windowA.get().page.top, 30)
     assert.equal(windowA.get().templates[0].page.top, 30)
+})
+
+test('汇编设置：全局 compile 与模板自动插入字段默认值', () => {
+    const settings = loadSettings(null).get()
+    assert.deepEqual(JSON.parse(JSON.stringify(settings.compile)), {
+        appendToCurrent: true,
+        autoPageBreak: false,
+        autoBlankLine: false,
+        autoToc: false
+    })
+    assert.equal(settings.attachmentAutoPageBreak, true)
+    assert.equal(settings.attachmentAutoBlankLine, true)
+    assert.equal(settings.templates[0].attachmentAutoPageBreak, true)
+    assert.equal(settings.templates[0].attachmentAutoBlankLine, true)
+})
+
+test('汇编设置：patch 全局编译字段不影响模板字段，模板快照独立保存自动插入开关', () => {
+    const settings = loadSettings(null)
+    const firstId = settings.getActiveTemplateId()
+    settings.patch({ compile: { appendToCurrent: false, autoToc: true } })
+    assert.equal(settings.get().compile.appendToCurrent, false)
+    assert.equal(settings.get().compile.autoToc, true)
+    assert.equal(settings.get().attachmentAutoPageBreak, true)
+
+    settings.patch({ attachmentAutoPageBreak: true, attachmentAutoBlankLine: true }, { activeTemplateId: firstId })
+    const created = settings.createTemplate('方案')
+    settings.patch({ attachmentAutoPageBreak: false, attachmentAutoBlankLine: false }, { activeTemplateId: created.id })
+    settings.patch({ activeTemplateId: firstId })
+
+    const current = settings.get()
+    assert.equal(current.compile.autoToc, true)
+    assert.equal(current.compile.appendToCurrent, false)
+    assert.equal(current.attachmentAutoPageBreak, true)
+    assert.equal(current.attachmentAutoBlankLine, true)
+    assert.equal(settings.get().templates[1].attachmentAutoPageBreak, false)
+    assert.equal(settings.get().templates[1].attachmentAutoBlankLine, false)
 })

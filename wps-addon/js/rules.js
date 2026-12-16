@@ -5,27 +5,27 @@
         {
             id: 'title', name: '文件标题', builtin: true, enabled: true,
             matchType: 'firstParagraph', pattern: '', fontRole: 'title',
-            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title1', name: '一级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[一二三四五六七八九十百零〇两]+、', fontRole: 'title1',
-            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title2', name: '二级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(][一二三四五六七八九十百零〇两]+[）)]', fontRole: 'title2',
-            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title3', name: '三级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^\\d+(?:[．](?!\\d)|、|\\.(?!\\d))', fontRole: 'title3',
-            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'title4', name: '四级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(]\\d+[）)]', fontRole: 'title4',
-            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 5, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'attachmentNote', name: '附件说明', builtin: true, enabled: true,
@@ -102,23 +102,21 @@
         return merged
     }
 
-    const RULES_VERSION = 3
+    const RULES_VERSION = 4
+    const OLD_OUTLINE_DEFAULTS = { title: 10, title1: 1, title2: 2, title3: 3, title4: 4 }
+    const NEW_OUTLINE_DEFAULTS = { title: 1, title1: 2, title2: 3, title3: 4, title4: 5 }
 
-    function getRules() {
-        const settings = GwSettings.get()
+    function ensureBuiltinRules(list) {
         let changed = false
-
-        if (!Array.isArray(settings.rules) || settings.rules.length === 0) {
-            settings.rules = clone(DEFAULT_RULES)
-            changed = true
+        if (!Array.isArray(list) || list.length === 0) {
+            return { rules: clone(DEFAULT_RULES), changed: true }
         }
-
         DEFAULT_RULES.forEach(function (rule, index) {
-            if (settings.rules.some(function (item) { return item.id === rule.id })) return
+            if (list.some(function (item) { return item.id === rule.id })) return
             // 缺失的内置规则按默认顺序插到下一个仍存在的内置规则前面，避免跑到正文兜底之后
-            let insertAt = settings.rules.length
+            let insertAt = list.length
             for (let j = index + 1; j < DEFAULT_RULES.length; j++) {
-                const nextIndex = settings.rules.findIndex(function (item) {
+                const nextIndex = list.findIndex(function (item) {
                     return item.id === DEFAULT_RULES[j].id
                 })
                 if (nextIndex >= 0) {
@@ -126,33 +124,92 @@
                     break
                 }
             }
-            settings.rules.splice(insertAt, 0, clone(rule))
+            list.splice(insertAt, 0, clone(rule))
             changed = true
         })
+        return { rules: list, changed: changed }
+    }
 
-        const rulesVersion = settings.rulesVersion || 1
-        if (rulesVersion < 2) {
-            settings.rules.forEach(function (rule) {
+    function migrateRuleList(list, version) {
+        let changed = false
+        if (!Array.isArray(list)) return false
+        if (version < 2) {
+            list.forEach(function (rule) {
                 if (/^title[1-4]$/.test(rule.id) && rule.paragraph && rule.paragraph.firstLineIndent === 0) {
                     rule.paragraph.firstLineIndent = 2
+                    changed = true
                 }
             })
         }
-        if (rulesVersion < 3) {
-            settings.rules.forEach(function (rule) {
+        if (version < 3) {
+            list.forEach(function (rule) {
                 if (!/^(title[1-4]|body)$/.test(rule.id) || !rule.paragraph) return
-                if (rule.paragraph.alignment === 0) rule.paragraph.alignment = 3
-                if (rule.paragraph.spaceBefore === undefined) rule.paragraph.spaceBefore = 0
-                if (rule.paragraph.spaceAfter === undefined) rule.paragraph.spaceAfter = 0
+                if (rule.paragraph.alignment === 0) {
+                    rule.paragraph.alignment = 3
+                    changed = true
+                }
+                if (rule.paragraph.spaceBefore === undefined) {
+                    rule.paragraph.spaceBefore = 0
+                    changed = true
+                }
+                if (rule.paragraph.spaceAfter === undefined) {
+                    rule.paragraph.spaceAfter = 0
+                    changed = true
+                }
             })
         }
-        if (rulesVersion < RULES_VERSION) {
-            settings.rulesVersion = RULES_VERSION
-            changed = true
+        if (version < 4) {
+            list.forEach(function (rule) {
+                const oldLevel = OLD_OUTLINE_DEFAULTS[rule.id]
+                if (!rule.paragraph || oldLevel === undefined) return
+                if (rule.paragraph.outlineLevel === oldLevel) {
+                    rule.paragraph.outlineLevel = NEW_OUTLINE_DEFAULTS[rule.id]
+                    changed = true
+                }
+            })
+        }
+        return changed
+    }
+
+    function getRules() {
+        const settings = GwSettings.get()
+        let changed = false
+        const templates = Array.isArray(settings.templates) ? settings.templates : null
+        if (templates && templates.length) {
+            let active = templates.find(function (item) { return item.id === settings.activeTemplateId }) || templates[0]
+            templates.forEach(function (template) {
+                const ensured = ensureBuiltinRules(template.rules)
+                template.rules = ensured.rules
+                if (ensured.changed) changed = true
+                const version = Number(template.rulesVersion) || 1
+                if (version < RULES_VERSION) {
+                    if (migrateRuleList(template.rules, version)) changed = true
+                    template.rulesVersion = RULES_VERSION
+                    changed = true
+                }
+            })
+            settings.rules = clone(active.rules)
+            settings.rulesVersion = active.rulesVersion
+        } else {
+            const ensured = ensureBuiltinRules(settings.rules)
+            settings.rules = ensured.rules
+            if (ensured.changed) changed = true
+            const rulesVersion = Number(settings.rulesVersion) || 1
+            if (rulesVersion < RULES_VERSION) {
+                migrateRuleList(settings.rules, rulesVersion)
+                settings.rulesVersion = RULES_VERSION
+                changed = true
+            }
         }
 
         if (changed) GwSettings.save(settings)
         return settings.rules.map(normalizeRule)
+    }
+
+    // 未经启用过滤的全量规则，供文件大标题等显式边界强制取用
+    function getRawRule(id) {
+        const list = getRules()
+        return list.find(function (rule) { return rule.id === id }) || null
     }
 
     function saveRules(rules) {
@@ -403,7 +460,8 @@
         return { state: state, observe: observe }
     }
 
-    function detectRule(rules, info, isFirstContent, selectionOnly, contextKind) {
+    function detectRule(rules, info, isFirstContent, selectionOnly, contextKind, options) {
+        if (options && options.boundaryTitleRule) return options.boundaryTitleRule
         let matched = null
 
         if (contextKind) {
@@ -434,12 +492,16 @@
     }
 
     // 附件标识与标题之间的空行按正文格式规范行高，让附件标题落在版心第三行
-    function getAttachmentBlankRule(rules) {
+    function getBlankSpacerRule(rules) {
         const body = rules.find(function (rule) { return rule.matchType === 'fallback' })
         if (!body) return null
         return Object.assign({}, body, {
             paragraph: Object.assign({}, body.paragraph, { firstLineIndent: 0 })
         })
+    }
+
+    function getAttachmentBlankRule(rules) {
+        return getBlankSpacerRule(rules)
     }
 
     function isSafeBlankCom(paragraph) {
@@ -456,6 +518,27 @@
             return false
         }
         const names = ['InlineShapes', 'ShapeRange', 'Fields']
+        for (let i = 0; i < names.length; i++) {
+            try {
+                const collection = paragraph.Range[names[i]]
+                if (collection && Number(collection.Count) > 0) return false
+            } catch (e) { }
+        }
+        return true
+    }
+
+    // 汇编空行复用：允许段前分页，避免“分页+空行”二次排版重复补空段
+    function isCompileSafeBlankCom(paragraph) {
+        try {
+            if (paragraph.Range.Information(api.ENUM.informationInTable)) return false
+        } catch (e) { }
+        try {
+            const raw = String(paragraph.Range.Text || '')
+            if (raw.replace(/[\r\u0007]/g, '').length) return false
+        } catch (e) {
+            return false
+        }
+        const names = ['InlineShapes', 'ShapeRange', 'Fields', 'Hyperlinks', 'Bookmarks']
         for (let i = 0; i < names.length; i++) {
             try {
                 const collection = paragraph.Range[names[i]]
@@ -637,27 +720,27 @@
         return [
             {
                 name: STYLE_NAMES.title, font: fonts.title,
-                paragraph: { alignment: center, firstLineIndent: 0, leftIndent: 0 }
+                paragraph: { alignment: center, firstLineIndent: 0, leftIndent: 0, outlineLevel: 1 }
             },
             {
                 name: STYLE_NAMES.title1, font: fonts.title1, heading: 1,
                 numberStyle: 39, numberFormat: '%1、',
-                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
             },
             {
                 name: STYLE_NAMES.title2, font: fonts.title2, heading: 2,
                 numberStyle: 39, numberFormat: '（%1）',
-                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
             },
             {
                 name: STYLE_NAMES.title3, font: fonts.title3, heading: 3,
                 numberStyle: 0, numberFormat: '%1.',
-                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 3, spaceBefore: 0, spaceAfter: 0 }
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
             },
             {
                 name: STYLE_NAMES.title4, font: fonts.title4, heading: 4,
                 numberStyle: 0, numberFormat: '（%1）',
-                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 4, spaceBefore: 0, spaceAfter: 0 }
+                paragraph: { alignment: justify, firstLineIndent: 2, leftIndent: 0, outlineLevel: 5, spaceBefore: 0, spaceAfter: 0 }
             },
             {
                 name: '公文:正文', font: fonts.body,
@@ -817,7 +900,10 @@
 
     // fullFormatAsync 的结果映射到进度窗终态，避免“跳过/中止”都显示成完成
     function describeFormatResult(result) {
-        if (result && result.skipped) return { state: 'skipped', text: '文档已是目标格式，未写回' }
+        if (result && result.skipped) {
+            const warning = result.warning ? '；' + result.warning : ''
+            return { state: 'skipped', text: '文档已是目标格式，未写回' + warning }
+        }
         if (result && result.aborted) return { state: 'aborted', text: '排版已中止：文档内容发生变化' }
         if (result && result.cancelled) {
             if (result.reason === 'complex-field') {
@@ -825,7 +911,8 @@
             }
             return { state: 'cancelled', cancelText: '排版已取消' }
         }
-        return { state: 'done', summary: (result && result.summary) || '', doneText: '排版完成' }
+        const summary = ((result && result.summary) || '') + (result && result.warning ? '；' + result.warning : '')
+        return { state: 'done', summary: summary, doneText: '排版完成' }
     }
 
     function openFullFormat() {
@@ -833,8 +920,42 @@
             api.notify('正在排版，请稍候')
             return
         }
-        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-        if (!checkMissingFonts(rules)) return
+        if (global.GwCompile && typeof global.GwCompile.isRunning === 'function' && global.GwCompile.isRunning()) {
+            api.notify('正在汇编排版，请稍候')
+            return
+        }
+        const allRules = getRules()
+        const rules = allRules.filter(function (rule) { return rule.enabled !== false })
+        const titleRule = allRules.find(function (rule) { return rule.id === 'title' }) ||
+            allRules.find(function (rule) { return rule.matchType === 'firstParagraph' }) || null
+        const fontRules = rules.slice()
+        if (titleRule && fontRules.indexOf(titleRule) < 0) fontRules.push(titleRule)
+
+        let detection = null
+        if (global.GwCompileCore && typeof global.GwCompileCore.detectFullFormatContext === 'function') {
+            try {
+                const selection = api.getSelection()
+                const whole = !api.hasSelection(selection) || isWholeDocument(selection, api.getDocument())
+                if (whole) {
+                    detection = global.GwCompileCore.detectFullFormatContext({
+                        document: api.getDocument(),
+                        rules: allRules,
+                        api: api,
+                        xml: global.GwDocXml
+                    })
+                }
+            } catch (e) {
+                console.warn('汇编上下文检测失败，按单文件排版继续', e)
+                detection = null
+            }
+        }
+        if (detection && detection.mode === 'legacy') {
+            const goOn = confirm('检测到疑似旧版汇编排版文档。\n直接按单文件排版可能压扁后续文件标题，建议改用汇编侧栏「排版当前文件」重排。\n\n确定仍按普通单文件排版继续吗？')
+            if (!goOn) return
+            detection = null
+        }
+        const compileCtx = detection && detection.mode === 'protect' ? detection.compile : null
+        if (!checkMissingFonts(fontRules)) return
 
         const startedAt = Date.now()
         formatRunning = true
@@ -848,8 +969,34 @@
             work: function (ctx) {
                 return fullFormatAsync({
                     skipFontCheck: true,
+                    compile: compileCtx,
+                    ignoreSelection: !!compileCtx,
                     onProgress: ctx.update,
                     shouldCancel: ctx.isCancelled
+                }).then(function (result) {
+                    if (!result || result.cancelled || result.aborted) return result
+                    if (compileCtx) {
+                        const count = (compileCtx.boundaries || []).length
+                        if (count > 0) result.summary = '汇编 ' + count + ' 篇' + (result.summary ? '；' + result.summary : '')
+                    }
+                    if (compileCtx && global.GwCompile && typeof global.GwCompile.finishAutoFormatToc === 'function') {
+                        return global.GwCompile.finishAutoFormatToc({
+                            tocRanges: compileCtx.tocRanges || []
+                        }).then(function (tocResult) {
+                            if (tocResult && tocResult.warning) {
+                                result.warning = (result.warning ? result.warning + '；' : '') + tocResult.warning
+                            }
+                            if (tocResult && tocResult.changed) {
+                                result.changed = true
+                                if (result.skipped) {
+                                    delete result.skipped
+                                    if (!result.summary) result.summary = '已更新目录'
+                                }
+                            }
+                            return result
+                        })
+                    }
+                    return result
                 })
             },
             describe: describeFormatResult
@@ -950,8 +1097,35 @@
         const opts = options || {}
         if (opts.selectionOnly || !global.GwDocXml || typeof global.DOMParser !== 'function') return null
         const rules = opts.rules || []
+        const allRules = Array.isArray(opts.allRules) && opts.allRules.length ? opts.allRules : rules
+        const titleRule = opts.titleRule || allRules.find(function (rule) { return rule.id === 'title' }) ||
+            allRules.find(function (rule) { return rule.matchType === 'firstParagraph' }) || null
         const settings = opts.settings || GwSettings.get()
         const includeTables = settings.rulesIncludeTables === true
+        const attachmentAutoPageBreak = settings.attachmentAutoPageBreak === true
+        const attachmentAutoBlankLine = settings.attachmentAutoBlankLine === true
+        const compile = opts.compile || null
+        const boundaries = compile && Array.isArray(compile.boundaries)
+            ? compile.boundaries.map(Number).filter(function (n) { return n > 0 }).sort(function (a, b) { return a - b })
+            : []
+        const boundaryOrdinals = {}
+        boundaries.forEach(function (value, index) { boundaryOrdinals[value] = index + 1 })
+        const skipSet = new Set(compile && Array.isArray(compile.skipIndexes)
+            ? compile.skipIndexes.map(Number).filter(function (n) { return n > 0 }) : [])
+        const tocRanges = compile && Array.isArray(compile.tocRanges) ? compile.tocRanges : []
+        const autoPageBreak = !!(compile && compile.autoPageBreak)
+        const autoBlankLine = !!(compile && compile.autoBlankLine)
+        const skipFrontMatter = !compile || compile.skipFrontMatter !== false
+        const resetAutoNumber = !!(compile && compile.resetAutoNumber)
+        const managedUndo = opts.undo === false
+        function isSkippedIndex(index) {
+            if (!index) return false
+            if (skipSet.has(index)) return true
+            for (let r = 0; r < tocRanges.length; r++) {
+                if (tocRanges[r] && index >= tocRanges[r].start && index <= tocRanges[r].end) return true
+            }
+            return false
+        }
         const shouldCancel = typeof opts.shouldCancel === 'function' ? opts.shouldCancel : null
         const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
         const latinFont = (settings.general && settings.general.latinFont) || ''
@@ -982,7 +1156,7 @@
                 allowFields: true,
                 allowDrawings: true
             })) return fallback('risky-markup')
-            const fieldTypes = global.GwDocXml.complexFieldTypes(session)
+            const fieldTypes = global.GwDocXml.complexFieldTypes(session, { ignoreRanges: tocRanges })
             if (fieldTypes.length) {
                 const proceed = confirm('检测到目录/交叉引用/题注域：' + fieldTypes.join('、') +
                     '。\n\n快速排版不会重建这些域，可能影响域结果。\n\n' +
@@ -1011,13 +1185,12 @@
                 }
             }
             const allParagraphs = global.GwDocXml.paragraphs(session, true)
-            const paragraphs = includeTables ? allParagraphs : global.GwDocXml.paragraphs(session, false)
-            if (!paragraphs.length) return fallback('empty')
+            if (!allParagraphs.length) return fallback('empty')
             const indexByParagraph = new WeakMap()
-            for (let i = 0; i < allParagraphs.length; i++) {
-                allParagraphs[i].__gwIndex = i
-                indexByParagraph.set(allParagraphs[i], i)
-            }
+            allParagraphs.forEach(function (paragraph, index) {
+                paragraph.__gwIndex = index
+                indexByParagraph.set(paragraph, index)
+            })
             // WPS 的 Paragraphs 在每个表格行末多算一段，按段落流算出各自的 WPS 序号，
             // 否则文档带表格时编号会整体错位、numberTargets 也会指错段。
             const wpsIndex = []
@@ -1031,10 +1204,18 @@
             if (numbering.error) return fallback(numbering.error)
             const listStrings = numbering.map
             const numberTargets = []
+            const autoNumberActive = settings.rulesAutoNumber === true ||
+                rules.some(function (rule) {
+                    return /^title[1-4]$/.test(rule.id) && rule.autoNumber === true
+                })
+            // XML 不能安全重启列表编号：篇间存在自动编号且要求按篇重启时回退 COM
+            if (resetAutoNumber && boundaries.length > 1 && numbering.numbered > 0 && autoNumberActive) {
+                return fallback('need-auto-number-restart')
+            }
 
             // 每 500 段会让出一次；先取格式基线，让出后用来发现用户改过的格式
             let baselineFormat = null
-            if (paragraphs.length > 500) {
+            if (allParagraphs.length > 500) {
                 try { baselineFormat = formatFingerprint(session) } catch (e) { baselineFormat = null }
             }
 
@@ -1042,13 +1223,13 @@
             let afterImage = false
             let counts = {}
             let done = 0
-            const attachmentTracker = createAttachmentTracker()
-            const blankRule = getAttachmentBlankRule(rules)
+            let attachmentTracker = createAttachmentTracker()
+            const blankRule = getBlankSpacerRule(rules)
             const insertedNodes = []
             const applyStarted = Date.now()
-            for (let i = 0; i < paragraphs.length; i++) {
+            for (let i = 0; i < allParagraphs.length; i++) {
                 if (shouldCancel && (i === 0 || i % 200 === 0) && shouldCancel()) {
-                    return { cancelled: true }
+                    return { cancelled: true, changed: false }
                 }
                 // 每 500 段让出一帧，长文档下进度窗不会冻住；让出期间文档被改动就放弃 XML 路径
                 if (i > 0 && i % 500 === 0) {
@@ -1064,10 +1245,86 @@
                         return fallback('edited-during-yield')
                     }
                 }
-                const paragraph = paragraphs[i]
+                const paragraph = allParagraphs[i]
+                const inTable = global.GwDocXml.isInTable(paragraph)
+                if (inTable && !includeTables) continue
+                const gwIndex = indexByParagraph.get(paragraph)
+                const wpsNo = gwIndex === undefined ? 0 : (wpsIndex[gwIndex] || 0)
+                if (isSkippedIndex(wpsNo)) continue
+                if (boundaries.length && skipFrontMatter && wpsNo && wpsNo < boundaries[0]) continue
                 const text = global.GwDocXml.paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()
                 const image = global.GwDocXml.isImageParagraph(paragraph)
-                const inTable = global.GwDocXml.isInTable(paragraph)
+                const boundaryOrdinal = boundaryOrdinals[wpsNo] || 0
+                const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')
+
+                if (boundaryOrdinal && titleRule) {
+                    attachmentTracker = createAttachmentTracker()
+                    firstContentHandled = false
+                    afterImage = false
+                    let needsBreak = false
+                    if (boundaryOrdinal > 1 && autoPageBreak) {
+                        needsBreak = attachmentNeedsPageBreakXml(allParagraphs, i)
+                    }
+                    let pageBreakOnTitle = false
+                    if (boundaryOrdinal > 1 && autoBlankLine) {
+                        let blank = null
+                        const prev = i > 0 ? allParagraphs[i - 1] : null
+                        if (prev && global.GwDocXml.canFormatCompileBlank(prev)) {
+                            blank = prev
+                        } else {
+                            blank = global.GwDocXml.insertBlankParagraphBefore(paragraph)
+                            if (blank) {
+                                insertedNodes.push(blank)
+                                session.dirty = true
+                            }
+                        }
+                        if (blank) {
+                            const needBlankBreak = autoPageBreak && needsBreak
+                            let blankRuleEffective = blankRule
+                            if (needBlankBreak) {
+                                if (blankRuleEffective) {
+                                    blankRuleEffective = Object.assign({}, blankRuleEffective, {
+                                        paragraph: Object.assign({}, blankRuleEffective.paragraph || {}, { pageBreakBefore: true })
+                                    })
+                                } else {
+                                    blankRuleEffective = { id: 'compileBlank', name: '空段', paragraph: { pageBreakBefore: true } }
+                                }
+                            }
+                            if (blankRuleEffective) {
+                                const blankChanged = global.GwDocXml.applyParagraph(blank, blankRuleEffective,
+                                    resolveFont(blankRuleEffective), false, latinFont, false)
+                                if (blankChanged) session.dirty = true
+                            }
+                        }
+                    } else if (boundaryOrdinal > 1 && autoPageBreak && needsBreak) {
+                        pageBreakOnTitle = true
+                    }
+                    let matched = titleRule
+                    if (pageBreakOnTitle) {
+                        matched = Object.assign({}, matched, {
+                            paragraph: Object.assign({}, matched.paragraph, { pageBreakBefore: true })
+                        })
+                    }
+                    const info = {
+                        text: text,
+                        listString: listString,
+                        full: (listString + text).trim(),
+                        image: image,
+                        afterImage: false
+                    }
+                    counts[matched.name] = (counts[matched.name] || 0) + 1
+                    const applied = global.GwDocXml.applyParagraph(paragraph, matched, resolveFont(matched),
+                        false, latinFont, matched.id === 'title')
+                    if (applied) session.dirty = true
+                    firstContentHandled = true
+                    afterImage = false
+                    done++
+                    if (i === 0 || i % 200 === 0 || i === allParagraphs.length - 1) {
+                        if (onProgress) onProgress(i + 1, allParagraphs.length, '正在排版第 ' + (i + 1) + ' / ' + allParagraphs.length + ' 段')
+                    }
+                    continue
+                }
+
                 const contextKind = inTable || image ? null : attachmentTracker.observe(text)
                 if (!text && !image) {
                     if (contextKind === 'attachmentBlank' && blankRule &&
@@ -1078,8 +1335,6 @@
                     }
                     continue
                 }
-                const gwIndex = indexByParagraph.get(paragraph)
-                const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')
                 const info = {
                     text: text,
                     listString: listString,
@@ -1102,17 +1357,19 @@
                     effectiveRule = withAttachmentNoteLayout(matched, attachmentTracker, info.text, false)
                 } else if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
                     effectiveRule = withAttachmentNoteLayout(matched, attachmentTracker, info.text, true)
-                } else if (matched.id === 'attachmentLabel' &&
-                    attachmentNeedsPageBreakXml(paragraphs, i)) {
+                } else if (matched.id === 'attachmentLabel' && attachmentAutoPageBreak &&
+                    attachmentNeedsPageBreakXml(allParagraphs, i)) {
                     effectiveRule = Object.assign({}, matched, {
                         paragraph: Object.assign({}, matched.paragraph, { pageBreakBefore: true })
                     })
-                } else if (matched.id === 'attachmentTitle' &&
-                    attachmentTracker.state.missingTitleBlank && blankRule) {
+                } else if (matched.id === 'attachmentTitle' && attachmentAutoBlankLine &&
+                    attachmentTracker.state.missingTitleBlank) {
                     const blank = global.GwDocXml.insertBlankParagraphBefore(paragraph)
                     if (blank) {
-                        global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
-                            false, latinFont, false)
+                        if (blankRule) {
+                            global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
+                                false, latinFont, false)
+                        }
                         insertedNodes.push(blank)
                         session.dirty = true
                     }
@@ -1142,8 +1399,8 @@
                 )
                 if (applied) session.dirty = true
                 done++
-                if (i === 0 || i % 200 === 0 || i === paragraphs.length - 1) {
-                    if (onProgress) onProgress(i + 1, paragraphs.length, '正在排版第 ' + (i + 1) + ' / ' + paragraphs.length + ' 段')
+                if (i === 0 || i % 200 === 0 || i === allParagraphs.length - 1) {
+                    if (onProgress) onProgress(i + 1, allParagraphs.length, '正在排版第 ' + (i + 1) + ' / ' + allParagraphs.length + ' 段')
                 }
             }
 
@@ -1171,15 +1428,16 @@
                 if (api.perfLog) api.perfLog('XML阶段', 0,
                     'read=' + readMs + ' apply=' + applyMs + ' write=0 skipped=1' +
                     ' parse=' + (session.parseMode || 'package') +
-                    ' paragraphs=' + paragraphs.length + ' done=' + done)
+                    ' paragraphs=' + allParagraphs.length + ' done=' + done)
                 if (api.perfLog) api.perfLog('一键排版', skippedMs, 'skipped 已是最新格式 ' + done + '段')
-                return { skipped: true, summary: '', elapsed: skippedMs, total: done, viaXml: true }
+                return { skipped: true, summary: '', elapsed: skippedMs, total: done, viaXml: true, changed: false }
             }
-            if (onProgress) onProgress(paragraphs.length, paragraphs.length, '正在写回文档…')
+            if (onProgress) onProgress(allParagraphs.length, allParagraphs.length, '正在写回文档…')
             const writeStarted = Date.now()
-            await api.withUndoAsync('规则化排版', async function () {
+            const writeAction = async function () {
                 global.GwDocXml.write(session, insertedNodes.length ? modelText : undefined, {
-                    allowTrackChanges: trackPolicy === 'keep'
+                    allowTrackChanges: trackPolicy === 'keep',
+                    undo: managedUndo ? false : undefined
                 })
                 // XML 写回后再同步自动编号字体，避免编号仍沿用旧字体
                 numberTargets.forEach(function (target) {
@@ -1189,23 +1447,29 @@
                         }
                     } catch (e) { }
                 })
-            })
+            }
+            if (managedUndo) await writeAction()
+            else await api.withUndoAsync('规则化排版', writeAction)
             const writeMs = Date.now() - writeStarted
             const elapsed = Date.now() - started
             if (api.perfLog) {
                 api.perfLog('XML阶段', 0,
                     'read=' + readMs + ' apply=' + applyMs + ' write=' + writeMs +
                     ' parse=' + (session.parseMode || 'package') +
-                    ' paragraphs=' + paragraphs.length + ' done=' + done +
+                    ' paragraphs=' + allParagraphs.length + ' done=' + done +
                     ' autoNumber=' + numberTargets.length + ' numbered=' + numbering.numbered)
                 api.perfLog('一键排版', elapsed, done + '段 XML')
             }
             return { summary: Object.keys(counts).map(function (name) {
                 return name + ' ' + counts[name]
-            }).join('、'), elapsed: elapsed, total: done, viaXml: true }
+            }).join('、'), elapsed: elapsed, total: done, viaXml: true, changed: true }
         } catch (e) {
             // 撤销未能恢复原文档时，禁止在已写入的文档上继续逐段排版
-            if (e && e.fatal) throw e
+            if (e && (e.fatal || e.xmlWriteFailed)) {
+                // 延迟撤销模式下写回已改动文档但校验失败，必须让调用方知道需要整体回滚
+                if (opts.changeTracker) opts.changeTracker.changed = true
+                throw e
+            }
             console.warn('XML 快路径失败，回退逐段排版', e)
             if (api.perfLog) api.perfLog('XML排版回退', 0, 'exception:' + ((e && e.message) || e))
             return null
@@ -1223,20 +1487,52 @@
         const perfStart = Date.now()
         const selection = api.getSelection()
         const doc = api.getDocument()
-        const selectionOnly = api.hasSelection(selection) && !isWholeDocument(selection, doc)
-        const rules = getRules().filter(function (rule) { return rule.enabled !== false })
-        if (!opts.skipFontCheck && !checkMissingFonts(rules)) return { summary: '', skipped: true }
+        const selectionOnly = (opts.ignoreSelection || opts.compile)
+            ? false
+            : (api.hasSelection(selection) && !isWholeDocument(selection, doc))
+        const allRules = getRules()
+        const rules = allRules.filter(function (rule) { return rule.enabled !== false })
+        const titleRule = opts.titleRule || allRules.find(function (rule) { return rule.id === 'title' }) ||
+            allRules.find(function (rule) { return rule.matchType === 'firstParagraph' }) || null
+        const fontRules = rules.slice()
+        if (titleRule && fontRules.indexOf(titleRule) < 0) fontRules.push(titleRule)
+        if (!opts.skipFontCheck && !checkMissingFonts(fontRules)) return { summary: '', skipped: true, changed: false }
 
         const app = api.getApp()
         const paragraphs = selectionOnly ? selection.Paragraphs : doc.Paragraphs
         let total = paragraphs.Count
         const settings = GwSettings.get()
         const includeTables = settings.rulesIncludeTables === true
+        const attachmentAutoPageBreak = settings.attachmentAutoPageBreak === true
+        const attachmentAutoBlankLine = settings.attachmentAutoBlankLine === true
+        const managedUndo = opts.undo === false
+        const changeTracker = opts.changeTracker || null
+        const compile = opts.compile || null
+        const boundaries = compile && Array.isArray(compile.boundaries)
+            ? compile.boundaries.map(Number).filter(function (n) { return n > 0 }).sort(function (a, b) { return a - b })
+            : []
+        const boundaryOrdinals = {}
+        boundaries.forEach(function (value, index) { boundaryOrdinals[value] = index + 1 })
+        const skipSet = new Set(compile && Array.isArray(compile.skipIndexes)
+            ? compile.skipIndexes.map(Number).filter(function (n) { return n > 0 }) : [])
+        const tocRanges = compile && Array.isArray(compile.tocRanges) ? compile.tocRanges : []
+        const autoPageBreak = !!(compile && compile.autoPageBreak)
+        const autoBlankLine = !!(compile && compile.autoBlankLine)
+        const skipFrontMatter = !compile || compile.skipFrontMatter !== false
+        const resetAutoNumber = !!(compile && compile.resetAutoNumber)
+        function isSkippedIndex(index) {
+            if (!index) return false
+            if (skipSet.has(index)) return true
+            for (let r = 0; r < tocRanges.length; r++) {
+                if (tocRanges[r] && index >= tocRanges[r].start && index <= tocRanges[r].end) return true
+            }
+            return false
+        }
         const counts = {}
         let firstContentHandled = false
         let afterImage = false
-        const attachmentTracker = selectionOnly ? null : createAttachmentTracker()
-        const blankRule = attachmentTracker ? getAttachmentBlankRule(rules) : null
+        let attachmentTracker = selectionOnly ? null : createAttachmentTracker()
+        const blankRule = getBlankSpacerRule(rules)
         let lastProgressAt = 0
         let progressDone = 0
         let screenUpdating = true
@@ -1253,21 +1549,34 @@
         let aborted = false
         let cancelled = false
         let formatted = false
-        // 取消/中止/异常时把已经改过的半成品整体撤掉
+        let autoNumberResetFailed = false
+        function markChanged() {
+            formatted = true
+            if (changeTracker) changeTracker.changed = true
+        }
+        // 取消/中止/异常时把已经改过的半成品整体撤掉；调用方管理撤销时不单独 Undo
         function undoFormatting() {
             if (!formatted) return
             formatted = false
+            if (managedUndo) return
             try {
                 if (doc && typeof doc.Undo === 'function') doc.Undo(1)
             } catch (e) { }
         }
         try {
-            if (!selectionOnly) api.applyPageSetup()
+            if (!selectionOnly && !opts.skipPageSetup) {
+                api.applyPageSetup(managedUndo ? { undo: false } : undefined)
+            }
 
             const xmlResult = await tryFullFormatXml({
                 selectionOnly: selectionOnly,
                 rules: rules,
+                allRules: allRules,
+                titleRule: titleRule,
                 settings: settings,
+                compile: compile,
+                changeTracker: changeTracker,
+                undo: managedUndo ? false : undefined,
                 shouldCancel: shouldCancel,
                 onProgress: notify
             })
@@ -1277,7 +1586,7 @@
                         ? '已取消：请先删除目录/交叉引用/题注域后再试'
                         : '排版已取消'
                     notify(progressDone, total, cancelText)
-                    return { summary: '', cancelled: true, reason: xmlResult.reason, total: total }
+                    return { summary: '', cancelled: true, reason: xmlResult.reason, total: total, changed: !!xmlResult.changed }
                 }
                 if (xmlResult.skipped) {
                     notify(total, total, '文档已是目标格式，未写回')
@@ -1286,11 +1595,13 @@
                         elapsed: xmlResult.elapsed,
                         total: total,
                         viaXml: true,
-                        skipped: true
+                        skipped: true,
+                        changed: false
                     }
                 }
                 if (xmlResult.viaXml) {
                     const xmlSummary = xmlResult.summary || ''
+                    if (xmlResult.changed) markChanged()
                     notify(total, total, '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
                         '排版' + (xmlSummary ? '：' + xmlSummary : '') +
                         '（' + (xmlResult.elapsed / 1000).toFixed(1) + 's）')
@@ -1298,13 +1609,17 @@
                         summary: xmlSummary,
                         elapsed: xmlResult.elapsed,
                         total: total,
-                        viaXml: true
+                        viaXml: true,
+                        changed: !!xmlResult.changed
                     }
                 }
             }
 
-            await api.withUndoAsync('规则化排版', async function () {
-                for (let i = 1; i <= total; i++) {
+            const formatCom = async function () {
+                let comInserted = 0
+                const seenBySection = {}
+                let i = 1
+                while (i <= total) {
                     if (shouldCancel && (i === 1 || i % 10 === 0) && shouldCancel()) {
                         cancelled = true
                         break
@@ -1324,26 +1639,104 @@
                         }
                     }
 
+                    const originalIndex = i - comInserted
+                    if (isSkippedIndex(originalIndex)) {
+                        i++
+                        continue
+                    }
+                    if (boundaries.length && skipFrontMatter && originalIndex < boundaries[0]) {
+                        i++
+                        continue
+                    }
                     let paragraph = paragraphs.Item(i)
-                    if (!paragraph) continue
+                    if (!paragraph) {
+                        i++
+                        continue
+                    }
 
                     let inTable = false
                     try {
                         inTable = !!paragraph.Range.Information(api.ENUM.informationInTable)
                     } catch (e) { }
-                    if (!includeTables && inTable) continue
+                    if (!includeTables && inTable) {
+                        i++
+                        continue
+                    }
 
-                    const info = getParagraphInfo(paragraph)
+                    let info = getParagraphInfo(paragraph)
                     const image = info.image === true
+                    const boundaryOrdinal = boundaryOrdinals[originalIndex] || 0
+
+                    if (boundaryOrdinal && titleRule) {
+                        attachmentTracker = selectionOnly ? null : createAttachmentTracker()
+                        firstContentHandled = false
+                        afterImage = false
+                        for (const key in seenBySection) delete seenBySection[key]
+                        let needsBreak = false
+                        if (boundaryOrdinal > 1 && autoPageBreak) {
+                            needsBreak = attachmentNeedsPageBreakCom(paragraphs, i)
+                        }
+                        let blankHandled = false
+                        if (boundaryOrdinal > 1 && autoBlankLine) {
+                            let blank = null
+                            if (i > 1 && isCompileSafeBlankCom(paragraphs.Item(i - 1))) {
+                                blank = paragraphs.Item(i - 1)
+                            } else if (i > 1) {
+                                let prevInTable = false
+                                try {
+                                    prevInTable = !!paragraphs.Item(i - 1).Range.Information(api.ENUM.informationInTable)
+                                } catch (e) { }
+                                try {
+                                    if (prevInTable) paragraph.Range.InsertParagraphBefore()
+                                    else paragraphs.Item(i - 1).Range.InsertParagraphAfter()
+                                    total += 1
+                                    comInserted += 1
+                                    i += 1
+                                    paragraph = paragraphs.Item(i)
+                                    blank = paragraphs.Item(i - 1)
+                                } catch (e) { blank = null }
+                            }
+                            if (blank) {
+                                let blankRuleEffective = blankRule
+                                if (autoPageBreak && needsBreak) {
+                                    if (blankRuleEffective) {
+                                        blankRuleEffective = Object.assign({}, blankRuleEffective, {
+                                            paragraph: Object.assign({}, blankRuleEffective.paragraph || {}, { pageBreakBefore: true })
+                                        })
+                                    } else {
+                                        blankRuleEffective = { id: 'compileBlank', name: '空段', paragraph: { pageBreakBefore: true } }
+                                    }
+                                }
+                                markChanged()
+                                if (blankRuleEffective) applyRule(blankRuleEffective, blank)
+                                blankHandled = true
+                            }
+                        }
+                        let effective = Object.assign({}, titleRule)
+                        if (boundaryOrdinal > 1 && autoPageBreak && needsBreak && !blankHandled) {
+                            effective.paragraph = Object.assign({}, effective.paragraph, { pageBreakBefore: true })
+                        }
+                        counts[effective.name] = (counts[effective.name] || 0) + 1
+                        try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                        markChanged()
+                        applyRule(effective, paragraph)
+                        firstContentHandled = true
+                        afterImage = false
+                        i++
+                        continue
+                    }
+
                     info.afterImage = afterImage
                     const contextKind = attachmentTracker && !inTable && !image
                         ? attachmentTracker.observe(info.text)
                         : null
                     if (!info.text && !image) {
-                        if (contextKind === 'attachmentBlank' && blankRule && isSafeBlankCom(paragraph)) {
-                            formatted = true
+                        if (contextKind === 'attachmentBlank' && blankRule &&
+                            isSafeBlankCom(paragraph)) {
+                            markChanged()
                             applyRule(blankRule, paragraph)
                         }
+                        i++
                         continue
                     }
 
@@ -1354,22 +1747,24 @@
                         firstContentHandled = true
                         afterImage = false
                     }
-                    if (!matched) continue
+                    if (!matched) {
+                        i++
+                        continue
+                    }
                     counts[matched.name] = (counts[matched.name] || 0) + 1
-                    formatted = true
 
                     let effective = matched
                     if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
                         effective = withAttachmentNoteLayout(matched, attachmentTracker, info.text, false)
                     } else if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
                         effective = withAttachmentNoteLayout(matched, attachmentTracker, info.text, true)
-                    } else if (matched.id === 'attachmentLabel' &&
+                    } else if (matched.id === 'attachmentLabel' && attachmentAutoPageBreak &&
                         attachmentNeedsPageBreakCom(paragraphs, i)) {
                         effective = Object.assign({}, matched, {
                             paragraph: Object.assign({}, matched.paragraph, { pageBreakBefore: true })
                         })
-                    } else if (matched.id === 'attachmentTitle' &&
-                        attachmentTracker.state.missingTitleBlank && blankRule && i > 1) {
+                    } else if (matched.id === 'attachmentTitle' && attachmentAutoBlankLine &&
+                        attachmentTracker.state.missingTitleBlank && i > 1) {
                         let inserted = false
                         try {
                             paragraphs.Item(i - 1).Range.InsertParagraphAfter()
@@ -1377,12 +1772,14 @@
                         } catch (e) { }
                         if (inserted) {
                             total += 1
-                            paragraph = paragraphs.Item(i + 1)
-                            const blankParagraph = paragraphs.Item(i)
-                            if (isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
+                            comInserted += 1
                             i += 1
+                            paragraph = paragraphs.Item(i)
+                            const blankParagraph = paragraphs.Item(i - 1)
+                            if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
                         }
                     }
+                    markChanged()
 
                     if (matched.id === 'title') {
                         try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
@@ -1392,12 +1789,25 @@
                         ? settings.rulesAutoNumber
                         : matched.autoNumber !== false
                     if (autoNumber && /^title[1-4]$/.test(matched.id)) {
+                        const level = Number(matched.id.slice(-1))
                         const alreadyNumbered = !!info.listString || matches(matched, info.text)
                         if (alreadyNumbered) {
-                            applyRule(effective, paragraph)
-                            GwHeading.syncAutoNumberFont(paragraph, Number(matched.id.slice(-1)))
+                            if (info.listString && resetAutoNumber && !seenBySection[level]) {
+                                try {
+                                    GwHeading.applyToRange(paragraph.Range, level, { restart: true })
+                                } catch (e) {
+                                    autoNumberResetFailed = true
+                                }
+                                applyRule(effective, paragraph, true)
+                                seenBySection[level] = true
+                            } else {
+                                applyRule(effective, paragraph)
+                            }
+                            GwHeading.syncAutoNumberFont(paragraph, level)
                         } else {
-                            GwHeading.applyToRange(paragraph.Range, Number(matched.id.slice(-1)))
+                            const restart = resetAutoNumber && !seenBySection[level]
+                            GwHeading.applyToRange(paragraph.Range, level, restart ? { restart: true } : undefined)
+                            seenBySection[level] = true
                             applyRule(effective, paragraph, true)
                         }
                         try {
@@ -1407,8 +1817,11 @@
                     } else {
                         applyRule(effective, paragraph)
                     }
+                    i++
                 }
-            })
+            }
+            if (managedUndo) await formatCom()
+            else await api.withUndoAsync('规则化排版', formatCom)
             if (cancelled || aborted) undoFormatting()
         } catch (e) {
             undoFormatting()
@@ -1420,13 +1833,13 @@
         if (cancelled) {
             notify(progressDone, total, '排版已取消')
             if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '取消')
-            return { summary: '', cancelled: true, total: total }
+            return { summary: '', cancelled: true, total: total, changed: formatted }
         }
 
         if (aborted) {
             notify(progressDone, total, '排版已中止：文档内容发生变化')
             if (api.perfLog) api.perfLog('一键排版', Date.now() - perfStart, '中止')
-            return { summary: '', aborted: true }
+            return { summary: '', aborted: true, changed: formatted }
         }
 
         const summary = Object.keys(counts).map(function (name) {
@@ -1434,10 +1847,18 @@
         }).join('、')
         const elapsed = Date.now() - perfStart
         if (api.perfLog) api.perfLog('一键排版', elapsed, total + '段')
+        const warning = autoNumberResetFailed ? '自动编号可能未按篇重启' : ''
         notify(total, total, '已按规则完成' + (selectionOnly ? '所选范围' : '全文') +
             '排版' + (summary ? '：' + summary : '') +
             '（' + (elapsed / 1000).toFixed(1) + 's）')
-        return { summary: summary, elapsed: elapsed, total: total }
+        return {
+            summary: summary,
+            elapsed: elapsed,
+            total: total,
+            changed: formatted,
+            warning: warning,
+            autoNumberResetFailed: autoNumberResetFailed
+        }
     }
 
     function openEditor() {
@@ -1492,7 +1913,11 @@
     global.GwRules = {
         DEFAULT_RULES: DEFAULT_RULES,
         getRules: getRules,
+        getRawRule: getRawRule,
         saveRules: saveRules,
+        isFormatRunning: function () { return formatRunning },
+        getBlankSpacerRule: getBlankSpacerRule,
+        checkMissingFonts: checkMissingFonts,
         resolveFont: resolveFont,
         applyRule: applyRule,
         applyBuiltin: applyBuiltin,

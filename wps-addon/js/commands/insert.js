@@ -136,7 +136,8 @@
         insertFootTable(2)
     }
 
-    function pickFiles(title, description, extensions) {
+    function pickFiles(title, description, extensions, options) {
+        const opts = options || {}
         try {
             const dialog = api.getApp().FileDialog(3)
             dialog.Title = title
@@ -147,13 +148,18 @@
             const items = dialog.SelectedItems
             const files = []
             for (let i = 1; i <= items.Count; i++) files.push(items.Item(i))
-            files.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
+            // 默认保持原「插入 Word」按文件名排序；汇编按用户选择返回顺序排列
+            if (!opts.preserveOrder) files.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
             return files
         } catch (e) {
             console.warn('打开文件对话框失败', e)
             const path = prompt('请输入文件完整路径：', '') || ''
             return path ? [path] : []
         }
+    }
+
+    function pickWordFiles(options) {
+        return pickFiles('选择 Word 文件', 'Word 文件', '*.docx;*.doc', options)
     }
 
     function insertWordFiles() {
@@ -774,6 +780,8 @@
         insertIntervalLine: insertIntervalLine,
         insertBindLine: insertBindLine,
         insertWordFiles: insertWordFiles,
+        pickFiles: pickFiles,
+        pickWordFiles: pickWordFiles,
         insertExcelFile: insertExcelFile,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,

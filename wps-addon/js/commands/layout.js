@@ -10,7 +10,7 @@
     }
 
     function openGeneralSettings() {
-        api.showDialog('/ui/general.html', '常规设置', 460, 360)
+        api.showDialog('/ui/general.html', '常规设置', 460, 430)
     }
 
     function openTemplates() {

@@ -53,6 +53,11 @@
         $('redHeaderNumber').checked = general.redHeaderNumber !== false
         $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
         $('autoCheckUpdate').checked = general.autoCheckUpdate !== false
+        const compile = settings.compile || {}
+        $('compileAutoPageBreak').checked = compile.autoPageBreak === true
+        $('compileAutoBlankLine').checked = compile.autoBlankLine === true
+        $('attachmentAutoPageBreak').checked = settings.attachmentAutoPageBreak === true
+        $('attachmentAutoBlankLine').checked = settings.attachmentAutoBlankLine === true
         showError('')
     }
 
@@ -77,7 +82,13 @@
                     redHeaderNumber: $('redHeaderNumber').checked,
                     autoCheckUpdate: $('autoCheckUpdate').checked
                 },
-                rulesIncludeTables: $('rulesIncludeTables').checked
+                compile: {
+                    autoPageBreak: $('compileAutoPageBreak').checked,
+                    autoBlankLine: $('compileAutoBlankLine').checked
+                },
+                rulesIncludeTables: $('rulesIncludeTables').checked,
+                attachmentAutoPageBreak: $('attachmentAutoPageBreak').checked,
+                attachmentAutoBlankLine: $('attachmentAutoBlankLine').checked
             }, { activeTemplateId: activeTemplateId })
         } catch (e) {
             if (e && e.code === 'template-changed') {

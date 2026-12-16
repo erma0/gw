@@ -70,6 +70,20 @@ test('插入：不支持 CommandBars 时给出明确错误', () => {
     )
 })
 
+test('插入：选择框默认按文件名排序，preserveOrder 保持返回顺序', () => {
+    const selected = ['C:\\文件\\乙.docx', 'C:\\文件\\甲.docx']
+    const dialog = {
+        Show() { return -1 },
+        SelectedItems: { Count: selected.length, Item(i) { return selected[i - 1] } },
+        Filters: { Clear() { }, Add() { } }
+    }
+    const loaded = loadInsert({ app: { FileDialog() { return dialog } } })
+    const sorted = loaded.sandbox.GwInsert.pickFiles('标题', 'Word', '*.docx')
+    const original = loaded.sandbox.GwInsert.pickFiles('标题', 'Word', '*.docx', { preserveOrder: true })
+    assert.deepEqual(JSON.parse(JSON.stringify(sorted)), ['C:\\文件\\甲.docx', 'C:\\文件\\乙.docx'])
+    assert.deepEqual(JSON.parse(JSON.stringify(original)), selected)
+})
+
 function createHeaderParagraph() {
     const own = {}
     return {

@@ -502,13 +502,20 @@
         const app = getApp()
         const doc = getDocument()
         const settings = getSettings()
-        const cfg = Object.assign({}, settings.page, options)
+        const opts = options || {}
+        const overrides = {}
+        Object.keys(opts).forEach(function (key) {
+            // undo 等调用控制项不能混入页面配置
+            if (key !== 'undo') overrides[key] = opts[key]
+        })
+        const cfg = Object.assign({}, settings.page, overrides)
+        const managedUndo = opts.undo === false
         let previous = true
         try { previous = app.ScreenUpdating } catch (e) { }
         try { app.ScreenUpdating = false } catch (e) { }
 
         try {
-            withUndo('公文页面设置', function () {
+            const work = function () {
                 try {
                     applyBaseFonts(cfg.gongwenLayout)
                 } catch (e) {
@@ -545,7 +552,9 @@
                 }
 
                 applyEmbedFonts(cfg.embedFonts)
-            })
+            }
+            if (managedUndo) work()
+            else withUndo('公文页面设置', work)
         } finally {
             try { app.ScreenUpdating = previous } catch (e) { }
         }

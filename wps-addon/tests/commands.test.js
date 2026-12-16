@@ -2124,3 +2124,485 @@ test('字体预设：XML 全部未命中或抛错时整批回退 COM，仍只有
     assert.equal(failed.state.findCalls.length, 2)
     assert.deepEqual(failed.state.bulkRecords, ['字体预设替换'])
 })
+
+function compileDocXml(body) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="' + W + '"><w:body>' + body + '</w:body></w:document>'
+}
+
+function compileParagraph(text, options) {
+    const opts = options || {}
+    const pPr = []
+    if (opts.align !== undefined) pPr.push('<w:jc w:val="' + opts.align + '"/>')
+    if (opts.outline !== undefined) pPr.push('<w:outlineLvl w:val="' + opts.outline + '"/>')
+    if (opts.indent !== undefined) pPr.push('<w:ind w:firstLineChars="' + opts.indent + '"/>')
+    if (opts.pageBreakBefore) pPr.push('<w:pageBreakBefore/>')
+    if (opts.font) {
+        const size = Math.round((opts.size || 16) * 2)
+        const rPr = '<w:rPr><w:rFonts w:eastAsia="' + opts.font + '"/><w:sz w:val="' + size + '"/></w:rPr>'
+        return '<w:p><w:pPr>' + pPr.join('') + rPr + '</w:pPr><w:r>' + rPr + '<w:t>' + text + '</w:t></w:r></w:p>'
+    }
+    return '<w:p>' + (pPr.length ? '<w:pPr>' + pPr.join('') + '</w:pPr>' : '') + '<w:r><w:t>' + text + '</w:t></w:r></w:p>'
+}
+
+function createCompileSandbox(raw, extra) {
+    const store = Object.create(null)
+    const notices = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '' },
+        Paragraphs: { Count: 0 },
+        Sections: { Count: 0 }
+    }
+    const sandbox = createSandbox(Object.assign({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        localStorage: {
+            getItem(key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null },
+            setItem(key, value) { store[key] = String(value) },
+            removeItem(key) { delete store[key] }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getDocument() { return doc },
+            getSelection() { return null },
+            notify(text) { notices.push(text) },
+            withUndo(name, action) { return action() },
+            withUndoAsync(name, action) { return action() },
+            applyPageSetup() { }
+        },
+        GwSettings: undefined,
+        GwInsert: {},
+        confirm() { return true }
+    }, extra || {}))
+    loadScript(sandbox, 'js/settings.js')
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/rules.js')
+    loadScript(sandbox, 'js/compile.js')
+    loadScript(sandbox, 'js/commands/compile.js')
+    return { sandbox, doc, notices }
+}
+
+function compileMeta(index, text, options) {
+    const opts = options || {}
+    return {
+        index: index,
+        text: text,
+        outlineLevel: opts.outline !== undefined ? opts.outline : 10,
+        alignment: opts.align !== undefined ? opts.align : 3,
+        firstLineIndent: opts.indent !== undefined ? opts.indent : 2,
+        font: opts.font || { name: '仿宋', size: 16, bold: false, italic: false },
+        pageBreakBefore: !!opts.pageBreakBefore,
+        pageBreak: !!opts.pageBreak,
+        inTable: !!opts.inTable,
+        inTextBox: !!opts.inTextBox,
+        image: !!opts.image,
+        afterImage: false
+    }
+}
+
+test('汇编核心：大纲 1 标题识别不把新映射二级标题误判为旧版层级', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')))
+    const meta = [
+        compileMeta(1, '文件甲标题', { outline: 1, align: 1, indent: 0, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(2, '一、总体要求', { outline: 2, align: 3, indent: 2 }),
+        compileMeta(3, '正文段落。'),
+        compileMeta(4, '文件乙标题', { outline: 1, align: 1, indent: 0, pageBreakBefore: true, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } })
+    ]
+    const analysis = ctx.sandbox.GwCompileCore.analyze(meta, { rules: ctx.sandbox.GwRules.getRules(), settings: ctx.sandbox.GwSettings.get() })
+    assert.deepEqual(JSON.parse(JSON.stringify(analysis.titles.map(function (item) { return item.text + ':' + item.source }))), ['文件甲标题:outline', '文件乙标题:outline'])
+    assert.equal(analysis.hasLegacy, false)
+    assert.equal(analysis.titles.some(function (item) { return item.legacy }), false)
+})
+
+test('汇编核心：附件上下文与图片上下文不跨篇串联，标题和疑似遗漏排除附件标题', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')))
+    const meta = [
+        compileMeta(1, '文件甲标题', { outline: 1, align: 1, indent: 0, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(2, '附件：材料清单'),
+        compileMeta(3, '附件1'),
+        compileMeta(4, '材料一'),
+        compileMeta(5, '文件乙标题', { outline: 1, align: 1, indent: 0, pageBreakBefore: true, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(6, '乙篇正文。'),
+        compileMeta(7, '乙篇附图标题', { align: 3, indent: 2 })
+    ]
+    const analysis = ctx.sandbox.GwCompileCore.analyze(meta, { rules: ctx.sandbox.GwRules.getRules(), settings: ctx.sandbox.GwSettings.get() })
+    assert.deepEqual(JSON.parse(JSON.stringify(analysis.titles.map(function (item) { return item.text }))), ['文件甲标题', '文件乙标题'])
+    assert.equal(analysis.suspects.some(function (item) { return item.text === '材料一' }), false, '附件标题不应出现在疑似遗漏')
+})
+
+test('汇编核心：篇间空段带段前分页时，新一篇居中大标题仍视为另起一篇', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')))
+    const meta = [
+        compileMeta(1, '文件甲标题', { outline: 10, align: 1, indent: 0, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(2, '甲篇正文。'),
+        compileMeta(3, '附件：材料清单'),
+        compileMeta(4, ''),
+        compileMeta(5, '', { pageBreakBefore: true }),
+        compileMeta(6, '文件乙标题', { outline: 10, align: 1, indent: 0, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(7, '乙篇正文。')
+    ]
+    const analysis = ctx.sandbox.GwCompileCore.analyze(meta, { rules: ctx.sandbox.GwRules.getRules(), settings: ctx.sandbox.GwSettings.get() })
+    assert.deepEqual(JSON.parse(JSON.stringify(analysis.titles.map(function (item) { return item.text }))), ['文件甲标题', '文件乙标题'])
+})
+
+test('汇编核心：上一段末尾手动分页后，新一篇居中大标题不会被上一篇附件上下文吞掉', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')))
+    const meta = [
+        compileMeta(1, '文件甲标题', { outline: 10, align: 1, indent: 0, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(2, '甲篇正文。'),
+        compileMeta(3, '附件：材料清单'),
+        compileMeta(4, '附件1', { pageBreak: true }),
+        compileMeta(5, '文件乙标题', { outline: 10, align: 1, indent: 0, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(6, '乙篇正文。')
+    ]
+    const analysis = ctx.sandbox.GwCompileCore.analyze(meta, { rules: ctx.sandbox.GwRules.getRules(), settings: ctx.sandbox.GwSettings.get() })
+    assert.deepEqual(JSON.parse(JSON.stringify(analysis.titles.map(function (item) { return item.text }))), ['文件甲标题', '文件乙标题'])
+})
+
+test('汇编核心：旧版层级段落标记疑似旧版且默认不勾选，无一级大纲时旧标题走自动候选', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')))
+    const meta = [
+        compileMeta(1, '政府工作报告', { outline: 10, align: 1, indent: 0, pageBreakBefore: true, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(2, '一、第一部分', { outline: 1, align: 3, indent: 2 }),
+        compileMeta(3, '文件乙标题', { outline: 10, align: 1, indent: 0, pageBreakBefore: true, font: { name: '方正小标宋简体', size: 22, bold: false, italic: false } }),
+        compileMeta(4, '二、第二部分', { outline: 1, align: 3, indent: 2 })
+    ]
+    const analysis = ctx.sandbox.GwCompileCore.analyze(meta, { rules: ctx.sandbox.GwRules.getRules(), settings: ctx.sandbox.GwSettings.get() })
+    assert.equal(analysis.hasLegacy, true)
+    assert.equal(analysis.legacyMode, true)
+    const legacy = analysis.titles.filter(function (item) { return item.legacy })
+    assert.equal(legacy.length, 2)
+    assert.equal(legacy.every(function (item) { return item.enabled === false }), true)
+    assert.deepEqual(JSON.parse(JSON.stringify(analysis.titles.filter(function (item) { return item.source === 'auto' }).map(function (item) { return item.text }))), ['政府工作报告', '文件乙标题'])
+})
+
+test('主一键排版保护：多篇已排版汇编文档识别保护，切模板/停用 title 仍保护，新二级标题不误判旧版', () => {
+    const titles = compileParagraph('文件甲标题', { outline: 0, align: 'center', indent: 0, font: '方正小标宋简体', size: 22 }) +
+        compileParagraph('一、总体要求', { outline: 1, align: 'left', indent: 200, font: '黑体', size: 16 }) +
+        compileParagraph('文件乙标题', { outline: 0, align: 'center', indent: 0, pageBreakBefore: true, font: '方正小标宋简体', size: 22 }) +
+        compileParagraph('二、重点工作', { outline: 1, align: 'left', indent: 200, font: '黑体', size: 16 })
+    const ctx = createCompileSandbox(compileDocXml(titles))
+    const rules = ctx.sandbox.GwRules.getRules()
+    const settings = ctx.sandbox.GwSettings.get()
+    settings.fonts.title = { name: '方正小标宋简体', size: 22, bold: false, italic: false }
+    const detection = ctx.sandbox.GwCompileCore.detectFullFormatContext({
+        document: ctx.doc, rules: rules, settings: settings, xml: ctx.sandbox.GwDocXml
+    })
+    assert.equal(detection.mode, 'protect')
+    assert.deepEqual(JSON.parse(JSON.stringify(detection.compile.boundaries)), [1, 3])
+
+    const disabled = rules.map(function (rule) { return rule.id === 'title' ? Object.assign({}, rule, { enabled: false }) : rule })
+    const still = ctx.sandbox.GwCompileCore.detectFullFormatContext({
+        document: ctx.doc, rules: disabled, settings: settings, xml: ctx.sandbox.GwDocXml
+    })
+    assert.equal(still.mode, 'protect')
+
+    const switched = Object.assign({}, settings, { fonts: Object.assign({}, settings.fonts, { title: { name: '黑体', size: 16, bold: false, italic: false } }) })
+    const switchedResult = ctx.sandbox.GwCompileCore.detectFullFormatContext({
+        document: ctx.doc, rules: rules, settings: switched, xml: ctx.sandbox.GwDocXml
+    })
+    assert.equal(switchedResult.mode, 'protect', '切换模板后居中一致字体的多篇标题仍应保护')
+})
+
+test('主一键排版保护：旧版汇编稿识别为 legacy，不自动按启发式分段', () => {
+    const old = compileParagraph('政府工作报告', { outline: 9, align: 'center', indent: 0, pageBreakBefore: true, font: '方正小标宋简体', size: 22 }) +
+        compileParagraph('一、总体要求', { outline: 0, align: 'left', indent: 200, font: '黑体', size: 16 }) +
+        compileParagraph('文件乙标题', { outline: 9, align: 'center', indent: 0, pageBreakBefore: true, font: '方正小标宋简体', size: 22 }) +
+        compileParagraph('二、重点工作', { outline: 0, align: 'left', indent: 200, font: '黑体', size: 16 })
+    const ctx = createCompileSandbox(compileDocXml(old))
+    const detection = ctx.sandbox.GwCompileCore.detectFullFormatContext({
+        document: ctx.doc, rules: ctx.sandbox.GwRules.getRules(), settings: ctx.sandbox.GwSettings.get(), xml: ctx.sandbox.GwDocXml
+    })
+    assert.equal(detection.mode, 'legacy')
+    assert.equal(detection.compile, undefined)
+})
+
+test('汇编命令：扫描当前文档标题并校验过期/空勾选，禁止空边界排版', async () => {
+    const raw = compileDocXml(
+        compileParagraph('文件甲标题', { outline: 0, align: 'center', indent: 0, font: '方正小标宋简体', size: 22 }) +
+        compileParagraph('甲篇正文。') +
+        compileParagraph('文件乙标题', { outline: 0, align: 'center', indent: 0, pageBreakBefore: true, font: '方正小标宋简体', size: 22 }) +
+        compileParagraph('乙篇正文。')
+    )
+    const ctx = createCompileSandbox(raw)
+    const settings = ctx.sandbox.GwSettings.get()
+    settings.fonts.title = { name: '方正小标宋简体', size: 22, bold: false, italic: false }
+    const scanned = ctx.sandbox.GwCompile.scanCurrentTitles()
+    assert.deepEqual(JSON.parse(JSON.stringify(scanned.titles.map(function (item) { return item.text }))), ['文件甲标题', '文件乙标题'])
+
+    await assert.rejects(
+        ctx.sandbox.GwCompile.formatCurrent({ titles: [{ wpsIndex: 1, text: '文件甲标题', enabled: false }] }),
+        /请至少勾选一个文件大标题/
+    )
+    await assert.rejects(
+        ctx.sandbox.GwCompile.formatCurrent({ titles: [{ wpsIndex: 1, text: '已被改掉的标题', enabled: true }] }),
+        /文档已变动/
+    )
+})
+
+test('汇编命令：排版 warning 只拼接一次，手动设标题字体检查取消返回 skipped', async () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')))
+    ctx.sandbox.GwApi.getApp = function () { return { ScreenUpdating: true } }
+    ctx.sandbox.GwRules.checkMissingFonts = function () { return true }
+    ctx.sandbox.GwRules.fullFormatAsync = async function () {
+        return { warning: '自动编号可能未按篇重启', summary: 'title 1', changed: true }
+    }
+    const result = await ctx.sandbox.GwCompile.formatCurrent({
+        titles: [{ wpsIndex: 1, text: '文件甲标题', enabled: true }]
+    })
+    assert.equal(result.warning, '自动编号可能未按篇重启')
+
+    const range = { Text: '待设标题\r', Start: 0, End: 5 }
+    const pick = createCompileSandbox(compileDocXml(compileParagraph('待设标题')))
+    pick.doc.Paragraphs = {
+        Count: 1,
+        Item() { return { Range: range } }
+    }
+    pick.sandbox.GwApi.getSelection = function () {
+        return {
+            Start: 0,
+            End: 5,
+            Paragraphs: { Count: 1, Item() { return { Range: range } } }
+        }
+    }
+    pick.sandbox.GwRules.checkMissingFonts = function () { return false }
+    const skipped = pick.sandbox.GwCompile.markSelectionAsTitle()
+    assert.equal(skipped.ok, false)
+    assert.equal(skipped.skipped, true)
+})
+
+test('汇编目录：生成失败时清理刚插入的“目 录”标题，不留半成品', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('占位')))
+    let deleted = 0
+    const paragraphs = []
+    const boundary = {
+        Range: {
+            Text: '文件甲标题\r',
+            Start: 100,
+            End: 107,
+            Font: {},
+            ListFormat: { RemoveNumbers() { } },
+            InsertParagraphBefore() {
+                const created = {
+                    Range: {
+                        Text: '\r',
+                        Start: 0,
+                        End: 1,
+                        Font: {},
+                        ListFormat: { RemoveNumbers() { } },
+                        Delete() {
+                            deleted++
+                            const at = paragraphs.indexOf(created)
+                            if (at >= 0) paragraphs.splice(at, 1)
+                        }
+                    },
+                    Format: {}
+                }
+                paragraphs.unshift(created)
+            }
+        },
+        Format: {}
+    }
+    paragraphs.push(boundary)
+    const doc = {
+        Paragraphs: {
+            get Count() { return paragraphs.length },
+            Item(i) { return paragraphs[i - 1] }
+        },
+        TablesOfContents: { Count: 0, Add() { throw new Error('无目录接口') } },
+        Fields: { Add() { throw new Error('无域接口') } },
+        Range(start, end) { return { Text: '', Start: start, End: end } }
+    }
+    assert.throws(function () {
+        ctx.sandbox.GwCompile.ensureToc(doc, 1, ctx.sandbox.GwSettings.get(), ctx.sandbox.GwRules.getRules())
+    }, /不支持生成目录/)
+    assert.equal(deleted, 1)
+    assert.equal(paragraphs.length, 1)
+})
+
+test('汇编设置标题：主一键排版运行中阻止侧栏手动设标题', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('占位')))
+    ctx.sandbox.GwRules.isFormatRunning = function () { return true }
+    const result = ctx.sandbox.GwCompile.markSelectionAsTitle()
+    assert.equal(result.ok, false)
+    assert.match(result.message, /正在排版/)
+})
+
+test('汇编设置标题：光标在段落起始边界时按所选段落定位，不误设上一段', () => {
+    const ctx = createCompileSandbox(compileDocXml(
+        compileParagraph('文档甲标题') + compileParagraph('文档乙标题')
+    ))
+    ctx.sandbox.GwRules.checkMissingFonts = function () { return true }
+    const p1 = { Range: { Text: '文档甲标题\r', Start: 0, End: 6, Font: {}, ListFormat: { RemoveNumbers() { } } }, Format: {} }
+    const p2 = { Range: { Text: '文档乙标题\r', Start: 6, End: 12, Font: {}, ListFormat: { RemoveNumbers() { } } }, Format: {} }
+    const paragraphs = [p1, p2]
+    ctx.doc.Paragraphs = {
+        Count: 2,
+        Item(i) { return paragraphs[i - 1] }
+    }
+    ctx.sandbox.GwApi.getSelection = function () {
+        return {
+            Start: 6,
+            End: 6,
+            Paragraphs: { Count: 1, Item() { return p2 } }
+        }
+    }
+    const result = ctx.sandbox.GwCompile.markSelectionAsTitle()
+    assert.equal(result.ok, true)
+    assert.equal(p1.OutlineLevel, undefined)
+    assert.equal(p2.OutlineLevel, 1)
+})
+
+test('汇编标题读取：已打开文档首段为纯图片时跳过，取下一段标题', async () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('占位')))
+    const items = [
+        { Range: { Text: '/\r', Information() { return false }, InlineShapes: { Count: 1 } } },
+        { Range: { Text: '打开的文件标题\r', Information() { return false }, InlineShapes: { Count: 0 } } }
+    ]
+    const doc = {
+        FullName: 'C:\\docs\\open.docx',
+        Paragraphs: { Count: 2, Item(i) { return items[i - 1] } }
+    }
+    ctx.sandbox.GwApi.getApp = function () {
+        return { Documents: { Count: 1, Item() { return doc } } }
+    }
+    ctx.sandbox.setTimeout = setTimeout
+    const results = await ctx.sandbox.GwCompile.readFileTitles(['c:/docs/open.docx'])
+    assert.equal(results[0].text, '打开的文件标题')
+})
+
+test('汇编标题读取：从 docx XML 跳过空段、表格和文本框，取首个正文段落', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('占位')))
+    const xml = compileDocXml(
+        '<w:p/>' +
+        '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格内文字</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+        '<w:p><w:r><w:drawing/></w:r></w:p>' +
+        '<w:p><w:r><w:pict><w:txbxContent><w:p><w:r><w:t>文本框文字</w:t></w:r></w:p></w:txbxContent></w:pict></w:r></w:p>' +
+        compileParagraph('关于开展年度安全检查的通知') +
+        compileParagraph('第二段不应被读取')
+    )
+    assert.equal(ctx.sandbox.GwCompileCore.extractDocxTitle(xml), '关于开展年度安全检查的通知')
+    assert.equal(ctx.sandbox.GwCompileCore.extractDocxTitle(compileDocXml('<w:p/>')), '')
+})
+
+test('汇编合并：清理文末 InsertFile 遗留空段，非空/图片/分节段不动', () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('占位')))
+    function paragraph(text, opts) {
+        const options = opts || {}
+        const range = {
+            Text: text,
+            InlineShapes: { Count: options.images || 0 },
+            ShapeRange: { Count: 0 },
+            Fields: { Count: 0 },
+            Hyperlinks: { Count: 0 },
+            Bookmarks: { Count: 0 },
+            Information() { return !!options.inTable },
+            Delete() {
+                if (options.keep) return
+                paragraphs.pop()
+            }
+        }
+        return { Range: range }
+    }
+    const paragraphs = [
+        paragraph('正文一\r'),
+        paragraph('正文二\r'),
+        paragraph('\r')
+    ]
+    const doc = {
+        Paragraphs: {
+            get Count() { return paragraphs.length },
+            Item(i) { return paragraphs[i - 1] }
+        }
+    }
+    assert.equal(ctx.sandbox.GwCompile.trimTrailingBlankParagraphs(doc), 1)
+    assert.equal(paragraphs.length, 2)
+
+    paragraphs.push(paragraph('\r', { images: 1 }))
+    assert.equal(ctx.sandbox.GwCompile.trimTrailingBlankParagraphs(doc), 0, '含图片的末段不能删')
+    paragraphs[paragraphs.length - 1] = paragraph('\f\r')
+    assert.equal(ctx.sandbox.GwCompile.trimTrailingBlankParagraphs(doc), 0, '含分节符的末段不能删')
+    paragraphs[paragraphs.length - 1] = paragraph('\r', { inTable: true })
+    assert.equal(ctx.sandbox.GwCompile.trimTrailingBlankParagraphs(doc), 0, '表格内空段不能删')
+    paragraphs[paragraphs.length - 1] = paragraph('\r')
+    assert.equal(ctx.sandbox.GwCompile.trimTrailingBlankParagraphs(doc), 1)
+    assert.equal(paragraphs.length, 2)
+})
+
+test('汇编目录收尾：生成目录失败且未移除旧目录时不撤销前序排版', async () => {
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题', { outline: 0, align: 'center', indent: 0 })))
+    const settings = ctx.sandbox.GwSettings.get()
+    settings.compile.autoToc = true
+    let undoCount = 0
+    ctx.doc.TablesOfContents = { Count: 0 }
+    ctx.doc.Paragraphs = {
+        Count: 1,
+        Item() {
+            return {
+                Range: {
+                    Text: '文件甲标题\r',
+                    InsertParagraphBefore() { throw new Error('boom') },
+                    Information() { return 0 }
+                }
+            }
+        }
+    }
+    ctx.doc.Undo = function () { undoCount++ }
+
+    const result = await ctx.sandbox.GwCompile.finishAutoFormatToc({ tocRanges: [] })
+    assert.equal(result.changed, false)
+    assert.match(result.warning, /目录未生成：boom/)
+    assert.equal(undoCount, 0)
+})
+
+test('汇编目录收尾：篇首存在非受控目录时先确认，取消后不改文档', async () => {
+    let confirmText = ''
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题', { outline: 0, align: 'center', indent: 0 })), {
+        confirm(message) { confirmText = String(message || ''); return false }
+    })
+    const settings = ctx.sandbox.GwSettings.get()
+    settings.compile.autoToc = true
+    let undoCount = 0
+    ctx.doc.TablesOfContents = { Count: 1 }
+    ctx.doc.Paragraphs = { Count: 1, Item() { return { Range: { Text: '文件甲标题\r' } } } }
+    ctx.doc.Undo = function () { undoCount++ }
+
+    const result = await ctx.sandbox.GwCompile.finishAutoFormatToc({ tocRanges: [] })
+    assert.match(confirmText, /非受控目录/)
+    assert.equal(result.warning, '未自动生成目录')
+    assert.equal(result.changed, false)
+    assert.equal(undoCount, 0)
+})
+
+test('汇编标题读取：docx 用 JSZip 本地解析，不调用 Documents.Open', async () => {
+    const JSZip = require('jszip')
+    const zip = new JSZip()
+    zip.file('word/document.xml', compileDocXml(
+        '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表头</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+        compileParagraph('文件甲标题')
+    ))
+    const bytes = await zip.generateAsync({ type: 'nodebuffer' })
+    const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('当前文档')))
+    let openCalled = 0
+    ctx.sandbox.setTimeout = setTimeout
+    loadScript(ctx.sandbox, 'js/vendor/jszip.min.js')
+    ctx.sandbox.GwApi.getApp = function () {
+        return {
+            Documents: { Count: 0, Open() { openCalled++; throw new Error('不应打开文档') } },
+            FileSystem: {
+                stat() { return { size: bytes.length, mtimeMs: 1 } },
+                ReadFileAsArrayBuffer() { return arrayBuffer }
+            }
+        }
+    }
+    const results = await ctx.sandbox.GwCompile.readFileTitles(['C:\\docs\\01.docx'])
+    assert.equal(openCalled, 0)
+    assert.deepEqual(JSON.parse(JSON.stringify(results)), [
+        { path: 'C:\\docs\\01.docx', text: '文件甲标题', error: '' }
+    ])
+    const bad = await ctx.sandbox.GwCompile.readFileTitles(['C:\\docs\\old.doc'])
+    assert.equal(bad[0].text, '')
+    assert.ok(bad[0].error.indexOf('.doc') >= 0)
+})

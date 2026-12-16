@@ -1,7 +1,7 @@
 (function (global) {
     const KEY = 'xkl-gw-settings-v1'
     const REV_KEY = KEY + ':rev'
-    const SETTINGS_VERSION = 3
+    const SETTINGS_VERSION = 4
     const DEFAULT_TEMPLATE_ID = 'tpl-gongwen'
     const DEFAULT_TEMPLATE_NAME = '公文'
 
@@ -90,10 +90,19 @@
             everyPage: false,
             behindText: false
         },
+        // 汇编排版是全局工作流偏好，不随模板切换
+        compile: {
+            appendToCurrent: true,
+            autoPageBreak: false,
+            autoBlankLine: false,
+            autoToc: false
+        },
         rules: [],
         rulesVersion: 1,
         rulesAutoNumber: false,
         rulesIncludeTables: false,
+        attachmentAutoPageBreak: true,
+        attachmentAutoBlankLine: true,
         templates: [],
         activeTemplateId: '',
         replaceRules: BUILTIN_REPLACE_RULES.slice(),
@@ -159,6 +168,8 @@
             rulesVersion: typeof data.rulesVersion === 'number' ? data.rulesVersion : DEFAULTS.rulesVersion,
             rulesAutoNumber: data.rulesAutoNumber === true,
             rulesIncludeTables: data.rulesIncludeTables === true,
+            attachmentAutoPageBreak: data.attachmentAutoPageBreak !== false,
+            attachmentAutoBlankLine: data.attachmentAutoBlankLine !== false,
             latinFont: pickText(data.latinFont, pickText(general.latinFont, DEFAULTS.general.latinFont)),
             numberFont: pickText(data.numberFont, pickText(general.numberFont, DEFAULTS.general.numberFont))
         }
@@ -179,6 +190,8 @@
         settings.rulesVersion = template.rulesVersion
         settings.rulesAutoNumber = template.rulesAutoNumber
         settings.rulesIncludeTables = template.rulesIncludeTables
+        settings.attachmentAutoPageBreak = template.attachmentAutoPageBreak !== false
+        settings.attachmentAutoBlankLine = template.attachmentAutoBlankLine !== false
         settings.general.latinFont = template.latinFont
         settings.general.numberFont = template.numberFont
     }
@@ -191,6 +204,8 @@
         template.rulesVersion = typeof settings.rulesVersion === 'number' ? settings.rulesVersion : DEFAULTS.rulesVersion
         template.rulesAutoNumber = settings.rulesAutoNumber === true
         template.rulesIncludeTables = settings.rulesIncludeTables === true
+        template.attachmentAutoPageBreak = settings.attachmentAutoPageBreak !== false
+        template.attachmentAutoBlankLine = settings.attachmentAutoBlankLine !== false
         template.latinFont = pickText(general.latinFont, DEFAULTS.general.latinFont)
         template.numberFont = pickText(general.numberFont, DEFAULTS.general.numberFont)
     }
@@ -253,17 +268,35 @@
     // v2 及更早版本可能把西文默认值留成 Arial（WPS/Word 的默认西文）或空串。
     // 公文场景统一回 Times New Roman，只迁移这两个值，不动用户自选的其他字体。
     function migrate(parsed) {
-        const version = Number(parsed.version) || 1
-        if (version >= SETTINGS_VERSION) return false
-        const general = parsed.general
-        if (general && typeof general === 'object') {
-            const latin = String(general.latinFont == null ? '' : general.latinFont).trim()
-            const number = String(general.numberFont == null ? '' : general.numberFont).trim()
-            if (!latin || latin.toLowerCase() === 'arial') general.latinFont = 'Times New Roman'
-            if (!number || number.toLowerCase() === 'arial') general.numberFont = general.latinFont || 'Times New Roman'
+        let version = Number(parsed.version) || 1
+        let changed = false
+        if (version < 3) {
+            const general = parsed.general
+            if (general && typeof general === 'object') {
+                const latin = String(general.latinFont == null ? '' : general.latinFont).trim()
+                const number = String(general.numberFont == null ? '' : general.numberFont).trim()
+                if (!latin || latin.toLowerCase() === 'arial') general.latinFont = 'Times New Roman'
+                if (!number || number.toLowerCase() === 'arial') general.numberFont = general.latinFont || 'Times New Roman'
+            }
+            version = 3
+            changed = true
         }
-        parsed.version = SETTINGS_VERSION
-        return true
+        // v4：附件自动分页与标题前空行原本一直执行，恢复为默认开启；之后关闭会按模板保存
+        if (version < 4) {
+            if (Array.isArray(parsed.templates)) {
+                parsed.templates.forEach(function (template) {
+                    if (!template || typeof template !== 'object') return
+                    template.attachmentAutoPageBreak = true
+                    template.attachmentAutoBlankLine = true
+                })
+            }
+            parsed.attachmentAutoPageBreak = true
+            parsed.attachmentAutoBlankLine = true
+            version = 4
+            changed = true
+        }
+        if (changed) parsed.version = version
+        return changed
     }
 
     function freshSettings() {

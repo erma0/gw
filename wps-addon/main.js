@@ -7,6 +7,7 @@ document.write("<script type='text/javascript' src='js/update.js'></script>");
 document.write("<script type='text/javascript' src='js/text.js'></script>");
 document.write("<script type='text/javascript' src='js/docxml.js'></script>");
 document.write("<script type='text/javascript' src='js/rules.js'></script>");
+document.write("<script type='text/javascript' src='js/compile.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/layout.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/format.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/heading.js'></script>");
@@ -22,6 +23,7 @@ document.write("<script type='text/javascript' src='js/data/proof-words.js'></sc
 document.write("<script type='text/javascript' src='js/proofread.js'></script>");
 document.write("<script type='text/javascript' src='js/ai.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/proofread.js'></script>");
+document.write("<script type='text/javascript' src='js/commands/compile.js'></script>");
 document.write("<script type='text/javascript' src='js/commands/quote-font.js'></script>");
 document.write("<script type='text/javascript' src='js/ribbon.js'></script>");
 

@@ -668,6 +668,243 @@
         return items
     }
 
+    function findPartByName(pkgDoc, suffix) {
+        if (!pkgDoc || typeof pkgDoc.getElementsByTagNameNS !== 'function') return null
+        let parts = []
+        try { parts = pkgDoc.getElementsByTagNameNS(PKG_NS, 'part') } catch (e) { parts = [] }
+        for (let i = 0; i < parts.length; i++) {
+            let name = ''
+            try {
+                name = parts[i].getAttributeNS(PKG_NS, 'name') ||
+                    parts[i].getAttribute('pkg:name') || ''
+            } catch (e) { }
+            if (name && name.replace(/\\/g, '/').toLowerCase().slice(-suffix.length) === suffix.toLowerCase()) {
+                return parts[i]
+            }
+        }
+        return null
+    }
+
+    function parseOutlineValue(node) {
+        if (!node) return null
+        const raw = attr(node, 'val')
+        if (raw === '9') return 10
+        const value = raw === null || raw === '' ? 0 : Number(raw)
+        if (Number.isFinite(value) && value >= 0 && value <= 8) return value + 1
+        return 10
+    }
+
+    function getStyleInfo(session) {
+        if (!session) return { available: false, styles: {}, defaultParagraphStyle: '', defaultOutline: null }
+        if (session.__gwStyleInfo !== undefined) return session.__gwStyleInfo
+        const result = { available: false, styles: {}, defaultParagraphStyle: '', defaultOutline: null }
+        const part = findPartByName(session.pkgDoc, '/word/styles.xml')
+        if (part) {
+            try {
+                const xmlData = directChild(part, 'xmlData')
+                const children = xmlData ? elementChildren(xmlData) : []
+                const root = children[0]
+                if (root && localName(root) === 'styles') {
+                    result.available = true
+                    const docDefaults = directChild(root, 'docDefaults')
+                    if (docDefaults) {
+                        const outlines = descendants(docDefaults, 'outlineLvl')
+                        if (outlines.length) {
+                            const level = parseOutlineValue(outlines[0])
+                            if (level !== null) result.defaultOutline = level
+                        }
+                    }
+                    const styleNodes = directChildren(root, 'style')
+                    for (let i = 0; i < styleNodes.length; i++) {
+                        const style = styleNodes[i]
+                        if (attr(style, 'type') && attr(style, 'type') !== 'paragraph') continue
+                        const id = attr(style, 'styleId')
+                        if (!id) continue
+                        const based = directChild(style, 'basedOn')
+                        const pPr = directChild(style, 'pPr')
+                        const outlineNode = pPr ? directChild(pPr, 'outlineLvl') : null
+                        const entry = {
+                            basedOn: based ? attr(based, 'val') : '',
+                            hasOutline: !!outlineNode,
+                            outlineLevel: parseOutlineValue(outlineNode)
+                        }
+                        result.styles[id] = entry
+                        const isDefault = attr(style, 'default')
+                        if (isDefault === '1' || isDefault === 'true' || isDefault === 'on') {
+                            result.defaultParagraphStyle = id
+                        }
+                    }
+                }
+            } catch (e) { }
+        }
+        session.__gwStyleInfo = result
+        return result
+    }
+
+    function paragraphStyleId(paragraph) {
+        const pPr = directChild(paragraph, 'pPr')
+        const style = pPr ? directChild(pPr, 'pStyle') : null
+        return style ? (attr(style, 'val') || '') : ''
+    }
+
+    // 有效大纲级别统一为 1–10（1 为文件标题，10 为正文）；直接格式 val=9 覆盖样式继承
+    function effectiveOutlineLevel(session, paragraph, styleInfo) {
+        const pPr = directChild(paragraph, 'pPr')
+        const direct = pPr ? directChild(pPr, 'outlineLvl') : null
+        if (direct) {
+            const directLevel = parseOutlineValue(direct)
+            return directLevel === null ? 10 : directLevel
+        }
+        const info = styleInfo || getStyleInfo(session)
+        let styleId = paragraphStyleId(paragraph) || info.defaultParagraphStyle
+        if (styleId && info.styles) {
+            const visited = {}
+            while (styleId && !visited[styleId]) {
+                visited[styleId] = true
+                const entry = info.styles[styleId]
+                if (!entry) break
+                if (entry.hasOutline && entry.outlineLevel !== null) return entry.outlineLevel
+                styleId = entry.basedOn
+            }
+        }
+        if (info.defaultOutline !== null && info.defaultOutline !== undefined) return info.defaultOutline
+        return 10
+    }
+
+    function paragraphAlignment(paragraph) {
+        const pPr = directChild(paragraph, 'pPr')
+        const jc = pPr ? directChild(pPr, 'jc') : null
+        if (!jc) return null
+        const map = { left: 0, start: 0, center: 1, right: 2, end: 2, both: 3, distribute: 4 }
+        const val = attr(jc, 'val')
+        return map[val] === undefined ? null : map[val]
+    }
+
+    function paragraphFirstLineIndent(paragraph) {
+        const pPr = directChild(paragraph, 'pPr')
+        const ind = pPr ? directChild(pPr, 'ind') : null
+        if (!ind) return 0
+        const firstChars = attr(ind, 'firstLineChars')
+        if (firstChars !== null && firstChars !== '') return Number(firstChars) / 100
+        const hangChars = attr(ind, 'hangingChars')
+        if (hangChars !== null && hangChars !== '' && Number(hangChars)) return -Number(hangChars) / 100
+        const first = attr(ind, 'firstLine')
+        if (first !== null && first !== '') return Number(first) / 20 / 16
+        const hanging = attr(ind, 'hanging')
+        if (hanging !== null && hanging !== '' && Number(hanging)) return -Number(hanging) / 20 / 16
+        return 0
+    }
+
+    function readRunFont(rPr, latinFont) {
+        if (!rPr) return null
+        const rFonts = directChild(rPr, 'rFonts')
+        const sz = directChild(rPr, 'sz')
+        const bold = directChild(rPr, 'b')
+        const italic = directChild(rPr, 'i')
+        const result = {
+            name: '',
+            size: sz ? Number(attr(sz, 'val')) / 2 : null,
+            bold: false,
+            italic: false
+        }
+        if (rFonts) {
+            const eastAsia = attr(rFonts, 'eastAsia') || ''
+            const ascii = attr(rFonts, 'ascii') || attr(rFonts, 'hAnsi') || ''
+            // rFonts 常同时写中文和西文字体，统计标题字体时优先看东亚字体
+            const isLatin = latinFont && ascii && ascii.toLowerCase() === String(latinFont).toLowerCase()
+            result.name = eastAsia || (isLatin ? '' : ascii)
+        }
+        if (bold) {
+            const val = attr(bold, 'val')
+            result.bold = !(val === '0' || val === 'false' || val === 'off')
+        }
+        if (italic) {
+            const val = attr(italic, 'val')
+            result.italic = !(val === '0' || val === 'false' || val === 'off')
+        }
+        if (!result.name && isNaN(result.size) && !bold && !italic) return null
+        if (isNaN(result.size)) result.size = null
+        return result
+    }
+
+    function paragraphFontInfo(paragraph, latinFont) {
+        let pPr = directChild(paragraph, 'pPr')
+        let fallback = null
+        const markRPr = pPr ? directChild(pPr, 'rPr') : null
+        if (markRPr) fallback = readRunFont(markRPr, latinFont)
+        const runs = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, 'r') : []
+        for (let i = 0; i < runs.length; i++) {
+            const run = runs[i]
+            if (isInTextBox(run) || isInDeletedRevision(run)) continue
+            const text = paragraphText(run)
+            if (!text.trim()) continue
+            const font = readRunFont(directChild(run, 'rPr'), latinFont)
+            if (font) return font
+        }
+        return fallback
+    }
+
+    // 受控目录候选：某段文字为“目录”且其后紧跟 TOC 域，返回 [标题段, TOC 域结束段] 的 WPS 序号范围
+    function findTocCandidates(session) {
+        const list = paragraphs(session, true)
+        const stream = paragraphStream(session.documentNode, true)
+        const wpsMap = new Map()
+        const nodeSet = new Set(list)
+        let wps = 0
+        for (let i = 0; i < stream.length; i++) {
+            wps++
+            if (stream[i] && nodeSet.has(stream[i])) wpsMap.set(stream[i], wps)
+        }
+        const results = []
+        for (let i = 0; i < list.length; i++) {
+            const titleText = paragraphText(list[i]).replace(/\s+/g, '')
+            if (titleText !== '目录') continue
+            const titleWps = wpsMap.get(list[i])
+            if (!titleWps) continue
+            const stack = []
+            let endWps = 0
+            let found = false
+            for (let j = i + 1; j < list.length && !found; j++) {
+                const para = list[j]
+                const paraWps = wpsMap.get(para)
+                function walk(node) {
+                    if (found || !node) return
+                    if (isInTextBox(node)) return
+                    const name = localName(node)
+                    if (name === 'fldSimple') {
+                        if (/(?:^|\s)TOC(?=\s|\\|$)/i.test(attr(node, 'instr') || '')) {
+                            endWps = paraWps
+                            found = true
+                            return
+                        }
+                    } else if (name === 'fldChar') {
+                        const type = attr(node, 'fldCharType')
+                        if (type === 'begin') stack.push({ instr: '' })
+                        else if (type === 'separate') {
+                            if (stack.length) stack[stack.length - 1].separated = true
+                        } else if (type === 'end' && stack.length) {
+                            const entry = stack.pop()
+                            if (/(?:^|\s)TOC(?=\s|\\|$)/i.test(entry.instr)) {
+                                endWps = paraWps
+                                found = true
+                                return
+                            }
+                        }
+                    } else if (name === 'instrText') {
+                        if (stack.length) stack[stack.length - 1].instr += node.textContent || ''
+                    }
+                    const children = elementChildren(node)
+                    for (let k = 0; k < children.length; k++) walk(children[k])
+                }
+                walk(para)
+            }
+            if (found && endWps >= titleWps) {
+                results.push({ start: titleWps, end: endWps })
+            }
+        }
+        return results
+    }
+
     function textNodes(node) {
         const items = descendants(node, 't')
         const list = []
@@ -847,37 +1084,70 @@
         return false
     }
 
-    function complexFieldTypes(session) {
+    function complexFieldTypes(session, options) {
         if (!session) return []
+        const opts = options || {}
+        const ignoreRanges = Array.isArray(opts.ignoreRanges) ? opts.ignoreRanges : []
+        const wpsMap = new Map()
+        if (ignoreRanges.length) {
+            const stream = paragraphStream(session.documentNode, true)
+            const nodeSet = new Set(paragraphs(session, true))
+            let wps = 0
+            for (let i = 0; i < stream.length; i++) {
+                wps++
+                if (stream[i] && nodeSet.has(stream[i])) wpsMap.set(stream[i], wps)
+            }
+        }
+        function inIgnored(start, end) {
+            if (!ignoreRanges.length) return false
+            for (let i = 0; i < ignoreRanges.length; i++) {
+                const range = ignoreRanges[i]
+                if (!range) continue
+                if (start >= range.start && end <= range.end) return true
+            }
+            return false
+        }
+        function paragraphWps(node) {
+            let cur = node
+            while (cur) {
+                if (localName(cur) === 'p') return wpsMap.get(cur) || 0
+                cur = cur.parentNode
+            }
+            return 0
+        }
         const found = {}
         const pattern = /(?:^|\s)(TOC|PAGEREF|REF|SEQ|STYLEREF|NOTEREF|INDEX)\b/i
-        function record(instruction) {
+        function record(instruction, startWps, endWps) {
             const match = String(instruction || '').trim().match(pattern)
-            if (match) found[match[1].toUpperCase()] = true
+            if (!match) return
+            if (inIgnored(startWps || 0, endWps || startWps || 0)) return
+            found[match[1].toUpperCase()] = true
         }
         // 复杂域的域代码可能被拆进多个 w:instrText，必须按 fldChar 的 begin/separate/end 聚合后再匹配，
         // 否则拆开的 TOC / REF 域会漏检。
         const stack = []
-        function visit(node) {
+        function visit(node, currentWps) {
             const name = localName(node)
+            const wps = currentWps || (wpsMap.size ? paragraphWps(node) : 0)
             if (name === 'fldSimple') {
-                record(attr(node, 'instr'))
+                record(attr(node, 'instr'), wps, wps)
             } else if (name === 'fldChar') {
                 const type = attr(node, 'fldCharType')
-                if (type === 'begin') stack.push('')
+                if (type === 'begin') stack.push({ instr: '', startWps: wps })
                 else if (type === 'separate') {
-                    if (stack.length) record(stack[stack.length - 1])
+                    if (stack.length) stack[stack.length - 1].separated = true
                 } else if (type === 'end' && stack.length) {
-                    record(stack.pop())
+                    const entry = stack.pop()
+                    record(entry.instr, entry.startWps, wps)
                 }
             } else if (name === 'instrText') {
-                if (stack.length) stack[stack.length - 1] += node.textContent || ''
-                else record(node.textContent)
+                if (stack.length) stack[stack.length - 1].instr += node.textContent || ''
+                else record(node.textContent, wps, wps)
             }
             const children = elementChildren(node)
-            for (let k = 0; k < children.length; k++) visit(children[k])
+            for (let k = 0; k < children.length; k++) visit(children[k], wps)
         }
-        visit(session.documentNode)
+        visit(session.documentNode, 0)
         return Object.keys(found)
     }
 
@@ -944,6 +1214,20 @@
         }
         const risky = ['br', 'sectPr', 'drawing', 'pict', 'object', 'fldChar', 'instrText',
             'fldSimple', 'sym', 'footnoteReference', 'endnoteReference', 'commentReference', 'hyperlink']
+        for (let i = 0; i < risky.length; i++) {
+            if (paragraph.getElementsByTagNameNS(W_NS, risky[i]).length) return false
+        }
+        return true
+    }
+
+    // 汇编空行复用判定：允许段前分页，其余与安全空段一致；避免“分页+空行”重复插入
+    function canFormatCompileBlank(paragraph) {
+        if (!paragraph) return false
+        if (isInTable(paragraph) || isInTextBox(paragraph)) return false
+        if (paragraphText(paragraph).replace(/[\r\u0007]/g, '').trim()) return false
+        const risky = ['br', 'sectPr', 'drawing', 'pict', 'object', 'fldChar', 'instrText',
+            'fldSimple', 'sym', 'footnoteReference', 'endnoteReference', 'commentReference',
+            'hyperlink', 'bookmarkStart', 'bookmarkEnd']
         for (let i = 0; i < risky.length; i++) {
             if (paragraph.getElementsByTagNameNS(W_NS, risky[i]).length) return false
         }
@@ -1138,7 +1422,8 @@
         return true
     }
 
-    function ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, started, formatBefore, formatSample) {
+    function ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, started, formatBefore, formatSample, options) {
+        const opts = options || {}
         function restored() {
             try {
                 const count = Number(doc.Paragraphs.Count) || 0
@@ -1153,6 +1438,14 @@
             }
         }
         if (restored()) return
+        // 调用方统一管理撤销时不能在这里单独 Undo，否则会连带撤销合并内容或打断外层记录
+        if (opts.managedUndo) {
+            if (api.perfLog) api.perfLog('XML写回需整体回滚', Date.now() - started, reason)
+            const error = new Error('XML 写回失败，需整体回滚：' + reason)
+            error.fatal = true
+            error.xmlWriteFailed = true
+            throw error
+        }
         try { doc.Undo() } catch (e) { }
         if (restored()) return
         if (api.perfLog) api.perfLog('XML写回回滚失败', Date.now() - started, reason)
@@ -1241,6 +1534,8 @@
         }
         const api = global.GwApi
         const doc = api.getDocument()
+        const managedUndo = opts.undo === false
+        const restoreOpts = { managedUndo: managedUndo }
         const writeStarted = Date.now()
         const beforeCount = Number(doc.Paragraphs.Count) || 0
         const beforeComText = normalizeText(doc.Content.Text)
@@ -1268,7 +1563,7 @@
             // 只有确认 Undo 已恢复原文档，才允许调用方回退旧路径；
             // 撤销失败会抛出 fatal，由上层停止并提示，不能在已写入的文档上继续排版。
             ensureRestored(doc, beforeComText, beforeCount, beforeStructure, reason, api, writeStarted,
-                formatBefore, opts.formatSample)
+                formatBefore, opts.formatSample, restoreOpts)
             throw new Error(reason)
         }
 
@@ -1282,7 +1577,7 @@
             } catch (e) {
                 ensureRestored(doc, beforeComText, beforeCount, beforeStructure,
                     'insert:' + ((e && e.message) || e), api, writeStarted,
-                    formatBefore, opts.formatSample)
+                    formatBefore, opts.formatSample, restoreOpts)
                 if (api.perfLog) api.perfLog('XML写回失败', Date.now() - writeStarted, 'insert:' + ((e && e.message) || e))
                 throw e
             }
@@ -1396,8 +1691,15 @@
         hasNumbering: hasNumbering,
         hasRiskyMarkup: hasRiskyMarkup,
         complexFieldTypes: complexFieldTypes,
+        effectiveOutlineLevel: effectiveOutlineLevel,
+        getStyleInfo: getStyleInfo,
+        paragraphAlignment: paragraphAlignment,
+        paragraphFirstLineIndent: paragraphFirstLineIndent,
+        paragraphFontInfo: paragraphFontInfo,
+        findTocCandidates: findTocCandidates,
         applyParagraph: applyParagraph,
         canFormatBlank: canFormatBlank,
+        canFormatCompileBlank: canFormatCompileBlank,
         hasPageBreakBefore: hasPageBreakBefore,
         hasPageBreak: hasPageBreak,
         insertBlankParagraphBefore: insertBlankParagraphBefore,

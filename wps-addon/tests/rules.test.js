@@ -43,11 +43,12 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
 
     assert.equal(byId.title.paragraph.alignment, 1)
     assert.equal(byId.title.paragraph.firstLineIndent, 0)
+    assert.equal(byId.title.paragraph.outlineLevel, 1)
 
     ;['title1', 'title2', 'title3', 'title4'].forEach(function (id, index) {
         assert.equal(byId[id].paragraph.alignment, 3, id + ' 应两端对齐')
         assert.equal(byId[id].paragraph.firstLineIndent, 2, id + ' 应缩进 2 字符')
-        assert.equal(byId[id].paragraph.outlineLevel, index + 1)
+        assert.equal(byId[id].paragraph.outlineLevel, index + 2, id + ' 应映射为大纲 ' + (index + 2) + ' 级')
     })
 
     assert.equal(byId.body.paragraph.alignment, 3)
@@ -301,6 +302,10 @@ test('旧设置迁移：标题缩进 0 改为 2，自定义缩进保持不变', 
         if (rule.id === 'title1') rule.paragraph.firstLineIndent = 0
         if (rule.id === 'title2') rule.paragraph.firstLineIndent = 0
         if (rule.id === 'title3') rule.paragraph.firstLineIndent = 3
+        if (rule.id === 'title1') rule.paragraph.outlineLevel = 1
+        if (rule.id === 'title2') rule.paragraph.outlineLevel = 2
+        if (rule.id === 'title3') rule.paragraph.outlineLevel = 3
+        if (rule.id === 'title4') rule.paragraph.outlineLevel = 4
     })
     legacy.push({
         id: 'custom', name: '自定义', enabled: true,
@@ -317,7 +322,10 @@ test('旧设置迁移：标题缩进 0 改为 2，自定义缩进保持不变', 
     assert.equal(byId.title2.paragraph.firstLineIndent, 2)
     assert.equal(byId.title3.paragraph.firstLineIndent, 3)
     assert.equal(byId.custom.paragraph.firstLineIndent, 0)
-    assert.equal(state.data.rulesVersion, 3)
+    assert.equal(state.data.rulesVersion, 4)
+    assert.equal(byId.title1.paragraph.outlineLevel, 2, '旧模板迁移后标题大纲同步为新映射')
+    assert.equal(byId.title4.paragraph.outlineLevel, 5)
+    assert.equal(byId.custom.paragraph.outlineLevel, 10)
     assert.ok(state.saves >= 1)
 })
 
@@ -332,7 +340,7 @@ test('缺少 rulesVersion 的旧设置同样迁移', () => {
     const title4 = rules.getRules().find(function (rule) { return rule.id === 'title4' })
 
     assert.equal(title4.paragraph.firstLineIndent, 2)
-    assert.equal(state.data.rulesVersion, 3)
+    assert.equal(state.data.rulesVersion, 4)
 })
 
 test('空规则自动补全内置规则', () => {
@@ -354,7 +362,46 @@ test('旧设置补全附件内置规则并插在正文兜底之前', () => {
     assert.equal(migrated.map(function (rule) { return rule.id }).join(','),
         'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,body')
     assert.equal(migrated.find(function (rule) { return rule.id === 'attachmentLabel' }).enabled, true)
-    assert.equal(state.data.rulesVersion, 3)
+    assert.equal(state.data.rulesVersion, 4)
+})
+
+test('规则迁移：多模板快照 v3 到 v4 只迁移默认大纲值，保留用户自定义值', () => {
+    const { rules: loaded } = loadRules()
+    const templateRules = function () {
+        const list = clone(loaded.DEFAULT_RULES)
+        list.forEach(function (rule) {
+            if (rule.id === 'title') rule.paragraph.outlineLevel = 10
+            if (rule.id === 'title1') rule.paragraph.outlineLevel = 1
+            if (rule.id === 'title2') rule.paragraph.outlineLevel = 2
+            if (rule.id === 'title3') rule.paragraph.outlineLevel = 3
+            if (rule.id === 'title4') rule.paragraph.outlineLevel = 4
+        })
+        return list
+    }
+    const first = { id: 't1', name: '公文', rules: templateRules(), rulesVersion: 3 }
+    const second = { id: 't2', name: '自定义', rules: templateRules(), rulesVersion: 3 }
+    second.rules.forEach(function (rule) {
+        if (rule.id === 'title3') rule.paragraph.outlineLevel = 9
+    })
+    const state = {
+        fonts: {}, rules: clone(second.rules), rulesVersion: 3,
+        templates: [first, second], activeTemplateId: 't2'
+    }
+    const sandbox = createSandbox({
+        GwApi: {},
+        GwSettings: { get() { return state }, save(next) { Object.assign(state, next) } }
+    })
+    loadScript(sandbox, 'js/rules.js')
+
+    const active = sandbox.GwRules.getRules()
+    assert.equal(second.rulesVersion, 4)
+    assert.equal(first.rulesVersion, 4)
+    assert.equal(first.rules.find(function (r) { return r.id === 'title' }).paragraph.outlineLevel, 1)
+    assert.equal(first.rules.find(function (r) { return r.id === 'title4' }).paragraph.outlineLevel, 5)
+    assert.equal(second.rules.find(function (r) { return r.id === 'title3' }).paragraph.outlineLevel, 9, '自定义值保留')
+    assert.equal(second.rules.find(function (r) { return r.id === 'title1' }).paragraph.outlineLevel, 2)
+    assert.equal(active.find(function (r) { return r.id === 'title3' }).paragraph.outlineLevel, 9)
+    assert.equal(state.rulesVersion, 4)
 })
 
 test('附件识别：单个附件不带序号，多个附件带序号', () => {
@@ -698,6 +745,8 @@ test('一键排版：进度交给 api.runTask，非模态并在 1.5 秒后开窗
     assert.equal(calls[0].delay, 1500)
     assert.equal(calls[0].cancelText, '排版已取消')
     assert.equal(calls[0].describe({ skipped: true }).state, 'skipped')
+    assert.equal(calls[0].describe({ skipped: true, warning: '未自动生成目录' }).text,
+        '文档已是目标格式，未写回；未自动生成目录')
     assert.equal(calls[0].describe({ aborted: true }).state, 'aborted')
     assert.equal(calls[0].describe({ cancelled: true, reason: 'complex-field' }).state, 'aborted')
     assert.equal(calls[0].describe({ summary: '标题 1' }).state, 'done')
@@ -750,7 +799,7 @@ test('一键排版：附件区按公文格式处理（多附件）', async () =>
         '附件2',
         '',
         '第二份材料'
-    ])
+    ], { attachmentAutoPageBreak: true, attachmentAutoBlankLine: true })
 
     assert.equal(paragraphs[2].Range.Font.Name, '仿宋', '附件说明用正文字体')
     assert.equal(paragraphs[2].LeftIndent, 92, '说明回行位置 5.75 字符（按 16 磅折算 92 磅）')
@@ -791,7 +840,7 @@ test('一键排版：自动补附件页分页与标题前空行', async () => {
         '附件',
         '年度工作要点',
         '一、总体要求'
-    ])
+    ], { attachmentAutoPageBreak: true, attachmentAutoBlankLine: true })
 
     assert.equal(paragraphs.length, 7, '标识与标题之间缺空行时自动补一个空段')
     assert.equal(paragraphs[2].LeftIndent, 80, '单附件说明回行对齐名称首字')
@@ -803,6 +852,56 @@ test('一键排版：自动补附件页分页与标题前空行', async () => {
     assert.equal(paragraphs[5].Range.Font.Name, '方正小标宋简体')
     assert.equal(paragraphs[5].Alignment, 1)
     assert.equal(paragraphs[6].Range.Font.Name, '黑体')
+})
+
+test('一键排版：附件自动分页与补空行默认开启且重复排版不重复插入', async () => {
+    const first = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '附件：年度工作要点',
+        '附件',
+        '年度工作要点',
+        '一、总体要求'
+    ])
+    assert.equal(first.paragraphs.length, 7, '默认开启时缺空行自动补一段')
+    assert.equal(first.paragraphs[3].PageBreakBefore, -1, '默认开启时标识前自动分页')
+
+    const second = await runComFullFormat([], { paragraphs: first.paragraphs })
+    assert.equal(second.paragraphs.length, 7, '重复排版不重复补空行')
+    let breaks = 0
+    second.paragraphs.forEach(function (paragraph) {
+        if (paragraph.PageBreakBefore === -1) breaks++
+    })
+    assert.equal(breaks, 1, '重复排版不重复设置段前分页')
+})
+
+test('汇编 COM：上一篇以表格空段结尾时，篇间空段插在表格外且不改表格', async () => {
+    const p1 = makeRuleParagraph('文件甲标题')
+    const p2 = makeRuleParagraph('甲正文。')
+    const tableBlank = makeRuleParagraph('')
+    const p4 = makeRuleParagraph('文件乙标题')
+    const p5 = makeRuleParagraph('乙正文。')
+    tableBlank.Range.Information = function () { return 12 }
+    tableBlank.Range.InsertParagraphAfter = function () { throw new Error('不应改写表格内空段') }
+    const paragraphs = [p1, p2, tableBlank, p4, p5]
+    p4.Range.InsertParagraphBefore = function () {
+        const at = paragraphs.indexOf(p4)
+        if (at >= 0) paragraphs.splice(at, 0, makeRuleParagraph(''))
+    }
+    const result = await runComFullFormat([], {
+        paragraphs: paragraphs,
+        compile: {
+            boundaries: [1, 4], skipIndexes: [], autoPageBreak: true, autoBlankLine: true,
+            skipFrontMatter: true, tocRanges: [], resetAutoNumber: true
+        }
+    })
+    assert.equal(result.result.viaXml, undefined, '走 COM 路径')
+    assert.equal(paragraphs.length, 6, '在表格外插入一个篇间空段')
+    assert.equal(tableBlank.Range.Font.Name, undefined, '表格内空段不被套用空段规则')
+    assert.equal(tableBlank.PageBreakBefore, undefined)
+    assert.equal(paragraphs[3].PageBreakBefore, -1, '分页落在表格外的新增空段上')
+    assert.equal(paragraphs[4], p4, '边界标题对象仍指向原段落')
+    assert.equal(p4.Range.Font.Name, '方正小标宋简体')
 })
 
 test('一键排版：图片居中单倍行距，图注居中且用图注字体', async () => {
@@ -853,7 +952,7 @@ test('一键排版：已有分页符时不再额外设置段前分页', async ()
         '附件',
         '',
         '年度工作要点'
-    ])
+    ], { attachmentAutoPageBreak: true, attachmentAutoBlankLine: true })
 
     assert.equal(paragraphs[4].Range.Font.Name, '黑体')
     assert.equal(paragraphs[4].PageBreakBefore, undefined, '已有分页符不重复加分页')
@@ -872,6 +971,7 @@ test('一键排版：单个附件标识不带序号', async () => {
     ])
 
     assert.equal(paragraphs[3].Range.Font.Name, '黑体')
+    assert.equal(paragraphs[3].PageBreakBefore, -1, '默认自动在附件标识前分页')
     assert.equal(paragraphs[3].Alignment, 0)
     assert.equal(paragraphs[3].CharacterUnitFirstLineIndent, 0)
     assert.equal(paragraphs[4].Range.Font.Name, '仿宋')
@@ -881,15 +981,18 @@ test('一键排版：单个附件标识不带序号', async () => {
     assert.equal(paragraphs[5].CharacterUnitFirstLineIndent, 0)
 })
 
-async function runComFullFormat(texts) {
-    const paragraphs = texts.map(makeRuleParagraph)
-    paragraphs.forEach(function (paragraph) {
-        paragraph.Range.InsertParagraphAfter = function () {
-            const at = paragraphs.indexOf(paragraph)
-            if (at < 0) return
-            paragraphs.splice(at + 1, 0, makeRuleParagraph(''))
-        }
-    })
+async function runComFullFormat(texts, options) {
+    const opts = options || {}
+    const paragraphs = opts.paragraphs || texts.map(makeRuleParagraph)
+    if (!opts.paragraphs) {
+        paragraphs.forEach(function (paragraph) {
+            paragraph.Range.InsertParagraphAfter = function () {
+                const at = paragraphs.indexOf(paragraph)
+                if (at < 0) return
+                paragraphs.splice(at + 1, 0, makeRuleParagraph(''))
+            }
+        })
+    }
     const fonts = {
         title: { name: '方正小标宋简体', size: 22 },
         title1: { name: '黑体', size: 16 },
@@ -910,7 +1013,9 @@ async function runComFullFormat(texts) {
         rules: [],
         rulesVersion: 3,
         rulesIncludeTables: false,
-        rulesAutoNumber: true
+        rulesAutoNumber: true,
+        attachmentAutoPageBreak: opts.attachmentAutoPageBreak !== false,
+        attachmentAutoBlankLine: opts.attachmentAutoBlankLine !== false
     }
     const selection = {
         Characters: { Count: 0 },
@@ -960,7 +1065,9 @@ async function runComFullFormat(texts) {
         console: { warn() { } }
     })
     loadScript(sandbox, 'js/rules.js')
-    const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    const formatOptions = { skipFontCheck: true }
+    if (opts.compile) formatOptions.compile = opts.compile
+    const result = await sandbox.GwRules.fullFormatAsync(formatOptions)
     return { paragraphs: paragraphs, result: result }
 }
 

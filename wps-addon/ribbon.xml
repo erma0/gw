@@ -24,7 +24,11 @@
                         <button id="clean.bracketsToAscii" label="括号转[]" getImage="GetImage" onAction="OnAction" screentip="把〔〕或【】转为 []" supertip="只转换数字、年份或日期。" />
                     </menu>
                     <button id="btnDocStyles" label="创建样式" getImage="GetImage" onAction="OnAction" screentip="创建、检查并修复公文样式" supertip="生成公文:标题、正文、各级标题等样式；样式被改坏或删除时会自动校正/重建。" />
-                    <button id="btnTemplates" label="多模板" size="large" getImage="GetImage" onAction="OnAction" screentip="管理多套排版模板" supertip="公文、方案等各存一套页面设置、字体和排版规则，一键排版使用当前模板。" />
+                    <button id="btnTemplates" label="多模板" getImage="GetImage" onAction="OnAction" screentip="管理多套排版模板" supertip="公文、方案等各存一套页面设置、字体和排版规则，一键排版使用当前模板。" />
+                    <menu id="mnuCompile" label="汇编排版" getImage="GetImage" screentip="合并多份文件并统一排版" supertip="选择多个 Word 文件合并排版，或把当前文档按多个文件大标题汇编排版；入口在右侧侧边栏。" >
+                        <button id="compile.merge" label="选择多文件" onAction="OnAction" screentip="选择多个文件合并并排版" supertip="按文件选择框返回顺序合并，完成后统一排版。" />
+                        <button id="compile.current" label="排版当前文件" onAction="OnAction" screentip="按文件大标题排版当前文档" supertip="识别或手动设置文件大标题，按篇分段排版。" />
+                    </menu>
                     <button id="btnFullFormat" label="一键排版" size="large" getImage="GetImage" onAction="OnAction" screentip="按当前规则识别标题并排版全文" supertip="选中内容时只处理所选范围；未选中时处理全文并应用页面设置。" />
                     <dialogBoxLauncher>
                         <button id="btnDlgPage" onAction="OnAction" screentip="公文页面设置" supertip="修改页边距、行数、字数、页脚距离和页码位置，保存后「公文页面」使用新值。" />
@@ -164,7 +168,7 @@
 
                 <group id="grpProof" label="校对">
                     <separator id="sepGroupProof" />
-                    <button id="btnProofread" label="校对" size="large" getImage="GetImage" onAction="OnAction" screentip="在右侧打开校对面板" supertip="检查错别字、标点、格式和文字规范；存在选区时默认只校对选区。" />
+                    <button id="btnProofread" label="校对" getImage="GetImage" onAction="OnAction" screentip="在右侧打开校对面板" supertip="检查错别字、标点、格式和文字规范；存在选区时默认只校对选区。" />
                     <button id="btnAiChat" label="AI 对话" getImage="GetImage" onAction="OnAction" screentip="在右侧打开 AI 对话" supertip="就文档内容提问、改写选区或插入文本，需先配置 AI 渠道。" />
                     <dialogBoxLauncher>
                         <button id="btnProofSettings" onAction="OnAction" screentip="校对设置" supertip="设置校对类别、AI 渠道与提示词、对话写入方式。" />

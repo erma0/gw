@@ -165,8 +165,9 @@
         api.setRangeFont(paragraph.Range.Font, font)
     }
 
-    function applyToRange(range, level) {
+    function applyToRange(range, level, options) {
         if (!LEVEL_SPECS[level]) return
+        const opts = options || {}
         const doc = api.getDocument()
         const paragraphs = range.Paragraphs
 
@@ -175,6 +176,7 @@
         }
 
         const template = getHeadingTemplate(doc, level)
+        if (opts.restart) applyTemplateProps(template, level, true)
 
         let needReset = false
         for (let i = 1; i <= paragraphs.Count; i++) {
@@ -188,13 +190,13 @@
             try { range.ListFormat.RemoveNumbers(1) } catch (e) { }
         }
 
-        range.ListFormat.ApplyListTemplate(template, true)
+        range.ListFormat.ApplyListTemplate(template, opts.restart !== true)
 
         const font = api.FONTS['title' + level]
         for (let i = 1; i <= paragraphs.Count; i++) {
             const paragraph = paragraphs.Item(i)
             setParagraphFont(paragraph, font)
-            paragraph.OutlineLevel = level
+            paragraph.OutlineLevel = level + 1
             paragraph.Alignment = 3
             try {
                 paragraph.CharacterUnitLeftIndent = 0
@@ -219,8 +221,9 @@
 
     function currentLevel(paragraph) {
         let outline = 0
-        try { outline = paragraph.OutlineLevel } catch (e) { }
-        if (outline >= 1 && outline <= 4) return outline
+        try { outline = Number(paragraph.OutlineLevel) || 0 } catch (e) { }
+        if (outline === 1) return 0
+        if (outline >= 2 && outline <= 5) return outline - 1
 
         const text = paragraph.Range.Text || ''
         for (let level = 1; level <= 4; level++) {
@@ -498,6 +501,7 @@
     global.GwHeading = {
         setLevel: setLevel,
         applyToRange: applyToRange,
+        currentLevel: currentLevel,
         promote: promote,
         demote: demote,
         syncAutoNumberFont: syncAutoNumberFont,

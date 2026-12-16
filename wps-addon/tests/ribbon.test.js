@@ -42,6 +42,7 @@ function loadRibbon(overrides, extraGlobals) {
         GwExport: callable,
         GwSecurity: callable,
         GwUpdate: callable,
+        GwCompile: callable,
         GwProofread: { open() { } },
         GwQuoteFont: callable,
         GwSettings: {
@@ -85,6 +86,37 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
 
     sandbox.OnAction({ Id: 'btnNotExist' })
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
+})
+
+test('功能区：多模板为小按钮，汇编排版菜单位于其后且子项无图标', () => {
+    const { xml, controls } = readControls()
+    const group = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]
+    const template = controls.find(function (item) { return item.id === 'btnTemplates' })
+    assert.ok(template, '缺少多模板按钮')
+    assert.match(template.attrs, /getImage="GetImage"/)
+    assert.ok(!/size="large"/.test(template.attrs), '多模板改为小按钮')
+    assert.ok(group.indexOf('id="btnTemplates"') < group.indexOf('id="mnuCompile"'))
+    assert.ok(group.indexOf('id="mnuCompile"') < group.indexOf('id="btnFullFormat"'))
+    const menuMatch = group.match(/<menu id="mnuCompile"[\s\S]*?<\/menu>/)
+    assert.ok(menuMatch, '缺少汇编排版菜单')
+    const children = menuMatch[0].match(/<button\b[^>]*>/g) || []
+    assert.equal(children.length, 2)
+    children.forEach(function (tag) {
+        assert.match(tag, /id="compile\.(merge|current)"/)
+        assert.match(tag, /onAction="OnAction"/)
+        assert.ok(!/getImage=/.test(tag), '汇编菜单子项不带图标')
+    })
+})
+
+test('功能区：校对与 AI 对话为同列小按钮', () => {
+    const { xml, controls } = readControls()
+    const group = xml.match(/<group id="grpProof"[\s\S]*?<\/group>/)[0]
+    const proofread = controls.find(function (item) { return item.id === 'btnProofread' })
+    const aiChat = controls.find(function (item) { return item.id === 'btnAiChat' })
+    assert.ok(proofread && aiChat)
+    assert.ok(!/size="large"/.test(proofread.attrs), '校对改为小按钮')
+    assert.ok(!/size="large"/.test(aiChat.attrs), 'AI 对话为小按钮')
+    assert.ok(group.indexOf('id="btnProofread"') < group.indexOf('id="btnAiChat"'))
 })
 
 test('功能区：格式刷使用 WPS 原生 idMso 控件', () => {
