@@ -26,11 +26,11 @@ npm run verify    # check + test + build
 ```
 
 - 构建和单测可以在 Linux 跑；界面、字体和导出只在 Windows 版 WPS 实测过。
-- `npm run build:exe` 依赖 `dist/`，输出 `wps-addon-build/wps-addon-<version>.exe`（加 `-- --payload ..\offline` 同时导出等价离线目录）。安装器复制加载项到 `%APPDATA%\kingsoft\wps\jsaddons`，合并 `publish.xml`，只清理同名旧版本，不覆盖其他加载项。CI 的 Ubuntu runner 也会跑这一步验证打包脚本。
+- `npm run build:exe` 依赖 `dist/`，输出 `wps-addon-build/xkl-gongwen-wps-v<version>.exe`，加 `-- --offline-dir <dir>` 同时生成网页离线安装用的 7z（目录根为 `<包名>_<版本>`）和 `offline.json`。安装器复制加载项到 `%APPDATA%\kingsoft\wps\jsaddons`，合并 `publish.xml`，只清理同名旧版本，不覆盖其他加载项。CI 的 Ubuntu runner 也会跑这一步验证打包脚本。
 - 日常调试双击 `wps-addon/debug.bat` 或执行 `npm run debug`，脚本已修正 PATH。手动 `npx wpsjs debug` 前先执行 `$env:PATH = "C:\Windows\System32;$env:PATH"`，避免 `REG QUERY` 命中 Python Impacket 的 `reg.py`。
 - exe 装过再调试时，`publish.xml` 会同时存在 `jsplugin` 和 `jspluginonline` 两条同名记录：先删本地那条或卸载安装版；重装 exe 会清掉调试条目。
 - WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publish.xml` 仍有效。`wpsjs build --exe` 会整体覆盖 `publish.xml`，所以安装打包统一用 `scripts/install-exe.ps1` 做节点级合并并清理同名调试登记，改安装逻辑时保留这些行为。
-- 发布和 Pages 部署：`scripts/build-exe.js` 产出 exe；`.github/workflows/` 在 push/PR 跑校验，推送 `v*` 标签构建 exe、zip、`SHA256SUMS.txt` 并创建 Release，Pages 同时更新在线安装页（站点根页面为 `wps-addon/pages/index.html`，官方 `publish.html` 留作 `/publish.html` 兜底）。`wpsjs publish` 只生成静态文件，需要自己托管且地址最终可访问。
+- 发布和 Pages 部署：`scripts/build-exe.js` 产出 exe；`.github/workflows/` 在 push/PR 跑校验，推送 `v*` 标签构建 `xkl-gongwen-wps-v<version>.exe`、zip、`SHA256SUMS.txt` 并创建 Release，Pages 同时更新网页安装页（站点根页面为 `wps-addon/pages/index.html`，官方 `publish.html` 留作 `/publish.html` 兜底）。Pages 构建时还会生成网页离线安装用的 `site/addon/xkl-gongwen-wps-v<version>.7z` 与 `offline.json`；`wpsjs publish` 只生成静态文件，需要自己托管且地址最终可访问。
 
 ## 代码结构
 
@@ -93,6 +93,8 @@ npm run verify    # check + test + build
 - 校对设置统一放 `settings.proofread`，不进模板快照；`applied` 归档只在切换文档或范围重建时清空。
 - 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致（`tests/update.test.js` 会校验）；改仓库地址同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。
 - 加载项标识为 `xkl-gw-wps`，早期测试版曾用 `xkl-gw-addon`，两者互不覆盖，安装器只清理同名旧版本。对外名称统一为「小恐龙公文排版助手 WPS 专版」，选项卡用「公文助手」；README 和安装页注明基于原项目二次开发、非官方发布。
+- README 和网页安装页默认推荐「网页离线安装」，exe / zip 作为离线环境和批量分发的备用方式。网页离线安装会出现两次 WPS 确认：安装时「信任并安装」，重启后首次加载点「确定」。
+- 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址。卸载时按 `/publishlist` 返回的当前条目原样带回 `online`、`url`、`version`，避免在线/离线模式切换时登记不匹配。
 
 ### 规则排版
 
@@ -160,10 +162,10 @@ npm run verify    # check + test + build
 2. 改到安装器或发布流程时跑 `npm run build:exe`，解包确认 `install.ps1`、`install.bat`、`xkl-gw-wps_<version>/` 都在。
 3. WPS 实机加载正常：Ribbon 分组与组启动器正常，相关弹窗/侧栏能打开并读写文档，选区与全文场景各测一次，撤销可用，无控制台报错。
 4. 涉及排版识别时，用本地 `samples/测试文件.docx` 回归对比。
-5. 功能有增减时同步更新 `README.md`，必要时更新 `AGENTS.md` 和在线安装页。
+5. 功能有增减时同步更新 `README.md`，必要时更新 `AGENTS.md` 和网页安装页。
 
 ## 提交与发布
 
 - 提交遵循最小独立粒度：一个功能或一个修复一个 commit；信息用 conventional commit，如 `feat(wps): ...`、`fix(wps): ...`、`docs: ...`、`chore(wps): ...`。
 - 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
-- 发布：确认 `wps-addon/package.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`）→ 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，创建 GitHub Release；Pages workflow 同时更新在线安装页。
+- 发布：确认 `wps-addon/package.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`）→ 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，创建 GitHub Release；Pages workflow 同时更新网页安装页。

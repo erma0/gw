@@ -52,6 +52,7 @@ jobs:
           mkdir -p wps-addon-build ../site/addon
           cp -R dist/. wps-addon-build/
           cp -R dist/. ../site/addon/
+          node scripts/build-exe.js --offline-dir ../site/addon
           rm -f node_modules/wpsjs/src/lib/publishlist.json
           npx wpsjs publish -s "$BASE/addon/"
           cp wps-addon-publish/publish.html ../site/publish.html

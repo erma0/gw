@@ -9,6 +9,7 @@ const ROOT = path.resolve(__dirname, '..')
 const pkg = require(path.join(ROOT, 'package.json'))
 const NAME = pkg.name
 const VERSION = pkg.version
+const ASSET_NAME = 'xkl-gongwen-wps'
 
 const DIST = path.join(ROOT, 'dist')
 const BUILD_DIR = path.join(ROOT, 'wps-addon-build')
@@ -25,7 +26,7 @@ function fail(message) {
 function resolveOutput() {
     const index = process.argv.indexOf('--out')
     if (index === -1) {
-        return path.join(BUILD_DIR, `wps-addon-${VERSION}.exe`)
+        return path.join(BUILD_DIR, `${ASSET_NAME}-v${VERSION}.exe`)
     }
     const value = process.argv[index + 1]
     if (!value) {
@@ -44,8 +45,19 @@ function resolvePayloadOut() {
     return path.resolve(process.cwd(), value)
 }
 
+function resolveOfflineDir() {
+    const index = process.argv.indexOf('--offline-dir')
+    if (index === -1) return ''
+    const value = process.argv[index + 1]
+    if (!value) {
+        fail('--offline-dir 需要一个输出目录')
+    }
+    return path.resolve(process.cwd(), value)
+}
+
 const outFile = resolveOutput()
 const payloadOut = resolvePayloadOut()
+const offlineDir = resolveOfflineDir()
 
 for (const file of ['manifest.xml', 'index.html', 'ribbon.xml', 'main.js']) {
     if (!fs.existsSync(path.join(DIST, file))) {
@@ -107,6 +119,33 @@ try {
     fail('7z 打包失败' + (details ? '\n' + details : ''))
 }
 
+let offlineFile = ''
+if (offlineDir) {
+    const webArchive = path.join(WORK_DIR, 'web-offline.7z')
+    try {
+        execFileSync(
+            sevenZip,
+            ['a', '-t7z', '-mx=9', webArchive, `${NAME}_${VERSION}`],
+            { cwd: PAYLOAD, stdio: 'pipe' }
+        )
+    } catch (error) {
+        const details = [error.message, error.stdout, error.stderr]
+            .filter(Boolean)
+            .map((item) => String(item).trim())
+            .filter(Boolean)
+            .join('\n')
+        fail('网页离线包打包失败' + (details ? '\n' + details : ''))
+    }
+    fs.mkdirSync(offlineDir, { recursive: true })
+    offlineFile = path.join(offlineDir, `${ASSET_NAME}-v${VERSION}.7z`)
+    fs.copyFileSync(webArchive, offlineFile)
+    fs.writeFileSync(
+        path.join(offlineDir, 'offline.json'),
+        JSON.stringify({ version: VERSION, file: path.basename(offlineFile) }, null, 2) + '\n',
+        'utf8'
+    )
+}
+
 // 发布 zip 复用同一份 payload，保证离线包和 exe 安装结果一致
 if (payloadOut) {
     fs.rmSync(payloadOut, { recursive: true, force: true })
@@ -139,4 +178,8 @@ console.log(`[build:exe] ${NAME} ${VERSION}`)
 console.log(`[build:exe] 已生成 ${path.relative(ROOT, outFile)}（${size} MB）`)
 if (payloadOut) {
     console.log(`[build:exe] 已生成离线包目录 ${payloadOut}`)
+}
+if (offlineFile) {
+    const offlineSize = (fs.statSync(offlineFile).size / 1024 / 1024).toFixed(2)
+    console.log(`[build:exe] 已生成网页离线安装包 ${path.relative(ROOT, offlineFile)}（${offlineSize} MB）`)
 }

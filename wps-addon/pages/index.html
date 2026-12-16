@@ -473,7 +473,7 @@
       <h1>公文排版，<br>一次到位</h1>
       <p>按《党政机关公文格式》把标题、字体字号、版心、红头、页码和批量清理收进 WPS 顶部一个选项卡。</p>
       <div class="hero-actions">
-        <a class="btn primary" href="#install">在线安装</a>
+        <a class="btn primary" href="#install">安装到 WPS</a>
         <a class="btn ghost" href="https://github.com/erma0/gw/releases/latest" target="_blank" rel="noopener">下载安装包</a>
       </div>
       <div class="hero-meta">
@@ -520,7 +520,7 @@
     <div class="section-head">
       <span class="eyebrow">安装</span>
       <h2>装到 WPS，重启即用</h2>
-      <p>适用于 Windows 版 WPS 文字。在线安装会写入 WPS 加载项配置；也可以下载离线安装包。</p>
+      <p>适用于 Windows 版 WPS 文字。推荐网页离线安装，WPS 下载一次后从本机加载；也可在线安装，资源随站点更新。</p>
     </div>
     <div class="install-card">
       <div class="install-main">
@@ -539,9 +539,10 @@
           </div>
           <span id="status" class="pill warn"><span class="dot"></span><span id="statusText">正在检测</span></span>
         </div>
-        <p class="install-desc">点安装后浏览器会请求打开 WPS，允许即可。安装完成后重启 WPS，在顶部「公文助手」选项卡使用。</p>
+        <p class="install-desc">推荐「离线安装」：WPS 会把插件下载到本机并登记，重启后直接从本地加载。「在线安装」只登记地址，插件资源从本站加载。</p>
         <div class="actions">
-          <button id="installBtn" class="btn primary" type="button" disabled>安装到 WPS</button>
+          <button id="installOfflineBtn" class="btn primary" type="button" disabled>离线安装到 WPS</button>
+          <button id="installOnlineBtn" class="btn ghost" type="button" disabled>在线安装</button>
           <button id="uninstall" class="btn danger" type="button" hidden>卸载</button>
           <button id="retry" class="btn ghost" type="button">重新检测</button>
         </div>
@@ -551,31 +552,31 @@
         </noscript>
       </div>
       <div class="install-steps">
-        <div class="step"><span class="num">1</span><div><strong>点击安装</strong><p>浏览器提示打开 WPS 时选择允许。</p></div></div>
-        <div class="step"><span class="num">2</span><div><strong>重启 WPS</strong><p>安装完成后完全退出并重新打开。</p></div></div>
+        <div class="step"><span class="num">1</span><div><strong>点「离线安装到 WPS」</strong><p>浏览器提示打开 WPS 时选择允许，在 WPS 弹窗点「信任并安装」。</p></div></div>
+        <div class="step"><span class="num">2</span><div><strong>重启并确认</strong><p>完全退出 WPS 后重新打开，首次加载提示点「确定」。</p></div></div>
         <div class="step"><span class="num">3</span><div><strong>开始排版</strong><p>在顶部「公文助手」选项卡使用。</p></div></div>
       </div>
     </div>
-    <p class="install-note">在线安装的资源从本站加载，首次打开 WPS 时图标可能需要几秒；网络不稳定时建议用离线安装包。文档只在本地处理，不会上传。</p>
+    <p class="install-note">离线安装只需下载一次，之后不依赖本站加载，断网也能用；在线安装首次打开 WPS 时图标可能需要几秒。文档只在本地处理，不会上传。</p>
     <div class="ways">
       <div class="way">
+        <strong>网页离线安装</strong>
+        <p>把 7z 包下载到本机 <code>jsaddons</code> 并登记，后续直接从本地加载、可离线使用，适合日常。</p>
+      </div>
+      <div class="way">
         <strong>在线安装</strong>
-        <p>把加载项地址写入 WPS，文件随本站更新，适合快速试用。</p>
+        <p>只登记地址，插件文件从本站加载，随站点更新，适合快速试用。</p>
       </div>
       <div class="way">
-        <strong>exe 安装包</strong>
-        <p>复制到本机 <code>jsaddons</code> 并合并 <code>publish.xml</code>，图标和加载更稳定，适合长期使用。</p>
-      </div>
-      <div class="way">
-        <strong>zip 便携包</strong>
-        <p>解压后手动放入加载项目录，内容和 exe 一致，适合离线环境。</p>
+        <strong>exe / zip 安装包</strong>
+        <p>从 Release 下载 exe 或 zip，复制到 <code>jsaddons</code>，适合离线环境或批量分发。</p>
       </div>
     </div>
     <p class="install-links">
       <a href="https://github.com/erma0/gw/releases/latest" target="_blank" rel="noopener">下载最新安装包</a> ·
       <a href="https://github.com/erma0/gw/releases" target="_blank" rel="noopener">全部版本</a> ·
       <a href="https://github.com/erma0/gw#readme" target="_blank" rel="noopener">使用说明</a> ·
-      <a href="./publish.html">WPS 官方安装页</a>
+      <a href="./publish.html">备用安装页</a>
     </p>
   </section>
 
@@ -743,8 +744,8 @@
         <p>先完全退出并重启 WPS。仍未出现时，打开 WPS 的加载项管理，确认「小恐龙公文排版助手」已启用。</p>
       </details>
       <details>
-        <summary>点击安装提示无法连接 WPS？</summary>
-        <p>确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。推荐使用 Edge 或 Chrome；仍失败可下载离线安装包。</p>
+        <summary>网页安装提示无法连接 WPS？</summary>
+        <p>确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。推荐使用 Edge 或 Chrome；仍失败可改用离线安装或下载 exe / zip 安装包。</p>
       </details>
       <details>
         <summary>这个项目和原版是什么关系？</summary>
@@ -759,8 +760,12 @@
         <p>在「排版」组点「多模板」新建并改名，再用「页面设置」「字体设置」「排版规则」调整，改动只写入当前模板；「一键排版」按当前模板执行。</p>
       </details>
       <details>
-        <summary>在线安装和 exe 安装有什么区别？</summary>
-        <p>在线安装只把加载项地址写入 WPS，WPS 从本站加载文件，首次打开时图标可能需要几秒；exe 和 zip 会把文件复制到本地 <code>jsaddons</code>，图标和加载速度更稳定，适合长期或离线使用。</p>
+        <summary>在线安装和离线安装有什么区别？</summary>
+        <p>离线安装会让 WPS 把 7z 压缩包下载到本机 <code>jsaddons</code>，后续直接从本地加载，断网也能用；在线安装只登记网址，插件资源从本站加载，更新跟随站点但依赖网络和缓存。日常使用推荐离线安装，想快速试用或跟随最新版可用在线安装。</p>
+      </details>
+      <details>
+        <summary>网页离线安装后还会每次联网加载吗？</summary>
+        <p>不会为了加载插件联网。只有检查更新、AI 校对与对话等主动操作才会联网；排版、清理、本地校对都不受影响。</p>
       </details>
       <details>
         <summary>Linux 或 macOS 能用吗？</summary>
@@ -776,11 +781,7 @@
       </details>
       <details>
         <summary>怎么升级到新版本？</summary>
-        <p>下载新版 exe 直接安装即可，不需要先卸载旧版；使用在线安装时，刷新本页后点「重新安装」。</p>
-      </details>
-      <details>
-        <summary>会上传文档吗？</summary>
-        <p>不会。文档只在本地处理；检查更新只请求 GitHub Release 的版本信息。</p>
+        <p>刷新本页后点「重新安装离线版」即可，不需要先卸载旧版；也可以下载新版 exe 直接覆盖安装；在线安装刷新本页后点「重新安装在线版」。</p>
       </details>
     </div>
   </section>
@@ -809,15 +810,20 @@
   var TYPE = 'wps';
   var BASE = 'http://127.0.0.1:58890';
   var ADDON_URL = new URL('addon/', window.location.href).href;
+  var OFFLINE_META_URL = new URL('addon/offline.json', window.location.href).href;
 
   var statusEl = document.getElementById('status');
   var statusText = document.getElementById('statusText');
   var msgEl = document.getElementById('message');
-  var installBtn = document.getElementById('installBtn');
+  var installOfflineBtn = document.getElementById('installOfflineBtn');
+  var installOnlineBtn = document.getElementById('installOnlineBtn');
   var uninstallBtn = document.getElementById('uninstall');
   var retryBtn = document.getElementById('retry');
 
   var installed = false;
+  var installedItem = null;
+  var offlineMeta = null;
+  var offlineMetaError = '';
   var busy = false;
 
   function setStatus(kind, text) {
@@ -830,11 +836,33 @@
     msgEl.className = 'msg' + (isError ? ' error' : '');
   }
 
+  function isOfflineItem(item) {
+    if (!item) return false;
+    if (item.online !== undefined && item.online !== null) {
+      return String(item.online).toLowerCase() === 'false';
+    }
+    var url = String(item.url || '');
+    return !/^https?:\/\//i.test(url) || /\.7z(?:[?#]|$)/i.test(url);
+  }
+
+  function itemMode(item) {
+    return isOfflineItem(item) ? 'offline' : 'online';
+  }
+
   function updateButtons() {
-    installBtn.disabled = busy;
+    installOfflineBtn.disabled = busy || !offlineMeta;
+    installOnlineBtn.disabled = busy;
     uninstallBtn.disabled = busy;
     retryBtn.disabled = busy;
-    installBtn.textContent = installed ? '重新安装' : '安装到 WPS';
+    if (installed) {
+      var offline = itemMode(installedItem) === 'offline';
+      installOfflineBtn.textContent = offline ? '重新安装离线版' : '切换到离线版';
+      installOnlineBtn.textContent = offline ? '切换到在线版' : '重新安装在线版';
+    } else {
+      installOfflineBtn.textContent = '离线安装到 WPS';
+      installOnlineBtn.textContent = '在线安装';
+    }
+    installOfflineBtn.title = offlineMeta ? '' : (offlineMetaError || '离线安装信息未加载');
     uninstallBtn.hidden = !installed;
   }
 
@@ -887,14 +915,32 @@
     throw new Error('未能连接 WPS。请确认已安装 WPS，并在浏览器提示时允许打开。');
   }
 
-  function payload(cmd) {
-    return b64(JSON.stringify({
+  function payload(cmd, mode) {
+    var data = {
       cmd: cmd,
       name: NAME,
-      url: ADDON_URL,
       addonType: TYPE,
-      online: 'true'
-    }));
+      customDomain: ''
+    };
+    if (cmd === 'enable') {
+      if (mode === 'offline') {
+        if (!offlineMeta) throw new Error(offlineMetaError || '离线安装信息未加载，请刷新页面重试。');
+        data.url = offlineMeta.url;
+        data.online = 'false';
+        data.version = offlineMeta.version;
+      } else {
+        data.url = ADDON_URL;
+        data.online = 'true';
+        if (offlineMeta) data.version = offlineMeta.version;
+      }
+    } else {
+      var item = installedItem || {};
+      data.url = item.url || ADDON_URL;
+      data.online = item.online !== undefined && item.online !== null ? String(item.online) : 'true';
+      if (item.version) data.version = item.version;
+      if (item.customDomain) data.customDomain = item.customDomain;
+    }
+    return b64(JSON.stringify(data));
   }
 
   async function fetchAddons() {
@@ -909,16 +955,24 @@
     return Array.isArray(list) ? list : [];
   }
 
-  async function waitForInstalled(expected, timeoutMs) {
+  function findInstalled(list) {
+    return list.filter(function (addon) {
+      return addon && addon.name === NAME && addon.addonType === TYPE;
+    })[0] || null;
+  }
+
+  async function waitForInstalled(expected, mode, timeoutMs) {
     var deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       try {
         var list = await fetchAddons();
-        var item = list.filter(function (addon) {
-          return addon && addon.name === NAME && addon.addonType === TYPE;
-        })[0];
+        var item = findInstalled(list);
         var current = !!item && item.enable !== 'false';
-        if (current === expected) return true;
+        if (!expected) {
+          if (!current) return true;
+        } else if (current && itemMode(item) === mode) {
+          return true;
+        }
       } catch (error) {
       }
       await sleep(800);
@@ -926,13 +980,35 @@
     return false;
   }
 
+  async function loadOfflineMeta() {
+    try {
+      if (typeof fetch !== 'function') throw new Error('浏览器不支持 fetch');
+      var res = await fetch(OFFLINE_META_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      if (!data || !data.version || !data.file) throw new Error('数据不完整');
+      offlineMeta = {
+        version: String(data.version),
+        url: new URL('addon/' + String(data.file), window.location.href).href
+      };
+      offlineMetaError = '';
+    } catch (error) {
+      offlineMeta = null;
+      offlineMetaError = '离线安装信息加载失败，请刷新页面重试';
+    }
+    updateButtons();
+  }
+
   function render() {
     if (installed) {
-      setStatus('ok', '已安装');
-      setMessage('已安装。重启 WPS 后生效。');
+      var offline = itemMode(installedItem) === 'offline';
+      setStatus('ok', offline ? '已安装（离线）' : '已安装（在线）');
+      setMessage(offline
+        ? '已安装离线版。重启 WPS 后生效，插件资源直接从本机加载。'
+        : '已安装在线版。重启 WPS 后生效，插件资源从本站加载。');
     } else {
       setStatus('warn', '未安装');
-      setMessage('');
+      setMessage(offlineMetaError || '');
     }
     updateButtons();
   }
@@ -947,18 +1023,19 @@
     try {
       if (!(await probe())) {
         installed = false;
+        installedItem = null;
         setStatus('warn', 'WPS 未运行');
-        setMessage('未检测到正在运行的 WPS。点击「安装到 WPS」会自动启动。');
+        setMessage('未检测到正在运行的 WPS。点击安装按钮会自动启动。');
         return;
       }
       var list = await fetchAddons();
-      var item = list.filter(function (addon) {
-        return addon && addon.name === NAME && addon.addonType === TYPE;
-      })[0];
+      var item = findInstalled(list);
       installed = !!item && item.enable !== 'false';
+      installedItem = installed ? item : null;
       render();
     } catch (error) {
       installed = false;
+      installedItem = null;
       setStatus('err', '连接失败');
       setMessage(error.message || '连接 WPS 失败', true);
     } finally {
@@ -967,36 +1044,65 @@
     }
   }
 
-  async function run(cmd) {
+  async function run(cmd, mode) {
     if (busy) return;
+    if (cmd === 'enable' && mode === 'offline' && !offlineMeta) {
+      setMessage(offlineMetaError || '离线安装信息未加载，请刷新页面重试。', true);
+      return;
+    }
     busy = true;
     setMessage(cmd === 'enable' ? '正在连接 WPS…' : '正在卸载…');
     updateButtons();
 
     try {
       await ensureWps();
-      setMessage(cmd === 'enable' ? '正在安装…' : '正在卸载…');
+      setMessage(cmd === 'enable'
+        ? (mode === 'offline' ? '正在安装离线版…' : '正在安装在线版…')
+        : '正在卸载…');
       var expected = cmd === 'enable';
       var confirmed = false;
       try {
-        var res = await post('/deployaddons/runParams', payload(cmd), 12000);
+        var res = await post('/deployaddons/runParams', payload(cmd, mode), 30000);
         var text = (res.responseText || '').trim();
         if (res.status === 200 && (!text || text === 'OK')) confirmed = true;
       } catch (error) {
         setMessage('请求响应较慢，正在确认结果…');
       }
       if (!confirmed) {
-        confirmed = await waitForInstalled(expected, 12000);
+        confirmed = await waitForInstalled(expected, mode, 20000);
       }
       if (!confirmed) {
         throw new Error(cmd === 'enable'
-          ? '暂未确认安装完成，请点「重新检测」；网络不稳定时建议使用离线安装包。'
+          ? '暂未确认安装完成，请点「重新检测」；网络不稳定时建议下载 exe 安装包。'
           : '暂未确认卸载完成，请点「重新检测」。');
       }
-      installed = expected;
+      if (expected) {
+        var fallbackItem = mode === 'offline'
+          ? { online: 'false', url: offlineMeta.url, version: offlineMeta.version }
+          : { online: 'true', url: ADDON_URL };
+        try {
+          var list = await fetchAddons();
+          var item = findInstalled(list);
+          if (item && item.enable !== 'false') {
+            installed = true;
+            installedItem = item;
+          } else {
+            installed = true;
+            installedItem = fallbackItem;
+          }
+        } catch (error) {
+          installed = true;
+          installedItem = fallbackItem;
+        }
+      } else {
+        installed = false;
+        installedItem = null;
+      }
       render();
       setMessage(cmd === 'enable'
-        ? '安装成功，请重启 WPS。在线安装首次加载图标可能需要几秒。'
+        ? (mode === 'offline'
+          ? '离线版安装成功，请重启 WPS。之后插件直接从本机加载。'
+          : '在线版安装成功，请重启 WPS。插件资源会从本站加载。')
         : '已卸载。');
     } catch (error) {
       setMessage(error.message || '操作失败，请重试。', true);
@@ -1033,14 +1139,15 @@
     }
   }
 
-  installBtn.addEventListener('click', function () { run('enable'); });
+  installOfflineBtn.addEventListener('click', function () { run('enable', 'offline'); });
+  installOnlineBtn.addEventListener('click', function () { run('enable', 'online'); });
   uninstallBtn.addEventListener('click', function () {
     if (confirm('确定要卸载小恐龙公文排版助手 WPS 专版吗？')) run('disable');
   });
   retryBtn.addEventListener('click', refresh);
 
   loadLatestRelease();
-  refresh();
+  loadOfflineMeta().then(refresh);
 })();
 </script>
 </body>

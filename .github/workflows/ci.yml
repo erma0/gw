@@ -52,19 +52,40 @@ jobs:
       # exe 是 Windows 安装包。这里在 Linux runner 上交叉打包，
       # 只验证 build:exe 脚本能跑通，不代表 Linux 版 WPS 运行支持。
       - name: Verify Windows installer packaging
-        run: npm run build:exe
+        run: npm run build:exe -- --offline-dir wps-addon-build/web-offline-test
 
       - name: Check installer payload
         run: |
           node -e "
+          const fs = require('node:fs');
+          const path = require('node:path');
           const { execFileSync } = require('node:child_process');
           const pkg = require('./package.json');
-          const exe = 'wps-addon-build/wps-addon-' + pkg.version + '.exe';
-          const out = execFileSync(require('7zip-bin').path7za, ['l', exe], { encoding: 'utf8' });
+          const exe = 'wps-addon-build/xkl-gongwen-wps-v' + pkg.version + '.exe';
+          const offlineDir = 'wps-addon-build/web-offline-test';
+          const offline = path.join(offlineDir, 'xkl-gongwen-wps-v' + pkg.version + '.7z');
+          const meta = JSON.parse(fs.readFileSync(path.join(offlineDir, 'offline.json'), 'utf8'));
+          if (meta.version !== pkg.version || meta.file !== path.basename(offline)) {
+            console.error('offline.json 内容不一致');
+            process.exit(1);
+          }
+          const sevenZip = require('7zip-bin').path7za;
+          const out = execFileSync(sevenZip, ['l', exe], { encoding: 'utf8' });
           for (const need of ['install.bat', 'install.ps1', pkg.name + '_' + pkg.version]) {
             if (!out.includes(need)) {
               console.error('安装包缺少 ' + need);
               process.exit(1);
             }
+          }
+          const offlineOut = execFileSync(sevenZip, ['l', offline], { encoding: 'utf8' });
+          for (const need of [pkg.name + '_' + pkg.version, 'ribbon.xml', 'main.js']) {
+            if (!offlineOut.includes(need)) {
+              console.error('网页离线包缺少 ' + need);
+              process.exit(1);
+            }
+          }
+          if (offlineOut.includes('install.bat')) {
+            console.error('网页离线包不应包含 install.bat');
+            process.exit(1);
           }
           "

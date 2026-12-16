@@ -8,20 +8,20 @@
 
 按《党政机关公文格式》（GB/T 9704—2012）整理公文排版：标题分级、字体字号、页边距、红头版记、页码、批量清理、校对和 AI 对话，都收在 WPS 文字顶部的「公文助手」选项卡里。免费开源，文档只在本地处理。
 
-[在线安装](https://erma0.github.io/gw/) · [下载安装包](https://github.com/erma0/gw/releases/latest) · [常见问题](#常见问题) · [问题反馈](https://github.com/erma0/gw/issues)
+[网页安装](https://erma0.github.io/gw/) · [下载安装包](https://github.com/erma0/gw/releases/latest) · [常见问题](#常见问题) · [问题反馈](https://github.com/erma0/gw/issues)
 
 ## 快速开始
 
-1. **完全退出 WPS**（包括后台进程）。
-2. 到 [Releases](https://github.com/erma0/gw/releases/latest) 下载最新的 `wps-addon-vX.Y.Z.exe`，双击安装。
-3. 重新打开 WPS 文字，顶部出现「公文助手」选项卡即可使用。
+1. 打开[网页安装页](https://erma0.github.io/gw/)。
+2. 点「离线安装到 WPS」（推荐），按浏览器和 WPS 弹窗提示允许打开 WPS，并在安装确认框点「信任并安装」。
+3. 完全退出并重新打开 WPS；首次加载提示点「确定」，顶部出现「公文助手」选项卡即可使用。
 
-也可以打开[在线安装页](https://erma0.github.io/gw/)点「安装到 WPS」，或下载 zip 离线包双击 `install.bat`。三种方式均不需要管理员权限，也不会覆盖其他加载项。
+也可以在同一页面点「在线安装」（只登记地址，资源从本站加载），或从 [Releases](https://github.com/erma0/gw/releases/latest) 下载 `xkl-gongwen-wps-vX.Y.Z.exe` / zip 离线包安装。这些方式均不需要管理员权限，也不会覆盖其他加载项。
 
 | 项目 | 说明 |
 | --- | --- |
 | 运行环境 | Windows 10 / 11 + WPS 文字（建议 12.1.0.16910 及以上） |
-| 安装方式 | exe 安装包（推荐）、zip 离线包、在线安装 |
+| 安装方式 | 网页离线安装（推荐）、网页在线安装、exe 安装包、zip 离线包 |
 | 数据与隐私 | 文档本地处理；AI 校对 / 对话仅向用户配置的服务商发送所选内容，密钥只保存在本机 |
 | 开源许可 | [MIT](LICENSE) |
 
@@ -114,14 +114,17 @@ WPS 专版未提供：
 
 | 方式 | 适合场景 | 说明 |
 | --- | --- | --- |
-| **exe 安装包**（推荐） | 日常使用、需要稳定图标 | 下载 `wps-addon-vX.Y.Z.exe`，关闭 WPS 后双击安装，重启 WPS。升级时直接安装新版即可 |
-| **zip 离线包** | 离线或受限网络 | 下载 `wps-addon-vX.Y.Z.zip`，解压后双击 `install.bat`，内容与 exe 一致 |
-| **在线安装** | 快速试用 | 打开[在线安装页](https://erma0.github.io/gw/)点「安装到 WPS」，资源从本站加载，首次图标可能需要几秒 |
+| **网页离线安装**（推荐） | 日常使用、想直接从网页安装 | 打开[网页安装页](https://erma0.github.io/gw/)点「离线安装到 WPS」，WPS 下载 7z 包到本机 `jsaddons`，重启后从本地加载，可离线使用 |
+| **网页在线安装** | 快速试用、想跟随站点更新 | 同一页面点「在线安装」，只写入加载项地址，资源从本站加载，依赖网络 |
+| **exe 安装包** | 习惯本地安装包、批量分发 | 下载 `xkl-gongwen-wps-vX.Y.Z.exe`，关闭 WPS 后双击安装，重启 WPS。升级时直接安装新版即可 |
+| **zip 离线包** | 离线或受限网络 | 下载 `xkl-gongwen-wps-vX.Y.Z.zip`，解压后双击 `install.bat`，内容与 exe 一致 |
 
 - 安装不需要管理员权限，不会覆盖其他加载项的登记。
+- 网页离线安装会出现两次 WPS 确认：安装时点「信任并安装」，重启 WPS 后首次加载提示点「确定」。如果停留时间较长，回到网页点「重新检测」即可。
+- 网页离线安装只下载一次，后续不联网加载；网页在线安装首次打开图标可能需要几秒。
 - exe 没有代码签名，Windows SmartScreen 提示时选「更多信息 → 仍要运行」。
 - Release 同时提供 `SHA256SUMS.txt`，可自行核对文件。
-- 卸载：删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_x.y.z` 目录，并从同目录 `publish.xml` 中删掉对应的 `<jsplugin>` 节点；在线安装页也提供卸载按钮。
+- 卸载：删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_x.y.z` 目录，并从同目录 `publish.xml` 中删掉对应的 `<jsplugin>` 节点；网页安装页也提供卸载按钮。
 - 装完重启仍没有「公文助手」选项卡：先确认 `publish.xml` 里有 `xkl-gw-wps` 记录，再确认 WPS 版本，并完全退出 WPS（包括后台进程）后重新打开。
 
 ## 使用
@@ -149,9 +152,9 @@ WPS 专版未提供：
 </details>
 
 <details>
-<summary>点击在线安装提示无法连接 WPS？</summary>
+<summary>网页安装提示无法连接 WPS？</summary>
 
-确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。推荐使用 Edge 或 Chrome；网络不稳定时直接下载 exe / zip 离线包。
+确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。推荐使用 Edge 或 Chrome；仍失败可改用网页离线安装或下载 exe / zip 离线包。
 </details>
 
 <details>
@@ -175,7 +178,7 @@ WPS 专版未提供：
 <details>
 <summary>怎么升级？</summary>
 
-下载新版本 exe 直接安装即可，不需要先卸载旧版；在线安装刷新页面后点「重新安装」。
+刷新[网页安装页](https://erma0.github.io/gw/)后点「重新安装离线版」即可，不需要先卸载旧版；也可以下载新版 exe 直接覆盖安装；网页在线安装刷新页面后点「重新安装在线版」。
 </details>
 
 ## 开发
@@ -188,7 +191,7 @@ WPS 专版未提供：
 | `npm test` | 单元与回归测试 |
 | `npm run test:xml` | 只跑 XML 快路径回归 |
 | `npm run build` | 构建到 `dist/` |
-| `npm run build:exe` | 打包 `wps-addon-build\wps-addon-<version>.exe` |
+| `npm run build:exe` | 打包 `wps-addon-build\xkl-gongwen-wps-v<version>.exe`（加 `-- --offline-dir <dir>` 同时生成网页离线安装用的 7z 和 `offline.json`） |
 | `npm run verify` | 语法检查 + 测试 + 构建 |
 | `npm run debug` | 启动 WPS 调试（也可双击 `debug.bat`） |
 
@@ -196,7 +199,7 @@ WPS 专版未提供：
 
 测试覆盖规则识别、命令层逻辑、Ribbon 控件注册和图标映射，不依赖 WPS 客户端；界面和交互仍需在 WPS 中实测。构建和单测可以在 Linux 运行，但界面、字体和导出只在 Windows 版 WPS 实测过。
 
-推送 `main` 或提 PR 时，GitHub Actions 会跑 `check`、`test`、`build` 和 `build:exe`；推送 `v*` 标签会重新验证，并发布 exe、zip、校验文件和在线安装页。
+推送 `main` 或提 PR 时，GitHub Actions 会跑 `check`、`test`、`build` 和 `build:exe`；推送 `v*` 标签会重新验证，并发布 exe、zip、校验文件和网页安装页。
 
 ## 项目结构
 
@@ -206,7 +209,7 @@ gw/
 │  ├─ main.js / ribbon.xml     加载项入口与功能区声明
 │  ├─ js/                      核心逻辑与功能命令
 │  ├─ ui/                      设置、校对侧栏等弹窗页面
-│  ├─ pages/                   在线安装页（GitHub Pages）
+│  ├─ pages/                   网页安装页（GitHub Pages）
 │  └─ tests/                   单元与回归测试
 ├─ .github/                    CI、Release 与 Pages 工作流
 ├─ AGENTS.md                   开发约定、代码结构、已知限制
