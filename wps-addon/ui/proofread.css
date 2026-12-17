@@ -1026,10 +1026,22 @@ body.pr-body {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 26px;
 }
 
 .pr-ai-actions .pr-btn {
-    height: 30px;
+    flex: none;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
+.pr-ai-actions .pr-settings-msg {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.4;
+    word-break: break-word;
 }
 
 .pr-settings-msg {
@@ -1078,7 +1090,7 @@ body.pr-body {
     font-weight: 600;
 }
 
-/* 输入框组合：API Key 的显示/复制、模型字段 */
+/* 输入框组合：API Key 的显示切换、模型字段 */
 
 .pr-input-group {
     display: flex;
@@ -1119,19 +1131,35 @@ body.pr-body {
     box-shadow: none;
 }
 
-.pr-input-group .pr-text-btn {
+.pr-key-toggle {
     flex: none;
     align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
     height: auto;
-    padding: 0 9px;
-    border-left: 1px solid var(--border);
+    padding: 0;
+    border: 0;
     border-radius: 0;
-    color: var(--text-soft);
-    font-size: 11.5px;
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+    cursor: pointer;
 }
 
-.pr-input-group .pr-text-btn:hover {
+.pr-key-toggle svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+.pr-key-toggle:hover {
     background: var(--hover);
+    color: var(--text);
+}
+
+.pr-key-toggle.is-on {
     color: var(--accent);
 }
 

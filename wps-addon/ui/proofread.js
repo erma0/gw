@@ -89,6 +89,37 @@
         return node
     }
 
+    function eyeIcon(visible) {
+        const ns = 'http://www.w3.org/2000/svg'
+        const svg = document.createElementNS(ns, 'svg')
+        svg.setAttribute('viewBox', '0 0 24 24')
+        svg.setAttribute('fill', 'none')
+        svg.setAttribute('stroke', 'currentColor')
+        svg.setAttribute('stroke-width', '2')
+        svg.setAttribute('stroke-linecap', 'round')
+        svg.setAttribute('stroke-linejoin', 'round')
+        svg.setAttribute('aria-hidden', 'true')
+        const addPath = function (d) {
+            const path = document.createElementNS(ns, 'path')
+            path.setAttribute('d', d)
+            svg.appendChild(path)
+        }
+        if (visible) {
+            addPath('M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49')
+            addPath('M14.084 14.158a3 3 0 0 1-4.242-4.242')
+            addPath('M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143')
+            addPath('m2 2 20 20')
+        } else {
+            addPath('M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0')
+            const circle = document.createElementNS(ns, 'circle')
+            circle.setAttribute('cx', '12')
+            circle.setAttribute('cy', '12')
+            circle.setAttribute('r', '3')
+            svg.appendChild(circle)
+        }
+        return svg
+    }
+
     function truncate(text, max) {
         const value = String(text == null ? '' : text)
         return value.length > max ? value.slice(0, max) + '…' : value
@@ -680,7 +711,7 @@
 
         root.appendChild(makeSection('base', '基础规则', true, function (body) {
             const options = el('div', 'pr-option-grid')
-            const flags = [['typo', '错别字'], ['punct', '标点'], ['format', '格式'], ['spacing', '文字规范']]
+            const flags = [['typo', '错别字'], ['punct', '标点'], ['format', '格式'], ['spacing', '中英文空格']]
             for (let i = 0; i < flags.length; i++) {
                 const key = flags[i][0]
                 options.appendChild(makeOption(flags[i][1], settings.base[key], function (checked) {
@@ -758,7 +789,7 @@
         }))
 
         root.appendChild(makeSection('apply', '应用方式', false, function (body) {
-            body.appendChild(field('修正方式', makeSelect([
+            body.appendChild(field('校对修正方式', makeSelect([
                 ['direct', MODE_LABEL.direct],
                 ['revision', MODE_LABEL.revision],
                 ['comment', MODE_LABEL.comment]
@@ -834,48 +865,43 @@
             key.value = provider.apiKey || ''
             key.placeholder = provider.requiresKey === false ? '本地渠道可留空' : '仅保存在本机'
             bindText(key, function () { saveProviderFromForm(); noteAiSettingsChanged() })
-            const showKey = button('显示', 'pr-text-btn')
+            const showKey = button('', 'pr-key-toggle')
+            let keyVisible = false
+            const syncKeyToggle = function () {
+                showKey.textContent = ''
+                showKey.appendChild(eyeIcon(keyVisible))
+                showKey.classList.toggle('is-on', keyVisible)
+                const label = keyVisible ? '隐藏 API Key' : '显示 API Key'
+                showKey.title = label
+                showKey.setAttribute('aria-label', label)
+            }
             showKey.addEventListener('click', function () {
-                key.type = key.type === 'password' ? 'text' : 'password'
-                showKey.textContent = key.type === 'password' ? '显示' : '隐藏'
+                keyVisible = !keyVisible
+                key.type = keyVisible ? 'text' : 'password'
+                syncKeyToggle()
             })
-            const copyKey = button('复制', 'pr-text-btn')
-            copyKey.addEventListener('click', function () { copyText(key.value) })
+            syncKeyToggle()
             keyInline.appendChild(key)
             keyInline.appendChild(showKey)
-            keyInline.appendChild(copyKey)
             keyField.appendChild(keyInline)
             body.appendChild(keyField)
             const testRow = el('div', 'pr-ai-actions')
             const testBtn = button('测试连接', 'pr-btn')
             testBtn.addEventListener('click', testConnection)
             testRow.appendChild(testBtn)
-            body.appendChild(testRow)
             const aiMsg = el('div', 'pr-settings-msg' + (state.aiMsg.error ? ' error' : ''), state.aiMsg.text)
             aiMsg.id = 'aiMsg'
-            body.appendChild(aiMsg)
+            testRow.appendChild(aiMsg)
+            body.appendChild(testRow)
             body.appendChild(makeSwitch('默认启用 AI 增强', settings.ai.enabledByDefault, function (checked) {
                 saveProofSettings(function (pr) { pr.ai.enabledByDefault = checked })
             }))
             body.appendChild(el('div', 'pr-group-title', '请求参数'))
-            const aiNums = el('div', 'pr-grid-2')
-            aiNums.appendChild(numberField('温度', settings.ai.temperature, 0, 2, 0.1, function (value) {
-                saveProofSettings(function (pr) { pr.ai.temperature = value })
-            }))
-            aiNums.appendChild(numberField('超时（秒）', settings.ai.timeout, 5, 300, 1, function (value) {
-                saveProofSettings(function (pr) { pr.ai.timeout = value })
-            }))
-            aiNums.appendChild(numberField('重试次数', settings.ai.retries, 0, 3, 1, function (value) {
-                saveProofSettings(function (pr) { pr.ai.retries = value })
-            }))
-            aiNums.appendChild(numberField('分批字符数', settings.ai.batchChars, 300, 8000, 100, function (value) {
+            body.appendChild(numberField('批次大小（字符）', settings.ai.batchChars, 300, 8000, 100, function (value) {
                 saveProofSettings(function (pr) { pr.ai.batchChars = value })
                 noteAiSettingsChanged()
             }))
-            aiNums.appendChild(numberField('最大输出（0 为自动）', settings.ai.maxTokens, 0, 32768, 256, function (value) {
-                saveProofSettings(function (pr) { pr.ai.maxTokens = value })
-            }))
-            body.appendChild(aiNums)
+            body.appendChild(el('div', 'pr-hint', '每批提交给 AI 的字数。调大能减少请求次数，过大容易输出截断。'))
         }))
 
         root.appendChild(makeSection('prompts', '提示词', false, function (body) {
@@ -897,7 +923,7 @@
         }))
 
         root.appendChild(makeSection('advanced', '高级', false, function (body) {
-            body.appendChild(el('div', 'pr-hint', '请求头与请求体附加字段，仅高级用户使用。'))
+            body.appendChild(el('div', 'pr-hint', '用于特殊服务商或中转网关，普通使用可不填。'))
             const headers = el('textarea', 'pr-textarea')
             headers.rows = 3
             headers.value = JSON.stringify(settings.ai.headers || {}, null, 2)
@@ -1596,9 +1622,9 @@
         }
         const counts = Proof.countByType(list)
         let detail = '错别字 ' + counts.typo + ' · 标点 ' + counts.punct + ' · 格式 ' + counts.format
-        if (counts.spacing) detail += ' · 文字规范 ' + counts.spacing
+        if (counts.spacing) detail += ' · 中英文空格 ' + counts.spacing
         if (counts.ai) detail += ' · AI ' + counts.ai
-        const message = '将修正 ' + list.length + ' 条（' + detail + '）。\n写入方式：' +
+        const message = '将修正 ' + list.length + ' 条（' + detail + '）。\n校对修正方式：' +
             (MODE_LABEL[settings.applyMode] || MODE_LABEL.direct) + '。\n是否继续？'
         if (!global.confirm(message)) return
         state.applying = true

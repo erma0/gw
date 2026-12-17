@@ -4,7 +4,7 @@
         typo: '错别字',
         punct: '标点',
         format: '格式',
-        spacing: '文字规范',
+        spacing: '中英文空格',
         ai: 'AI'
     }
     const CN_DIGITS = {
