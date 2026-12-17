@@ -853,6 +853,27 @@
     return isOfflineItem(item) ? 'offline' : 'online';
   }
 
+  function normalizeVersion(value) {
+    return String(value || '').trim().replace(/^v/i, '');
+  }
+
+  function parseVersion(value) {
+    var match = normalizeVersion(value).match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+    if (!match) return null;
+    return [Number(match[1]), Number(match[2] || 0), Number(match[3] || 0)];
+  }
+
+  function hasUpdate(item) {
+    if (!item || !isOfflineItem(item) || !offlineMeta || !offlineMeta.version) return false;
+    var current = parseVersion(item.version);
+    var latest = parseVersion(offlineMeta.version);
+    if (!current || !latest) return false;
+    for (var i = 0; i < 3; i++) {
+      if (current[i] !== latest[i]) return current[i] < latest[i];
+    }
+    return false;
+  }
+
   function updateButtons() {
     installOfflineBtn.disabled = busy || !offlineMeta;
     installOnlineBtn.disabled = busy;
@@ -860,8 +881,13 @@
     retryBtn.disabled = busy;
     if (installed) {
       var offline = itemMode(installedItem) === 'offline';
-      installOfflineBtn.textContent = offline ? '重新安装离线版' : '切换到离线版';
-      installOnlineBtn.textContent = offline ? '切换到在线版' : '重新安装在线版';
+      if (offline && hasUpdate(installedItem)) {
+        installOfflineBtn.textContent = '更新到 v' + normalizeVersion(offlineMeta.version);
+        installOnlineBtn.textContent = '切换到在线版';
+      } else {
+        installOfflineBtn.textContent = offline ? '重新安装离线版' : '切换到离线版';
+        installOnlineBtn.textContent = offline ? '切换到在线版' : '重新安装在线版';
+      }
     } else {
       installOfflineBtn.textContent = '离线安装到 WPS';
       installOnlineBtn.textContent = '在线安装';
@@ -1012,10 +1038,17 @@
   function render() {
     if (installed) {
       var offline = itemMode(installedItem) === 'offline';
-      setStatus('ok', offline ? '已安装（离线）' : '已安装（在线）');
-      setMessage(offline
-        ? '已安装离线版。重启 WPS 后生效，插件资源直接从本机加载。'
-        : '已安装在线版。重启 WPS 后生效，插件资源从本站加载。');
+      var current = normalizeVersion(installedItem && installedItem.version);
+      var latest = offlineMeta ? normalizeVersion(offlineMeta.version) : '';
+      if (offline && hasUpdate(installedItem)) {
+        setStatus('warn', '可更新（离线）');
+        setMessage('已安装' + (current ? ' v' + current : '旧版') + '，最新为 v' + latest + '。点「更新到 v' + latest + '」直接覆盖安装，无需先卸载。');
+      } else {
+        setStatus('ok', offline ? '已安装（离线）' : '已安装（在线）');
+        setMessage(offline
+          ? '已安装离线版' + (current ? ' v' + current : '') + '。重启 WPS 后生效，插件资源直接从本机加载。'
+          : '已安装在线版。重启 WPS 后生效，插件资源从本站加载。');
+      }
     } else {
       setStatus('warn', '未安装');
       setMessage(offlineMetaError || '');
@@ -1025,7 +1058,7 @@
 
   function stateKey() {
     if (!installed) return 'idle';
-    return itemMode(installedItem);
+    return itemMode(installedItem) + ':' + normalizeVersion(installedItem && installedItem.version) + ':' + normalizeVersion(offlineMeta && offlineMeta.version);
   }
 
   async function refresh(options) {
@@ -1154,7 +1187,7 @@
       render();
       setMessage(cmd === 'enable'
         ? (mode === 'offline'
-          ? '离线版安装成功，请重启 WPS。之后插件直接从本机加载。'
+          ? '离线版 v' + normalizeVersion(offlineMeta.version) + ' 安装成功，请重启 WPS。之后插件直接从本机加载。'
           : '在线版安装成功，请重启 WPS。插件资源会从本站加载。')
         : '已卸载。');
     } catch (error) {

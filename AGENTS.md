@@ -30,7 +30,7 @@ npm run verify    # check + test + build
 - 日常调试双击 `wps-addon/debug.bat` 或执行 `npm run debug`，脚本已修正 PATH。手动 `npx wpsjs debug` 前先执行 `$env:PATH = "C:\Windows\System32;$env:PATH"`，避免 `REG QUERY` 命中 Python Impacket 的 `reg.py`。
 - exe 装过再调试时，`publish.xml` 会同时存在 `jsplugin` 和 `jspluginonline` 两条同名记录：先删本地那条或卸载安装版；重装 exe 会清掉调试条目。
 - WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publish.xml` 仍有效。`wpsjs build --exe` 会整体覆盖 `publish.xml`，所以安装打包统一用 `scripts/install-exe.ps1` 做节点级合并并清理同名调试登记，改安装逻辑时保留这些行为。
-- 发布和 Pages 部署：`scripts/build-exe.js` 产出 exe；`.github/workflows/` 在 push/PR 跑校验，推送 `v*` 标签构建 `xkl-gongwen-wps-v<version>.exe`、zip、`SHA256SUMS.txt` 并创建 Release，Pages 同时更新网页安装页（站点根页面为 `wps-addon/pages/index.html`，官方 `publish.html` 留作 `/publish.html` 兜底）。Pages 构建时还会生成网页离线安装用的 `site/addon/xkl-gongwen-wps-v<version>.7z` 与 `offline.json`；`wpsjs publish` 只生成静态文件，需要自己托管且地址最终可访问。
+- 发布和 Pages 部署：`scripts/build-exe.js` 产出 exe；`.github/workflows/` 在 push/PR 跑校验，推送到 `main` 或 `v*` 标签都会构建并部署 Pages，更新网页安装页、在线安装资源和离线包；推送 `v*` 标签还会构建 `xkl-gongwen-wps-v<version>.exe`、zip、`SHA256SUMS.txt` 并创建 Release（站点根页面为 `wps-addon/pages/index.html`，官方 `publish.html` 留作 `/publish.html` 兜底）。Pages 构建时生成网页离线安装用的 `site/addon/xkl-gongwen-wps-v<version>.7z` 与 `offline.json`；`wpsjs publish` 只生成静态文件，需要自己托管且地址最终可访问。
 
 ## 代码结构
 
@@ -94,7 +94,7 @@ npm run verify    # check + test + build
 - 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致（`tests/update.test.js` 会校验）；改仓库地址同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。
 - 加载项标识为 `xkl-gw-wps`，早期测试版曾用 `xkl-gw-addon`，两者互不覆盖，安装器只清理同名旧版本。对外名称统一为「小恐龙公文排版助手 WPS 专版」，选项卡用「公文助手」；README 和安装页注明基于原项目二次开发、非官方发布。
 - README 和网页安装页默认推荐「网页离线安装」，exe / zip 作为离线环境和批量分发的备用方式。网页离线安装会出现两次 WPS 确认：安装时「信任并安装」，重启后首次加载点「确定」。
-- 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址。卸载时按 `/publishlist` 返回的当前条目原样带回 `online`、`url`、`version`，避免在线/离线模式切换时登记不匹配。
+- 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址。卸载时按 `/publishlist` 返回的当前条目原样带回 `online`、`url`、`version`，避免在线/离线模式切换时登记不匹配。页面比较 `/publishlist` 返回的离线版本与 `offline.json` 版本，旧版显示「可更新（离线）」和「更新到 vX.Y.Z」，点击按最新离线包覆盖安装；在线条目没有本地版本号，只显示在线模式。
 
 ### 规则排版
 

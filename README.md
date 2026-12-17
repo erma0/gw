@@ -178,7 +178,7 @@ WPS 专版未提供：
 <details>
 <summary>怎么升级？</summary>
 
-刷新[网页安装页](https://erma0.github.io/gw/)后点「重新安装离线版」即可，不需要先卸载旧版；也可以下载新版 exe 直接覆盖安装；网页在线安装刷新页面后点「重新安装在线版」。
+刷新[网页安装页](https://erma0.github.io/gw/)，页面会自动识别已安装版本；有新版时点「更新到 vX.Y.Z」直接覆盖安装即可，不需要先卸载旧版；也可以下载新版 exe 直接覆盖安装。在线安装跟随站点更新，刷新页面后点「重新安装在线版」可重新登记。
 </details>
 
 ## 开发
@@ -199,7 +199,7 @@ WPS 专版未提供：
 
 测试覆盖规则识别、命令层逻辑、Ribbon 控件注册和图标映射，不依赖 WPS 客户端；界面和交互仍需在 WPS 中实测。构建和单测可以在 Linux 运行，但界面、字体和导出只在 Windows 版 WPS 实测过。
 
-推送 `main` 或提 PR 时，GitHub Actions 会跑 `check`、`test`、`build` 和 `build:exe`；推送 `v*` 标签会重新验证，并发布 exe、zip、校验文件和网页安装页。
+推送 `main` 或提 PR 时，GitHub Actions 会跑 `check`、`test`、`build` 和 `build:exe`；推送到 `main` 或推送 `v*` 标签会构建并更新网页安装页与在线安装资源，推送 `v*` 标签还会重新验证并发布 exe、zip、校验文件和 Release。
 
 ## 项目结构
 
