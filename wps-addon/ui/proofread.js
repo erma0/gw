@@ -71,6 +71,7 @@
         settingsOpen: { base: true, apply: false, ai: false, prompts: false, advanced: false },
         settingsFocusAi: false,
         settingsTimers: [],
+        modelPicker: null,
         aiMsg: { text: '', error: false },
         advancedMsg: { text: '', error: false }
     }
@@ -662,6 +663,8 @@
         const root = $('settingsRoot')
         if (!root) return
         clearSettingsTimers()
+        if (state.modelPicker) state.modelPicker.close()
+        state.modelPicker = null
         const settings = readSettings()
         const scrollNode = $('viewSettings')
         const scrollTop = scrollNode ? scrollNode.scrollTop : 0
@@ -809,24 +812,7 @@
                 bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
                 return input
             })()))
-            const modelRow = el('div', 'pr-field col')
-            modelRow.appendChild(el('label', '', '模型'))
-            const modelInline = el('div', 'pr-inline')
-            const model = el('input', 'pr-input')
-            model.id = 'aiModel'
-            model.value = provider.model || ''
-            model.setAttribute('list', 'aiModelList')
-            bindText(model, function () { saveProviderFromForm(); noteAiSettingsChanged() })
-            const datalist = el('datalist')
-            datalist.id = 'aiModelList'
-            fillModelList(datalist, provider.models || [])
-            const fetchBtn = button('获取模型', 'pr-btn')
-            fetchBtn.addEventListener('click', fetchModels)
-            modelInline.appendChild(model)
-            modelInline.appendChild(fetchBtn)
-            modelRow.appendChild(modelInline)
-            modelRow.appendChild(datalist)
-            body.appendChild(modelRow)
+            body.appendChild(buildModelPicker(provider))
             const keyField = el('div', 'pr-field col')
             keyField.appendChild(el('label', '', 'API Key'))
             const keyInline = el('div', 'pr-inline')
@@ -928,13 +914,84 @@
         }
     }
 
-    function fillModelList(datalist, models) {
-        datalist.textContent = ''
-        for (let i = 0; i < models.length; i++) {
-            const option = el('option')
-            option.value = models[i]
-            datalist.appendChild(option)
+    // WPS 侧栏不显示原生 datalist 建议层，模型列表改为自绘下拉
+    function buildModelPicker(provider) {
+        const row = el('div', 'pr-field col')
+        row.appendChild(el('label', '', '模型'))
+        const inline = el('div', 'pr-inline')
+        const input = el('input', 'pr-input')
+        input.id = 'aiModel'
+        input.value = provider.model || ''
+        input.setAttribute('autocomplete', 'off')
+        const toggle = button('▾', 'pr-btn pr-model-toggle')
+        toggle.title = '选择模型'
+        const fetchBtn = button('获取模型', 'pr-btn')
+        fetchBtn.addEventListener('click', fetchModels)
+        const panel = el('div', 'pr-model-list')
+        panel.hidden = true
+        let models = (provider.models || []).slice()
+        let keyword = ''
+
+        const renderOptions = function () {
+            panel.textContent = ''
+            let count = 0
+            for (let i = 0; i < models.length; i++) {
+                const id = models[i]
+                if (keyword && id.toLowerCase().indexOf(keyword) < 0) continue
+                const option = button(id, 'pr-model-option')
+                option.addEventListener('click', function () { pick(id) })
+                panel.appendChild(option)
+                count++
+            }
+            if (!count) panel.appendChild(el('div', 'pr-model-empty', '没有匹配的模型'))
         }
+        const onOutside = function (event) {
+            if (!row.contains(event.target)) close()
+        }
+        function close() {
+            panel.hidden = true
+            toggle.textContent = '▾'
+            document.removeEventListener('mousedown', onOutside)
+        }
+        function open() {
+            if (!models.length) return
+            keyword = ''
+            renderOptions()
+            panel.hidden = false
+            toggle.textContent = '▴'
+            document.addEventListener('mousedown', onOutside)
+        }
+        function pick(id) {
+            input.value = id
+            close()
+            input.dispatchEvent(new Event('change'))
+        }
+        const setModels = function (list) {
+            models = (list || []).slice()
+            toggle.hidden = !models.length
+            if (!models.length) close()
+        }
+
+        toggle.hidden = !models.length
+        toggle.addEventListener('click', function () {
+            if (panel.hidden) open()
+            else close()
+        })
+        input.addEventListener('focus', open)
+        input.addEventListener('input', function () {
+            if (panel.hidden) return
+            keyword = String(input.value || '').trim().toLowerCase()
+            renderOptions()
+        })
+        bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
+
+        inline.appendChild(input)
+        inline.appendChild(toggle)
+        inline.appendChild(fetchBtn)
+        row.appendChild(inline)
+        row.appendChild(panel)
+        state.modelPicker = { providerId: provider.id, setModels: setModels, open: open, close: close }
+        return row
     }
 
     function bindJsonField(textarea, key) {
@@ -1121,8 +1178,11 @@
                 else list.push(saved)
             })
             state.settings = PR.getSettings()
-            const datalist = $('aiModelList')
-            if (datalist) fillModelList(datalist, models)
+            const picker = state.modelPicker
+            if (picker && picker.providerId === provider.id) {
+                picker.setModels(models)
+                picker.open()
+            }
             setAiMsg(models.length ? '已获取 ' + models.length + ' 个模型，可从下拉选择。' : '服务商没有返回模型列表。', false)
         } catch (err) {
             setAiMsg((err && err.message) || '获取模型失败', true)

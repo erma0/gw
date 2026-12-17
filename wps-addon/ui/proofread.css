@@ -406,6 +406,45 @@ body.pr-body {
     flex: 0 0 auto;
 }
 
+.pr-model-toggle {
+    padding: 0 8px;
+}
+
+.pr-model-list {
+    max-height: 180px;
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #fff;
+}
+
+.pr-model-option {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 400;
+    text-align: left;
+    white-space: normal;
+    word-break: break-all;
+    cursor: pointer;
+}
+
+.pr-model-option:hover {
+    background: #eef4ff;
+}
+
+.pr-model-empty {
+    padding: 4px 6px;
+    color: #64748b;
+    font-size: 12px;
+}
+
 .pr-checks {
     display: flex;
     flex-wrap: wrap;

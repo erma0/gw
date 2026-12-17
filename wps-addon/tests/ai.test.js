@@ -158,6 +158,101 @@ test('AI：错误分类与模型列表解析', async () => {
     assert.equal(models.join(','), 'model-a,model-b')
 })
 
+test('AI：模型列表地址按版本段、完整接口地址与兼容子路径给出候选', () => {
+    const ai = loadAi()
+    // 沙箱里的数组原型与测试环境不同，统一用字符串比较
+    const urls = function (baseUrl, protocol) {
+        return ai.modelEndpoints({ baseUrl: baseUrl, protocol: protocol || 'openai-chat' }).map(function (item) { return item.url }).join(',')
+    }
+    assert.equal(urls('https://api.example.com/v1'), 'https://api.example.com/v1/models')
+    assert.equal(urls('https://api.example.com'), 'https://api.example.com/v1/models,https://api.example.com/models')
+    assert.equal(urls('https://api.example.com/v1/chat/completions'), 'https://api.example.com/v1/models')
+    assert.equal(urls('https://open.bigmodel.cn/api/coding/paas/v4'), [
+        'https://open.bigmodel.cn/api/coding/paas/v4/models',
+        'https://open.bigmodel.cn/api/coding/paas/v4/v1/models'
+    ].join(','))
+    assert.equal(urls('https://api.deepseek.com/anthropic', 'anthropic'), [
+        'https://api.deepseek.com/anthropic/v1/models',
+        'https://api.deepseek.com/anthropic/models',
+        'https://api.deepseek.com/v1/models',
+        'https://api.deepseek.com/models'
+    ].join(','))
+    assert.equal(urls('  '), '')
+})
+
+test('AI：模型列表解析兼容 data/models/顶层数组与 slug、models/ 前缀', () => {
+    const ai = loadAi()
+    const ids = function (data) { return ai.parseModelList(data).join(',') }
+    assert.equal(ids({ data: [{ id: 'model-b' }, { id: 'model-a' }, { id: 'model-a' }, 'model-c'] }), 'model-a,model-b,model-c')
+    assert.equal(ids({ models: [{ slug: 'glm-4.7' }, { name: 'models/gemini-2.0' }, { model: 'x' }, {}, { id: '' }] }), 'gemini-2.0,glm-4.7,x')
+    assert.equal(ids(['m2', 'm1']), 'm1,m2')
+    assert.equal(ids(null), '')
+})
+
+test('AI：模型列表遇 404 换候选地址，全部没有时提示手动填写', async () => {
+    const ai = loadAi()
+    const provider = ai.normalizeProvider({
+        id: 'custom',
+        protocol: 'anthropic',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKey: 'key-1'
+    })
+    const seen = []
+    ai.setTransport(function (url, init) {
+        seen.push({ url: url, bearer: init.headers.Authorization || '', apiKey: init.headers['x-api-key'] || '' })
+        if (url === 'https://api.deepseek.com/v1/models') return Promise.resolve(response(200, { data: [{ id: 'deepseek-chat' }] }))
+        return Promise.resolve(response(404, { error: { message: 'not found' } }))
+    })
+    const models = await ai.listModels(provider, { timeout: 10 })
+    assert.equal(models.join(','), 'deepseek-chat')
+    assert.equal(seen.length, 3)
+    assert.equal(seen[0].apiKey, 'key-1')
+    assert.equal(seen[2].bearer, 'Bearer key-1')
+
+    const ai2 = loadAi()
+    ai2.setTransport(function () { return Promise.resolve(response(405, {})) })
+    await assert.rejects(ai2.listModels(chatProvider(ai2), { timeout: 10 }), function (err) {
+        assert.equal(err.kind, 'notfound')
+        assert.match(err.message, /手动填写/)
+        return true
+    })
+
+    const ai3 = loadAi()
+    ai3.setTransport(function () { return Promise.resolve(response(401, {})) })
+    await assert.rejects(ai3.listModels(chatProvider(ai3), { timeout: 10 }), function (err) {
+        assert.equal(err.kind, 'auth')
+        return true
+    })
+})
+
+test('AI：模型列表请求被跨域拦截时探测主机可达并提示 CORS，主机不可达仍报网络错误', async () => {
+    const ai = loadAi()
+    let probeInit = null
+    ai.setTransport(function (url, init) {
+        if (init && init.mode === 'no-cors') {
+            probeInit = init
+            return Promise.resolve({ status: 0, ok: false, type: 'opaque' })
+        }
+        return Promise.reject(Object.assign(new TypeError('Failed to fetch'), { name: 'TypeError' }))
+    })
+    await assert.rejects(ai.listModels(chatProvider(ai), { timeout: 10 }), function (err) {
+        assert.equal(err.kind, 'cors')
+        assert.match(err.message, /跨域/)
+        assert.match(err.message, /手动填写/)
+        return true
+    })
+    assert.equal(probeInit.method, 'GET')
+    assert.equal(probeInit.headers, undefined)
+
+    const ai2 = loadAi()
+    ai2.setTransport(function () { return Promise.reject(Object.assign(new TypeError('Failed to fetch'), { name: 'TypeError' })) })
+    await assert.rejects(ai2.listModels(chatProvider(ai2), { timeout: 10 }), function (err) {
+        assert.equal(err.kind, 'network')
+        assert.match(err.message, /网络请求失败/)
+        return true
+    })
+})
+
 test('AI 请求：body 读取期间超时归类为 timeout', async () => {
     const ai = loadAi()
     const provider = chatProvider(ai)

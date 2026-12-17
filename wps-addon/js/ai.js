@@ -511,56 +511,145 @@
         return request(provider, aiSettings, options)
     }
 
+    // 渠道地址以这些兼容子路径结尾时（如 Anthropic 协议挂在子路径上），再试剥离后的根地址
+    const MODEL_COMPAT_SUFFIXES = [
+        '/api/claudecode', '/api/anthropic', '/apps/anthropic', '/api/coding',
+        '/claudecode', '/anthropic', '/step_plan', '/coding', '/claude'
+    ]
+
+    // 模型列表接口的候选地址，按顺序尝试；root 表示剥离兼容子路径后的根地址
+    function modelEndpoints(provider) {
+        let base = normalizeBaseUrl(provider && provider.baseUrl)
+        // 粘贴了完整接口地址时，先剥掉接口路径
+        base = base.replace(/\/(chat\/completions|completions|responses|messages|models)$/, '')
+        if (!base) return []
+        const candidates = []
+        const push = function (url, root) {
+            for (let i = 0; i < candidates.length; i++) {
+                if (candidates[i].url === url) return
+            }
+            candidates.push({ url: url, root: !!root })
+        }
+        if (/\/v\d+$/.test(base)) {
+            // 版本段已在地址里：智谱 /api/coding/paas/v4 这类只能拼 /models
+            push(base + '/models', false)
+            if (!/\/v1$/.test(base)) push(base + '/v1/models', false)
+        } else {
+            push(base + '/v1/models', false)
+            push(base + '/models', false)
+        }
+        for (let i = 0; i < MODEL_COMPAT_SUFFIXES.length; i++) {
+            const suffix = MODEL_COMPAT_SUFFIXES[i]
+            if (base.length <= suffix.length || base.slice(-suffix.length) !== suffix) continue
+            const root = base.slice(0, base.length - suffix.length)
+            if (/^https?:\/\/[^/]+/.test(root)) {
+                push(root + '/v1/models', true)
+                push(root + '/models', true)
+            }
+            break
+        }
+        return candidates
+    }
+
+    // 兼容 OpenAI / Anthropic 的 data[]、目录式 models[] 与顶层数组
+    function parseModelList(data) {
+        let rows = []
+        if (data && Array.isArray(data.data)) rows = data.data
+        else if (data && Array.isArray(data.models)) rows = data.models
+        else if (Array.isArray(data)) rows = data
+        const pick = function (value) {
+            return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+        }
+        const models = []
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i]
+            let id = ''
+            if (typeof row === 'string') id = row
+            else if (row && typeof row === 'object') {
+                id = pick(row.id) || pick(row.slug) || pick(row.model) || pick(row.name)
+            }
+            // Google 风格目录写成 models/<id>
+            id = id.replace(/^models\//, '').trim()
+            if (id && models.indexOf(id) < 0) models.push(id)
+        }
+        models.sort()
+        return models
+    }
+
+    // 浏览器把跨域拦截和网络不可达都报成同一种 TypeError；再用 no-cors 请求探一次，能拿到响应（哪怕是不透明响应）就说明主机可达
+    async function probeHost(doFetch, url) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null
+        let timer = null
+        if (controller) timer = setTimeout(function () { controller.abort() }, 3000)
+        try {
+            const init = { method: 'GET', mode: 'no-cors', cache: 'no-store' }
+            if (controller) init.signal = controller.signal
+            await doFetch(url, init)
+            return true
+        } catch (e) {
+            return false
+        } finally {
+            if (timer) clearTimeout(timer)
+        }
+    }
+
     async function listModels(provider, aiSettings) {
-        if (!provider || !provider.baseUrl) {
+        const candidates = modelEndpoints(provider)
+        if (!candidates.length) {
             throw makeError('config', '请先填写渠道地址（Base URL）。')
         }
-        const url = endpoint(provider, '/models')
-        const headers = buildHeaders(provider, aiSettings || {})
-        delete headers['Content-Type']
         const settings = aiSettings || {}
+        const headers = buildHeaders(provider, settings)
+        delete headers['Content-Type']
+        // 根地址按 OpenAI 惯例鉴权，Anthropic 兼容子路径上的 x-api-key 在那里不被识别
+        const rootHeaders = Object.assign({}, headers)
+        if (provider.protocol === 'anthropic' && provider.apiKey) {
+            delete rootHeaders['x-api-key']
+            rootHeaders.Authorization = 'Bearer ' + provider.apiKey
+        }
         const timeout = timeoutMsOf(settings, 30)
         const controller = typeof AbortController === 'function' ? new AbortController() : null
         let timer = null
         let timedOut = false
         if (controller) timer = setTimeout(function () { timedOut = true; controller.abort() }, timeout)
-        const init = { method: 'GET', headers: headers }
-        if (controller) init.signal = controller.signal
         const doFetch = transport || defaultTransport
+        const timeoutError = function () {
+            return makeError('timeout', '请求超时，可在设置中调大超时时间后重试。')
+        }
         try {
-            let response
-            try {
-                response = await doFetch(url, init)
-            } catch (err) {
-                if (timedOut) throw makeError('timeout', '请求超时，可在设置中调大超时时间后重试。')
-                throw normalizeError(err)
+            for (let i = 0; i < candidates.length; i++) {
+                const candidate = candidates[i]
+                const init = { method: 'GET', headers: candidate.root ? rootHeaders : headers }
+                if (controller) init.signal = controller.signal
+                let response
+                try {
+                    response = await doFetch(candidate.url, init)
+                } catch (err) {
+                    if (timedOut) throw timeoutError()
+                    const normalized = normalizeError(err)
+                    if (normalized.kind === 'network' && await probeHost(doFetch, candidate.url)) {
+                        if (timedOut) throw timeoutError()
+                        throw makeError('cors', '接口可以访问，但被跨域策略（CORS）拦截，WPS 侧栏读不到返回内容；请让服务端或网关允许跨域访问，或手动填写模型名。')
+                    }
+                    throw normalized
+                }
+                const status = response && typeof response.status === 'number' ? response.status : 0
+                let rawText = ''
+                try {
+                    rawText = typeof response.text === 'function' ? await response.text() : ''
+                } catch (err) {
+                    if (timedOut) throw timeoutError()
+                    const normalized = normalizeError(err)
+                    if (normalized.kind === 'unknown') normalized.kind = 'network'
+                    throw normalized
+                }
+                const parsedBody = parseBody(rawText)
+                const ok = response && typeof response.ok === 'boolean' ? response.ok : (status >= 200 && status < 300)
+                if (ok) return parseModelList(parsedBody.data)
+                // 404/405 说明这个地址没有模型列表，继续试下一个候选地址
+                if (status !== 404 && status !== 405) throw classifyHttpError(status, parsedBody.data, parsedBody.text)
             }
-            const status = response && typeof response.status === 'number' ? response.status : 0
-            let rawText = ''
-            try {
-                rawText = typeof response.text === 'function' ? await response.text() : ''
-            } catch (err) {
-                if (timedOut) throw makeError('timeout', '请求超时，可在设置中调大超时时间后重试。')
-                const normalized = normalizeError(err)
-                if (normalized.kind === 'unknown') normalized.kind = 'network'
-                throw normalized
-            }
-            const parsedBody = parseBody(rawText)
-            const ok = response && typeof response.ok === 'boolean' ? response.ok : (status >= 200 && status < 300)
-            if (!ok) throw classifyHttpError(status, parsedBody.data, parsedBody.text)
-            const data = parsedBody.data
-            let rows = []
-            if (data && Array.isArray(data.data)) rows = data.data
-            else if (data && Array.isArray(data.models)) rows = data.models
-            else if (Array.isArray(data)) rows = data
-            const models = []
-            for (let i = 0; i < rows.length; i++) {
-                const row = rows[i]
-                const id = typeof row === 'string' ? row : (row && (row.id || row.name || row.model))
-                if (id && models.indexOf(String(id)) < 0) models.push(String(id))
-            }
-            models.sort()
-            return models
+            throw makeError('notfound', '该渠道未提供模型列表接口，请手动填写模型名。', 404)
         } finally {
             if (timer) clearTimeout(timer)
         }
@@ -599,6 +688,8 @@
         normalizeError: normalizeError,
         request: request,
         chat: chat,
+        modelEndpoints: modelEndpoints,
+        parseModelList: parseModelList,
         listModels: listModels,
         testConnection: testConnection
     }
