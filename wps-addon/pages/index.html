@@ -821,10 +821,11 @@
   var offlineMeta = null;
   var offlineMetaError = '';
   var busy = false;
-  var checking = false;
   var connecting = false;
   var serviceUp = false;
+  var failed = false;
   var lastState = '';
+  var activeCheck = null;
   var pollTimer = null;
   var POLL_INTERVAL = 2000;
 
@@ -878,7 +879,7 @@
     installOnlineBtn.disabled = locked;
     uninstallBtn.disabled = locked;
     retryBtn.disabled = locked;
-    retryBtn.hidden = serviceUp || busy || connecting;
+    retryBtn.hidden = busy || connecting || (serviceUp && !failed);
     if (installed) {
       var offline = itemMode(installedItem) === 'offline';
       if (offline && hasUpdate(installedItem)) {
@@ -1050,6 +1051,7 @@
   }
 
   function render() {
+    failed = false;
     if (installed) {
       var offline = itemMode(installedItem) === 'offline';
       var current = normalizeVersion(installedItem && installedItem.version);
@@ -1075,18 +1077,31 @@
     return itemMode(installedItem) + ':' + normalizeVersion(installedItem && installedItem.version) + ':' + normalizeVersion(offlineMeta && offlineMeta.version);
   }
 
-  async function refresh(options) {
+  function refresh(options) {
     options = options || {};
+    if (busy) return Promise.resolve(false);
     var silent = !!options.silent;
-    var launch = !!options.launch;
-    if (busy || checking) return false;
-    checking = true;
+    if (activeCheck && silent) return Promise.resolve(false);
     if (!silent) {
       connecting = true;
       setStatus('warn', '正在检测');
       setMessage('');
       updateButtons();
     }
+    if (activeCheck) {
+      // 手动检测排队：等当前探测结束后立即执行，避免点击被丢弃
+      return activeCheck.then(function () { return refresh(options); }, function () { return refresh(options); });
+    }
+    var task = doRefresh(options);
+    activeCheck = task;
+    var clear = function () { if (activeCheck === task) activeCheck = null; };
+    task.then(clear, clear);
+    return task;
+  }
+
+  async function doRefresh(options) {
+    var silent = !!options.silent;
+    var launch = !!options.launch;
 
     try {
       var up = await probe();
@@ -1125,6 +1140,7 @@
       return true;
     } catch (error) {
       if (busy) return false;
+      failed = true;
       installed = false;
       installedItem = null;
       if (!silent || lastState !== 'error') {
@@ -1134,7 +1150,6 @@
       }
       return false;
     } finally {
-      checking = false;
       connecting = false;
       updateButtons();
     }
@@ -1216,6 +1231,7 @@
           : '在线版安装成功，请重启 WPS。插件资源会从本站加载。')
         : '已卸载。');
     } catch (error) {
+      failed = true;
       setMessage(error.message || '操作失败，请重试。', true);
     } finally {
       busy = false;
@@ -1256,6 +1272,7 @@
     if (confirm('确定要卸载小恐龙公文排版助手 WPS 专版吗？')) run('disable');
   });
   retryBtn.addEventListener('click', function () {
+    if (busy || connecting) return;
     refresh({ launch: true }).then(function () { schedulePoll(POLL_INTERVAL); });
   });
   document.addEventListener('visibilitychange', function () {

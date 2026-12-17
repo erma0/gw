@@ -94,7 +94,7 @@ npm run verify    # check + test + build
 - 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致（`tests/update.test.js` 会校验）；改仓库地址同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。
 - 加载项标识为 `xkl-gw-wps`，早期测试版曾用 `xkl-gw-addon`，两者互不覆盖，安装器只清理同名旧版本。对外名称统一为「小恐龙公文排版助手 WPS 专版」，选项卡用「公文助手」；README 和安装页注明基于原项目二次开发、非官方发布。
 - README 和网页安装页默认推荐「网页离线安装」，exe / zip 作为离线环境和批量分发的备用方式。网页离线安装会出现两次 WPS 确认：安装时「信任并安装」，重启后首次加载点「确定」。
-- 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址。卸载时按 `/publishlist` 返回的当前条目原样带回 `online`、`url`、`version`，避免在线/离线模式切换时登记不匹配。页面比较 `/publishlist` 返回的离线版本与 `offline.json` 版本，旧版显示「可更新（离线）」和「更新到 vX.Y.Z」，点击按最新离线包覆盖安装；在线条目没有本地版本号，只显示在线模式。页面加载只静默探测并每 2 秒轮询本地服务，不自动拉起 WPS；点击安装或「重新检测」时才触发 `ksoWPSCloudSvr` 协议并等待服务就绪。
+- 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址。卸载时按 `/publishlist` 返回的当前条目原样带回 `online`、`url`、`version`，避免在线/离线模式切换时登记不匹配。页面比较 `/publishlist` 返回的离线版本与 `offline.json` 版本，旧版显示「可更新（离线）」和「更新到 vX.Y.Z」，点击按最新离线包覆盖安装；在线条目没有本地版本号，只显示在线模式。页面加载只静默探测并每 2 秒轮询本地服务，不自动拉起 WPS；点击安装或「重新检测」时才触发 `ksoWPSCloudSvr` 协议并等待服务就绪。轮询进行中的手动检测会排队执行；操作失败或未确认完成时保留「重新检测」入口，状态核实后才隐藏。
 
 ### 规则排版
 
