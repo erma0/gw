@@ -91,7 +91,8 @@ npm run verify    # check + test + build
 - 多模板把页面设置、字体、排版规则和 `rulesAutoNumber` / `rulesIncludeTables` / `attachmentAutoPageBreak` / `attachmentAutoBlankLine` 快照存在 `settings.templates`，`activeTemplateId` 指向当前模板。`GwSettings.get()` 把当前模板回填到顶层字段，`save()` 同步回当前模板；新增排版相关设置要同时写进模板字段，否则切换模板会丢。全局汇编开关放在 `settings.compile`（`appendToCurrent` / `autoPageBreak` / `autoBlankLine` / `autoToc`），不进模板快照，保存时不带 `activeTemplateId`。
 - 大纲级别约定：文件标题固定大纲 1，一至四级标题映射大纲 2–5（`RULES_VERSION=4`，规则迁移保留用户自定义值），正文为 10。`heading.js` 的升降级/自动编号与此一致；旧版汇编稿（旧映射下文件标题大纲 10、一至四级标题大纲 1–4）不会被批量改写，侧栏标为疑似旧版，主一键排版会先确认。
 - 校对设置统一放 `settings.proofread`，不进模板快照；`applied` 归档只在切换文档或范围重建时清空。
-- 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致（`tests/update.test.js` 会校验）；改仓库地址同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。
+- 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致（`tests/update.test.js` 会校验）；改仓库地址同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。更新提示会从 Release 正文的「更新内容」段读取摘要，Release 正文由 `scripts/release-body.js` 结合 `.github/release-template.md` 生成。
+- 更新日志放在根目录 `CHANGELOG.md`，按 `## [x.y.z] - YYYY-MM-DD` 分段。发版前补充对应版本内容并核对 `package.json`、`update.js` 和 tag；`tests/update.test.js` 会校验当前版本已有日志段落。
 - 加载项标识为 `xkl-gw-wps`，早期测试版曾用 `xkl-gw-addon`，两者互不覆盖，安装器只清理同名旧版本。对外名称统一为「小恐龙公文排版助手 WPS 专版」，选项卡用「公文助手」；README 和安装页注明基于原项目二次开发、非官方发布。
 - README 和网页安装页默认推荐「网页离线安装」，exe / zip 作为离线环境和批量分发的备用方式。网页离线安装会出现两次 WPS 确认：安装时「信任并安装」，重启后首次加载点「确定」。
 - 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址。卸载时按 `/publishlist` 返回的当前条目原样带回 `online`、`url`、`version`，避免在线/离线模式切换时登记不匹配。页面比较 `/publishlist` 返回的离线版本与 `offline.json` 版本，旧版显示「可更新（离线）」和「更新到 vX.Y.Z」，点击按最新离线包覆盖安装；在线条目没有本地版本号，只显示在线模式。页面加载先静默探测，服务不可达时尝试拉起一次 `ksoWPSCloudSvr` 协议（浏览器弹窗，用户允许后即可读到状态），随后每 2 秒轮询；安装、更新、卸载在服务不可达时也会拉起并等待就绪。Chrome / Edge 的本地网络权限（`loopback-network`，旧版为 `local-network-access`）被拒时页面给出改权限指引、不拉起协议，权限待决时等用户允许后再按需拉起。「重新检测」只重新读取状态、不拉起 WPS，仅在服务已连上但上次操作失败或未确认时出现；轮询进行中的手动检测会排队执行。
@@ -150,7 +151,7 @@ npm run verify    # check + test + build
 - **图片副本与当前页导出**：默认配置是标清 PNG（`imageScale = 0`、`imageFormat = 'png'`），与当前页图片一致，优先走 `ActiveWindow.ActivePane.Pages.Item(i).SaveAsPNG`（约 96 DPI）；只有选择 JPG 或高清倍率（`imageScale > 0`）时才走临时 PDF + 本地 PDF.js，原生接口失败时回退 PDF 渲染。页面集合从 `ActiveWindow.ActivePane.Pages` 获取（类型声明只暴露 `Pane.Pages`，不要用 `Document.Pages`）。`Page.EnhMetaFileBits` 能取到 EMF 字节，但 webview 没有原生 EMF 解码能力。
 - **StatusBar**：官方文档明确标注 WPS 文字的 `Application.StatusBar` 不再支持，反馈统一走 `GwApi.notify()`；对话框由宿主补发提示。
 - **侧栏与缓存**：TaskPane 侧栏依赖 `wps.CreateTaskPane` / `GetTaskPane`，创建失败回退非模态 `showDialog`。校对缓存以 `PluginStorage` 为主并写 localStorage 兜底（`PluginStorage` 不持久化，不能依赖跨进程保留），读取时按段落指纹、范围和基础设置校验。AI 请求由 webview 直连服务商，受运行环境的 CORS、混合内容和网络影响，本地渠道可免 Key。
-- **校对增量**：全文自动增量在段落数超过 1500 或 XML 快路径降级为 COM 时关闭，只保留手动「重新校对」；选区模式不做自动增量，内容变化只提示「选区已变动」。
+- **校对增量**：全文自动增量在段落数超过 1500 或 XML 快路径降级为 COM 时关闭，只保留手动「重新校对」；校对固定检查全文，不启用选区模式。
 - **朗读**：使用 Web Speech API，中文语音依赖系统。
 - **调试副作用**：`wpsjs debug` 会改写 `package.json` 的 `scripts.dev`，出现 diff 属正常。
 
@@ -168,4 +169,4 @@ npm run verify    # check + test + build
 
 - 提交遵循最小独立粒度：一个功能或一个修复一个 commit；信息用 conventional commit，如 `feat(wps): ...`、`fix(wps): ...`、`docs: ...`、`chore(wps): ...`。
 - 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
-- 发布：确认 `wps-addon/package.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`）→ 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，创建 GitHub Release；Pages workflow 同时更新网页安装页。
+- 发布：确认 `wps-addon/package.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`），并在根目录 `CHANGELOG.md` 写好对应版本段落和日期 → 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，用 `scripts/release-body.js` 把该版本更新日志拼进 Release 正文并创建 GitHub Release；Pages workflow 同时更新网页安装页。

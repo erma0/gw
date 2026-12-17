@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { ROOT, createSandbox, loadScript } = require('./helpers/load-addon')
+const { extractChangelog, buildReleaseBody } = require('../scripts/release-body.js')
 
 function createStorage() {
     const data = {}
@@ -134,6 +135,43 @@ test('检查更新：发现新版后提示并打开 Release 页面', async () =>
     assert.match(storage.getItem('gwUpdateCheck:v1'), /2\.0\.1/)
 })
 
+test('检查更新：发现新版时在提示中展示更新内容', async () => {
+    const releaseBody = [
+        '## 小恐龙公文排版助手 · WPS 专版 v2.0.1',
+        '',
+        '### 更新内容',
+        '',
+        '#### 新增',
+        '',
+        '- 支持网页离线安装',
+        '',
+        '#### 修复',
+        '',
+        '- 修复 **模型下拉空白**',
+        '',
+        '<!-- changelog-end -->',
+        '',
+        '### 推荐方式：网页离线安装',
+        '',
+        '这是安装说明。'
+    ].join('\n')
+    const { sandbox, confirms } = createUpdateSandbox({
+        release: {
+            tag_name: 'v2.0.1',
+            html_url: 'https://github.com/erma0/gw/releases/tag/v2.0.1',
+            body: releaseBody
+        }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: true })
+
+    assert.equal(result.state, 'update')
+    assert.equal(result.notes, '【新增】\n· 支持网页离线安装\n【修复】\n· 修复 模型下拉空白')
+    assert.match(confirms[0], /更新内容：/)
+    assert.match(confirms[0], /支持网页离线安装/)
+    assert.doesNotMatch(confirms[0], /这是安装说明/)
+})
+
 test('检查更新：用户取消后不再为同一版本自动弹窗', async () => {
     const storage = createStorage()
     storage.setItem('gwUpdateCheck:v1', JSON.stringify({ time: Date.now() - 25 * 60 * 60 * 1000 }))
@@ -189,6 +227,22 @@ test('检查更新：手动检查已是最新版本时给出提示', async () =>
     assert.equal(alerts.length, 1)
     assert.match(alerts[0], new RegExp('当前已是最新版本（' + current.replace(/\./g, '\\.') + '）'))
     assert.deepEqual(opened, [])
+})
+
+test('检查更新：手动检查已是最新版本时展示本次更新内容', async () => {
+    const current = require(path.join(ROOT, 'package.json')).version
+    const body = '### 更新内容\n\n#### 新增\n\n- 新增更新日志\n\n<!-- changelog-end -->\n\n### 推荐方式：网页离线安装'
+    const { sandbox, alerts } = createUpdateSandbox({
+        release: { tag_name: 'v' + current, html_url: 'https://github.com/erma0/gw/releases/tag/v' + current, body }
+    })
+
+    const result = await sandbox.GwUpdate.check({ manual: true })
+
+    assert.equal(result.state, 'latest')
+    assert.match(alerts[0], /当前已是最新版本/)
+    assert.match(alerts[0], /更新内容：/)
+    assert.match(alerts[0], /新增更新日志/)
+    assert.doesNotMatch(alerts[0], /推荐方式/)
 })
 
 test('检查更新：没有 Release 时给出可理解的提示', async () => {
@@ -279,4 +333,39 @@ test('更新检查：写入同时落到 localStorage 与 PluginStorage', async (
     assert.ok(JSON.parse(pluginStorage.getItem('gwUpdateCheck:v1')).time)
     assert.match(localStorage.getItem('gwUpdateSkip:v1'), /2\.0\.1/)
     assert.match(pluginStorage.getItem('gwUpdateSkip:v1'), /2\.0\.1/)
+})
+
+test('更新日志：当前版本有记录并生成 Release 正文', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+    const changelog = fs.readFileSync(path.join(ROOT, '..', 'CHANGELOG.md'), 'utf8')
+    const notes = extractChangelog(changelog, 'v' + pkg.version)
+
+    assert.ok(notes.length > 0)
+    assert.match(notes, /^#### /m)
+    const body = buildReleaseBody({ tag: 'v' + pkg.version })
+    assert.ok(body.includes(notes))
+    assert.match(body, /### 更新内容/)
+    assert.match(body, /网页离线安装/)
+    assert.match(body, /<!-- changelog-end -->/)
+    assert.doesNotMatch(body, /## \[未发布\]/)
+})
+
+test('更新日志：按版本截取内容，缺少版本时明确报错', () => {
+    const markdown = [
+        '# 更新日志',
+        '',
+        '## [1.2.0] - 2026-12-16',
+        '',
+        '### 新增',
+        '',
+        '- 新功能',
+        '',
+        '## [1.1.0] - 2026-12-15',
+        '',
+        '- 旧功能'
+    ].join('\n')
+
+    assert.equal(extractChangelog(markdown, '1.2.0'), '#### 新增\n\n- 新功能')
+    assert.equal(extractChangelog(markdown, 'v1.1.0'), '- 旧功能')
+    assert.throws(() => extractChangelog(markdown, '9.9.9'), /缺少版本 9\.9\.9/)
 })

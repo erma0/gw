@@ -223,12 +223,12 @@
     }
 
     function promptUpdate(info) {
+        let message = '发现新版本 ' + info.version + '（当前 ' + CURRENT_VERSION + '）。'
+        if (info.notes) message += '\n\n更新内容：\n' + info.notes
+        message += '\n\n是否打开 GitHub 下载页面？'
         let open = false
         try {
-            open = global.confirm(
-                '发现新版本 ' + info.version + '（当前 ' + CURRENT_VERSION + '）。\n\n' +
-                '是否打开 GitHub 下载页面？'
-            )
+            open = global.confirm(message)
         } catch (e) { }
         // 同一个版本只提醒一次，避免每次启动都弹窗。
         markSkipped(info.version)
@@ -241,6 +241,53 @@
         if (error && error.status === 404) return 'GitHub 上还没有可用的 Release。'
         if (error && error.status === 403) return 'GitHub 请求次数受限，请稍后再试。'
         return (error && error.message) ? error.message : String(error)
+    }
+
+    const NOTE_MAX_LINES = 12
+    const NOTE_MAX_LINE_CHARS = 120
+
+    function stripMarkdown(text) {
+        return String(text == null ? '' : text)
+            .replace(/`([^`]+)`/g, '$1')
+            .replace(/\*\*([^*]+)\*\*/g, '$1')
+            .trim()
+    }
+
+    function clipNoteLine(text) {
+        return text.length > NOTE_MAX_LINE_CHARS ? text.slice(0, NOTE_MAX_LINE_CHARS - 1) + '…' : text
+    }
+
+    // 从 Release 正文中取「更新内容」段，转成原生提示框可读的纯文本。
+    function releaseNotes(body) {
+        const lines = String(body || '').replace(/\r\n?/g, '\n').split('\n')
+        let started = false
+        const notes = []
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim()
+            if (!started) {
+                if (/^###\s+更新内容\s*$/.test(line)) started = true
+                continue
+            }
+            if (/^<!--\s*\/?\s*changelog-end\s*-->/i.test(line)) break
+            if (/^###\s+推荐方式/.test(line)) break
+            if (!line || /^-{3,}$/.test(line)) continue
+            const heading = /^#{3,4}\s+(.+)$/.exec(line)
+            if (heading) {
+                notes.push('【' + stripMarkdown(heading[1]) + '】')
+                continue
+            }
+            const bullet = /^[-*]\s+(.+)$/.exec(line)
+            if (bullet) {
+                notes.push('· ' + clipNoteLine(stripMarkdown(bullet[1])))
+                continue
+            }
+            notes.push(clipNoteLine(stripMarkdown(line)))
+        }
+        if (!notes.length) return ''
+        if (notes.length > NOTE_MAX_LINES) {
+            return notes.slice(0, NOTE_MAX_LINES).join('\n') + '\n…'
+        }
+        return notes.join('\n')
     }
 
     function check(options) {
@@ -264,21 +311,27 @@
             if (!version || !parseVersion(version)) {
                 throw new Error('GitHub Release 缺少有效版本号')
             }
+            const notes = releaseNotes(data && data.body)
             const info = {
                 version: version,
                 tag: tag,
                 name: String((data && data.name) || ''),
-                url: String((data && data.html_url) || RELEASES_URL)
+                url: String((data && data.html_url) || RELEASES_URL),
+                notes: notes
             }
             writeJson(CHECK_KEY, { time: Date.now(), latest: version, url: info.url })
 
             if (compareVersions(version, CURRENT_VERSION) > 0) {
                 if (manual || !isSkipped(version)) promptUpdate(info)
-                return { state: 'update', latest: version, url: info.url }
+                return { state: 'update', latest: version, url: info.url, notes: notes }
             }
 
-            if (manual) global.alert('当前已是最新版本（' + CURRENT_VERSION + '）。')
-            return { state: 'latest', latest: version }
+            if (manual) {
+                let message = '当前已是最新版本（' + CURRENT_VERSION + '）。'
+                if (notes) message += '\n\n更新内容：\n' + notes
+                global.alert(message)
+            }
+            return { state: 'latest', latest: version, notes: notes }
         }).catch(function (error) {
             const message = (error && error.message) ? error.message : String(error)
             const failedAt = Date.now()

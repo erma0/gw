@@ -8,7 +8,7 @@
 
 按《党政机关公文格式》（GB/T 9704—2012）整理公文排版：标题分级、字体字号、页边距、红头版记、页码、批量清理、校对和 AI 对话，都收在 WPS 文字顶部的「公文助手」选项卡里。免费开源，文档只在本地处理。
 
-[网页安装](https://erma0.github.io/gw/) · [下载安装包](https://github.com/erma0/gw/releases/latest) · [常见问题](#常见问题) · [问题反馈](https://github.com/erma0/gw/issues)
+[网页安装](https://erma0.github.io/gw/) · [下载安装包](https://github.com/erma0/gw/releases/latest) · [更新日志](CHANGELOG.md) · [常见问题](#常见问题) · [问题反馈](https://github.com/erma0/gw/issues)
 
 ## 快速开始
 
@@ -206,7 +206,7 @@ WPS 专版未提供：
 
 测试覆盖规则识别、命令层逻辑、Ribbon 控件注册和图标映射，不依赖 WPS 客户端；界面和交互仍需在 WPS 中实测。构建和单测可以在 Linux 运行，但界面、字体和导出只在 Windows 版 WPS 实测过。
 
-推送 `main` 或提 PR 时，GitHub Actions 会跑 `check`、`test`、`build` 和 `build:exe`；推送到 `main` 或推送 `v*` 标签会构建并更新网页安装页与在线安装资源，推送 `v*` 标签还会重新验证并发布 exe、zip、校验文件和 Release。
+推送 `main` 或提 PR 时，GitHub Actions 会跑 `check`、`test`、`build` 和 `build:exe`；推送到 `main` 或推送 `v*` 标签会构建并更新网页安装页与在线安装资源，推送 `v*` 标签还会重新验证并发布 exe、zip、校验文件和 Release，并把 `CHANGELOG.md` 中对应版本的更新内容写入 Release 正文。
 
 ## 项目结构
 
@@ -219,6 +219,7 @@ gw/
 │  ├─ pages/                   网页安装页（GitHub Pages）
 │  └─ tests/                   单元与回归测试
 ├─ .github/                    CI、Release 与 Pages 工作流
+├─ CHANGELOG.md                按版本维护的更新日志
 ├─ AGENTS.md                   开发约定、代码结构、已知限制
 └─ LICENSE                     MIT
 ```
