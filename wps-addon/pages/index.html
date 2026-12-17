@@ -825,6 +825,10 @@
   var offlineMeta = null;
   var offlineMetaError = '';
   var busy = false;
+  var checking = false;
+  var lastState = '';
+  var pollTimer = null;
+  var POLL_INTERVAL = 2000;
 
   function setStatus(kind, text) {
     statusEl.className = 'pill ' + kind;
@@ -905,14 +909,20 @@
     }
   }
 
+  async function waitForProbe(tries, delay) {
+    for (var i = 0; i < tries; i++) {
+      await sleep(delay);
+      if (await probe()) return true;
+    }
+    return false;
+  }
+
   async function ensureWps() {
     if (await probe()) return;
     openWps();
-    for (var i = 0; i < 10; i++) {
-      await sleep(1200);
-      if (await probe()) return;
+    if (!(await waitForProbe(10, 1200))) {
+      throw new Error('未能连接 WPS。请确认已安装 WPS，并在浏览器提示时允许打开。');
     }
-    throw new Error('未能连接 WPS。请确认已安装 WPS，并在浏览器提示时允许打开。');
   }
 
   function payload(cmd, mode) {
@@ -1013,35 +1023,77 @@
     updateButtons();
   }
 
-  async function refresh() {
-    if (busy) return;
-    busy = true;
-    setStatus('warn', '正在检测');
-    setMessage('');
-    updateButtons();
+  function stateKey() {
+    if (!installed) return 'idle';
+    return itemMode(installedItem);
+  }
+
+  async function refresh(options) {
+    options = options || {};
+    var silent = !!options.silent;
+    if (busy || checking) return false;
+    checking = true;
+    if (!silent) {
+      setStatus('warn', '正在检测');
+      setMessage('');
+      updateButtons();
+    }
 
     try {
-      if (!(await probe())) {
+      var up = await probe();
+      if (!up && !silent) {
+        setStatus('warn', '正在连接');
+        setMessage('正在连接 WPS…如浏览器提示打开 WPS，请选择允许。');
+        openWps();
+        up = await waitForProbe(8, 1000);
+      }
+      if (!up) {
         installed = false;
         installedItem = null;
-        setStatus('warn', 'WPS 未运行');
-        setMessage('未检测到正在运行的 WPS。点击安装按钮会自动启动。');
-        return;
+        if (!silent || lastState !== 'down') {
+          lastState = 'down';
+          setStatus('warn', 'WPS 未运行');
+          setMessage('未检测到 WPS。请打开 WPS 文字后点「重新检测」；如浏览器提示允许打开，请点允许。');
+        }
+        return true;
       }
       var list = await fetchAddons();
       var item = findInstalled(list);
       installed = !!item && item.enable !== 'false';
       installedItem = installed ? item : null;
-      render();
+      var key = stateKey();
+      if (!silent || lastState !== key) {
+        lastState = key;
+        render();
+      }
+      return true;
     } catch (error) {
       installed = false;
       installedItem = null;
-      setStatus('err', '连接失败');
-      setMessage(error.message || '连接 WPS 失败', true);
+      if (!silent || lastState !== 'error') {
+        lastState = 'error';
+        setStatus('err', '连接失败');
+        setMessage(error.message || '连接 WPS 失败', true);
+      }
+      return false;
     } finally {
-      busy = false;
+      checking = false;
       updateButtons();
     }
+  }
+
+  function schedulePoll(delay) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+    if (document.hidden) return;
+    pollTimer = setTimeout(function () {
+      pollTimer = null;
+      refresh({ silent: true }).then(function () {
+        schedulePoll(POLL_INTERVAL);
+      }, function () {
+        schedulePoll(POLL_INTERVAL);
+      });
+    }, delay || POLL_INTERVAL);
   }
 
   async function run(cmd, mode) {
@@ -1098,6 +1150,7 @@
         installed = false;
         installedItem = null;
       }
+      lastState = stateKey();
       render();
       setMessage(cmd === 'enable'
         ? (mode === 'offline'
@@ -1144,10 +1197,27 @@
   uninstallBtn.addEventListener('click', function () {
     if (confirm('确定要卸载小恐龙公文排版助手 WPS 专版吗？')) run('disable');
   });
-  retryBtn.addEventListener('click', refresh);
+  retryBtn.addEventListener('click', function () {
+    refresh().then(function () { schedulePoll(POLL_INTERVAL); });
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = null;
+      return;
+    }
+    refresh({ silent: true }).then(function () { schedulePoll(POLL_INTERVAL); });
+  });
+  window.addEventListener('focus', function () {
+    refresh({ silent: true });
+  });
 
   loadLatestRelease();
-  loadOfflineMeta().then(refresh);
+  loadOfflineMeta().then(function () {
+    return refresh();
+  }).then(function () {
+    schedulePoll(POLL_INTERVAL);
+  });
 })();
 </script>
 </body>
