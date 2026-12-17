@@ -1,10 +1,11 @@
+/* 公文校对侧栏样式：颜色、圆角、阴影取自 base.css 的设计变量，随深浅色切换 */
+
 html, body.pr-body {
     height: 100%;
     margin: 0;
 }
 
 body.pr-body {
-    font-size: 13px;
     overflow: hidden;
 }
 
@@ -13,35 +14,103 @@ body.pr-body {
 }
 
 .pr-app {
+    --pr-solid: var(--accent);
+    --pr-solid-hover: var(--accent-hover);
+    --pr-on-solid: #fff;
+    --pr-del-bg: rgba(220, 38, 38, 0.13);
+    --pr-del-fg: #b42318;
+    --pr-add-bg: rgba(22, 163, 74, 0.14);
+    --pr-add-fg: #166534;
+    --pr-badge-typo-bg: rgba(220, 38, 38, 0.13);
+    --pr-badge-typo-fg: #b42318;
+    --pr-badge-punct-bg: rgba(217, 119, 6, 0.16);
+    --pr-badge-punct-fg: #92400e;
+    --pr-badge-format-bg: rgba(79, 70, 229, 0.13);
+    --pr-badge-format-fg: #3730a3;
+    --pr-badge-spacing-bg: rgba(22, 163, 74, 0.14);
+    --pr-badge-spacing-fg: #166534;
+    --pr-badge-ai-bg: rgba(124, 58, 237, 0.14);
+    --pr-badge-ai-fg: #5b21b6;
+    --pr-badge-low-bg: rgba(234, 88, 12, 0.14);
+    --pr-badge-low-fg: #9a3412;
+    --pr-warn-bg: #fff7e6;
+    --pr-warn-border: #f2d59b;
+    --pr-warn-fg: #7a4b00;
+    --pr-info-bg: #eff6ff;
+    --pr-info-border: #bfdbfe;
+    --pr-info-fg: #1e40af;
+    --pr-danger-bg: #fef2f2;
+    --pr-danger-border: #fecaca;
+    --pr-danger-fg: #991b1b;
+
     display: flex;
     flex-direction: column;
     height: 100vh;
     min-width: 300px;
+    background: var(--bg);
+    color: var(--text);
 }
+
+@media (prefers-color-scheme: dark) {
+    .pr-app {
+        --pr-solid: #3568d4;
+        --pr-solid-hover: #3f74e0;
+        --pr-del-bg: rgba(248, 113, 113, 0.2);
+        --pr-del-fg: #fca5a5;
+        --pr-add-bg: rgba(74, 222, 128, 0.18);
+        --pr-add-fg: #86efac;
+        --pr-badge-typo-bg: rgba(248, 113, 113, 0.2);
+        --pr-badge-typo-fg: #fca5a5;
+        --pr-badge-punct-bg: rgba(251, 191, 36, 0.2);
+        --pr-badge-punct-fg: #fcd34d;
+        --pr-badge-format-bg: rgba(129, 140, 248, 0.2);
+        --pr-badge-format-fg: #a5b4fc;
+        --pr-badge-spacing-bg: rgba(74, 222, 128, 0.18);
+        --pr-badge-spacing-fg: #86efac;
+        --pr-badge-ai-bg: rgba(167, 139, 250, 0.2);
+        --pr-badge-ai-fg: #c4b5fd;
+        --pr-badge-low-bg: rgba(251, 146, 60, 0.2);
+        --pr-badge-low-fg: #fdba74;
+        --pr-warn-bg: #3a2e14;
+        --pr-warn-border: #6b551f;
+        --pr-warn-fg: #fcd34d;
+        --pr-info-bg: #1e2a44;
+        --pr-info-border: #2f4470;
+        --pr-info-fg: #93c5fd;
+        --pr-danger-bg: #3a2222;
+        --pr-danger-border: #6b3a3a;
+        --pr-danger-fg: #fca5a5;
+    }
+}
+
+/* 顶栏 */
 
 .pr-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
-    border-bottom: 1px solid #e2e8f0;
-    background: #ffffff;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
     flex: 0 0 auto;
 }
 
 .pr-head-title {
     display: flex;
     flex-direction: column;
+    gap: 1px;
     min-width: 0;
 }
 
 .pr-head-title strong {
     font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
 }
 
 .pr-meta {
-    color: #64748b;
+    color: var(--muted);
     font-size: 11px;
     white-space: nowrap;
     overflow: hidden;
@@ -51,116 +120,157 @@ body.pr-body {
 .pr-head-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 2px;
     flex: 0 0 auto;
 }
 
 .pr-scope {
+    flex: none;
+    width: auto;
     height: 26px;
-    border: 1px solid #cbd5e1;
-    border-radius: 4px;
-    background: #fff;
+    padding: 0 22px 0 8px;
+    border-radius: 6px;
     font-size: 12px;
-    padding: 0 4px;
+    color: var(--text-soft);
 }
 
+.pr-head-actions .pr-text-btn {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--text-soft);
+}
+
+.pr-head-actions .pr-text-btn:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.pr-head-actions .pr-text-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* 通用控件 */
+
 .pr-text-btn {
+    height: auto;
+    padding: 3px 6px;
     border: 0;
+    border-radius: 5px;
     background: transparent;
-    color: #1f5fbf;
-    cursor: pointer;
+    color: var(--accent);
     font-size: 12px;
-    padding: 3px 5px;
-    border-radius: 4px;
+    font-weight: 500;
+    line-height: 1.4;
+    cursor: pointer;
 }
 
 .pr-text-btn:hover {
-    background: #eef4ff;
+    background: var(--accent-soft);
 }
 
 .pr-btn {
-    border: 1px solid #cbd5e1;
-    background: #fff;
-    color: #1e293b;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font-size: 12px;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--field);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
     cursor: pointer;
 }
 
 .pr-btn:hover {
-    background: #f1f5f9;
+    border-color: var(--border-strong);
+    background: var(--hover);
 }
 
 .pr-btn-primary {
-    background: #1f5fbf;
-    border-color: #1f5fbf;
-    color: #fff;
+    border-color: var(--pr-solid);
+    background: var(--pr-solid);
+    color: var(--pr-on-solid);
+    box-shadow: var(--shadow-sm);
 }
 
 .pr-btn-primary:hover {
-    background: #184e9e;
+    border-color: var(--pr-solid-hover);
+    background: var(--pr-solid-hover);
 }
 
-.pr-btn:disabled, .pr-text-btn:disabled {
+.pr-btn:disabled,
+.pr-text-btn:disabled {
     opacity: 0.5;
     cursor: default;
 }
 
 .pr-muted {
-    color: #64748b;
+    color: var(--muted);
     font-size: 12px;
 }
+
+/* AI 增强行 */
 
 .pr-ai-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 10px;
-    border-bottom: 1px solid #e2e8f0;
-    background: #f8fafc;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
     flex: 0 0 auto;
 }
 
 .pr-switch {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    cursor: pointer;
+    gap: 5px;
+    font-size: 12.5px;
     font-weight: 600;
+    cursor: pointer;
 }
 
 .pr-ai-row #aiProviderLabel {
     flex: 1;
     min-width: 0;
+    font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+.pr-ai-row #aiState {
+    color: var(--accent);
+}
+
+/* 提示条 */
 
 .pr-banner {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 10px;
-    background: #fff7e6;
-    border-bottom: 1px solid #f2d59b;
-    color: #7a4b00;
+    padding: 6px 12px;
+    background: var(--pr-warn-bg);
+    border-bottom: 1px solid var(--pr-warn-border);
+    color: var(--pr-warn-fg);
     font-size: 12px;
+    line-height: 1.5;
     flex: 0 0 auto;
 }
 
 .pr-banner.warn {
-    background: #fef2f2;
-    border-bottom-color: #fecaca;
-    color: #991b1b;
+    background: var(--pr-danger-bg);
+    border-bottom-color: var(--pr-danger-border);
+    color: var(--pr-danger-fg);
 }
 
 .pr-banner.info {
-    background: #eff6ff;
-    border-bottom-color: #bfdbfe;
-    color: #1e40af;
+    background: var(--pr-info-bg);
+    border-bottom-color: var(--pr-info-border);
+    color: var(--pr-info-fg);
 }
 
 .pr-banner-actions {
@@ -169,57 +279,90 @@ body.pr-body {
     flex: 0 0 auto;
 }
 
+.pr-banner .pr-text-btn {
+    color: inherit;
+    font-weight: 600;
+}
+
+.pr-banner .pr-text-btn:hover {
+    background: rgba(0, 0, 0, 0.06);
+}
+
+/* 视图容器 */
+
 .pr-view {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    padding: 8px 10px;
+    padding: 10px 12px 12px;
 }
+
+/* 结果页 */
 
 .pr-tabs {
     display: flex;
-    gap: 4px;
-    border-bottom: 1px solid #e2e8f0;
+    gap: 2px;
+    padding: 3px;
     margin-bottom: 8px;
+    border-radius: 8px;
+    background: var(--surface-mute);
 }
 
 .pr-tabs button {
+    flex: 1 1 0;
+    height: 28px;
+    padding: 0 6px;
     border: 0;
+    border-radius: 6px;
     background: transparent;
-    padding: 6px 8px;
-    cursor: pointer;
-    color: #475569;
+    color: var(--text-soft);
     font-size: 12px;
-    border-bottom: 2px solid transparent;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.pr-tabs button:hover {
+    color: var(--text);
 }
 
 .pr-tabs button.active {
-    color: #1f5fbf;
-    border-bottom-color: #1f5fbf;
+    background: var(--panel);
+    color: var(--accent);
     font-weight: 600;
+    box-shadow: var(--shadow-sm);
 }
 
 .pr-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 8px;
+    gap: 5px;
+    margin-bottom: 10px;
 }
 
 .pr-chip {
-    border: 1px solid #e2e8f0;
-    background: #fff;
-    color: #475569;
-    border-radius: 10px;
-    padding: 2px 8px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text-soft);
     font-size: 12px;
+    font-weight: 400;
     cursor: pointer;
 }
 
+.pr-chip:hover {
+    border-color: var(--border-strong);
+    background: var(--hover);
+    color: var(--text);
+}
+
 .pr-chip.active {
-    border-color: #1f5fbf;
-    color: #1f5fbf;
-    background: #eff6ff;
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
 }
 
 .pr-list {
@@ -229,64 +372,73 @@ body.pr-body {
 }
 
 .pr-card {
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    padding: 8px;
-    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 10px;
+    background: var(--panel);
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.15s;
+}
+
+.pr-card:hover {
+    border-color: var(--border-strong);
 }
 
 .pr-card-head {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 4px;
-    color: #64748b;
+    gap: 5px;
+    margin-bottom: 5px;
+    color: var(--muted);
     font-size: 11px;
 }
 
 .pr-badge {
     display: inline-block;
-    padding: 0 5px;
-    border-radius: 3px;
-    background: #eef2f7;
-    color: #475569;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--surface-mute);
+    color: var(--text-soft);
     font-size: 11px;
+    font-weight: 500;
     line-height: 18px;
 }
 
-.pr-badge.typo { background: #fee2e2; color: #991b1b; }
-.pr-badge.punct { background: #fef3c7; color: #92400e; }
-.pr-badge.format { background: #e0e7ff; color: #3730a3; }
-.pr-badge.spacing { background: #dcfce7; color: #166534; }
-.pr-badge.ai { background: #ede9fe; color: #5b21b6; }
-.pr-badge.low { background: #fff7ed; color: #9a3412; }
-.pr-badge.manual { background: #f1f5f9; color: #475569; }
+.pr-badge.typo { background: var(--pr-badge-typo-bg); color: var(--pr-badge-typo-fg); }
+.pr-badge.punct { background: var(--pr-badge-punct-bg); color: var(--pr-badge-punct-fg); }
+.pr-badge.format { background: var(--pr-badge-format-bg); color: var(--pr-badge-format-fg); }
+.pr-badge.spacing { background: var(--pr-badge-spacing-bg); color: var(--pr-badge-spacing-fg); }
+.pr-badge.ai { background: var(--pr-badge-ai-bg); color: var(--pr-badge-ai-fg); }
+.pr-badge.low { background: var(--pr-badge-low-bg); color: var(--pr-badge-low-fg); }
+.pr-badge.manual { background: var(--surface-mute); color: var(--text-soft); }
 
 .pr-diff {
     font-size: 13px;
-    line-height: 1.6;
+    line-height: 1.65;
     word-break: break-word;
 }
 
 .pr-del {
-    background: #fee2e2;
-    color: #991b1b;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: var(--pr-del-bg);
+    color: var(--pr-del-fg);
     text-decoration: line-through;
-    padding: 0 1px;
 }
 
 .pr-add {
-    background: #dcfce7;
-    color: #166534;
-    padding: 0 1px;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: var(--pr-add-bg);
+    color: var(--pr-add-fg);
 }
 
 .pr-reason {
-    margin-top: 4px;
-    color: #475569;
+    margin-top: 5px;
+    color: var(--text-soft);
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 1.55;
     word-break: break-word;
 }
 
@@ -294,32 +446,65 @@ body.pr-body {
     margin-top: 6px;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 2px;
+}
+
+.pr-more {
+    padding-top: 4px;
+    border-top: 1px dashed var(--border);
 }
 
 .pr-empty {
-    color: #64748b;
+    color: var(--muted);
     text-align: center;
-    padding: 28px 10px;
-    font-size: 12px;
+    padding: 32px 12px;
+    font-size: 12.5px;
     line-height: 1.7;
 }
 
+.pr-empty .pr-btn {
+    margin-top: 10px;
+}
+
+.pr-empty-title {
+    margin-bottom: 2px;
+    color: var(--text-soft);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+/* 底部操作栏 */
+
 .pr-foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
-    border-top: 1px solid #e2e8f0;
-    background: #ffffff;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
     flex: 0 0 auto;
+}
+
+.pr-foot #statText {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.45;
 }
 
 .pr-foot-actions {
     display: inline-flex;
     gap: 6px;
     flex: 0 0 auto;
+    margin-left: auto;
+}
+
+/* 设置页 */
+
+#viewSettings {
+    padding: 8px 12px 16px;
 }
 
 .pr-settings {
@@ -329,104 +514,351 @@ body.pr-body {
     padding-bottom: 12px;
 }
 
+.pr-settings-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 2px 2px;
+    margin: 0;
+    border: 0;
+}
+
+.pr-settings-bar strong {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pr-settings-bar .pr-text-btn {
+    padding: 3px 6px 3px 2px;
+    color: var(--text-soft);
+}
+
 .pr-section {
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: var(--shadow-sm);
 }
 
 .pr-section > summary {
-    cursor: pointer;
-    padding: 8px 10px;
-    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    color: var(--text);
     font-size: 13px;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
     user-select: none;
 }
 
+.pr-section > summary::-webkit-details-marker {
+    display: none;
+}
+
+.pr-section > summary::before {
+    content: '';
+    flex: none;
+    width: 0;
+    height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 5px solid var(--muted);
+    transform: translateX(1px);
+    transition: transform 0.15s;
+}
+
+.pr-section[open] > summary::before {
+    transform: rotate(90deg) translateX(1px);
+}
+
+.pr-section > summary:hover {
+    background: var(--hover);
+}
+
+.pr-section[open] > summary {
+    border-bottom: 1px solid var(--border);
+    border-radius: 9px 9px 0 0;
+}
+
 .pr-section-body {
-    padding: 0 10px 10px;
+    padding: 10px 12px 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
 }
 
 .pr-field {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
 }
 
 .pr-field.col {
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
+    gap: 5px;
 }
 
-.pr-field label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+.pr-field > label {
     font-size: 12px;
-    color: #334155;
+    color: var(--text-soft);
 }
 
-.pr-input, .pr-select, .pr-textarea {
+.pr-field.col > label {
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+.pr-app input.pr-input,
+.pr-app select.pr-select,
+.pr-app textarea.pr-textarea {
     width: 100%;
-    box-sizing: border-box;
-    border: 1px solid #cbd5e1;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font-size: 12px;
-    background: #fff;
-    color: #1e293b;
-    font-family: inherit;
+    font-size: 12.5px;
 }
 
-.pr-input.small {
-    width: 84px;
-    flex: 0 0 auto;
+.pr-app textarea.pr-textarea {
+    padding: 7px 9px;
+    line-height: 1.55;
 }
 
-.pr-select.small {
-    width: 112px;
-    flex: 0 0 auto;
-}
-
-.pr-textarea {
-    resize: vertical;
-    min-height: 60px;
-    line-height: 1.5;
+.pr-app input.pr-input {
+    color: var(--text);
 }
 
 .pr-inline {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     flex: 0 0 auto;
 }
 
-.pr-model-toggle {
+.pr-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+}
+
+.pr-grid-2 > .pr-field:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+}
+
+.pr-checks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+}
+
+.pr-checks label,
+.pr-rule-list label {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: var(--text-soft);
+    font-size: 12px;
+    line-height: 1.45;
+    cursor: pointer;
+    word-break: break-word;
+}
+
+.pr-checks label {
+    align-items: center;
+}
+
+.pr-checks input,
+.pr-rule-list input {
+    flex: none;
+    margin: 2px 0 0;
+}
+
+.pr-checks input {
+    margin-top: 0;
+}
+
+.pr-rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 190px;
+    overflow: auto;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-soft);
+}
+
+.pr-hint {
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.55;
+}
+
+.pr-group-title {
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.pr-ai-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pr-ai-actions .pr-btn {
+    height: 32px;
+}
+
+.pr-settings-msg {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--success);
+}
+
+.pr-settings-msg:empty {
+    display: none;
+}
+
+.pr-settings-msg.error {
+    color: var(--danger);
+}
+
+/* 输入框组合：API Key 的显示/复制、模型字段 */
+
+.pr-input-group {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--field);
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.pr-input-group:hover {
+    border-color: var(--border-strong);
+}
+
+.pr-input-group:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.pr-app .pr-input-group input.pr-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px 0 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.pr-app .pr-input-group input.pr-input:focus {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.pr-input-group .pr-text-btn {
+    flex: none;
+    height: 30px;
     padding: 0 8px;
+    border-radius: 0;
+    color: var(--text-soft);
+    font-size: 12px;
+}
+
+.pr-input-group .pr-text-btn:hover {
+    background: var(--hover);
+    color: var(--accent);
+}
+
+.pr-model-box {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.pr-model-field {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pr-app .pr-model-field input.pr-input {
+    padding-right: 28px;
+}
+
+.pr-model-toggle {
+    position: absolute;
+    top: 50%;
+    right: 3px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform: translateY(-50%);
+}
+
+.pr-model-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.pr-model-toggle[hidden] {
+    display: none;
+}
+
+.pr-model-box .pr-btn {
+    flex: none;
+    height: 32px;
 }
 
 .pr-model-list {
-    max-height: 180px;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    max-height: 200px;
     overflow: auto;
-    border: 1px solid #cbd5e1;
-    border-radius: 4px;
-    background: #fff;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: var(--shadow-md);
 }
 
 .pr-model-option {
     display: block;
     width: 100%;
     height: auto;
-    padding: 4px 6px;
+    padding: 5px 8px;
     border: 0;
-    border-radius: 0;
+    border-radius: 5px;
     background: transparent;
-    color: #1e293b;
+    color: var(--text);
     font-size: 12px;
     font-weight: 400;
     text-align: left;
@@ -436,122 +868,106 @@ body.pr-body {
 }
 
 .pr-model-option:hover {
-    background: #eef4ff;
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
 .pr-model-empty {
-    padding: 4px 6px;
-    color: #64748b;
+    padding: 6px 8px;
+    color: var(--muted);
     font-size: 12px;
 }
 
-.pr-checks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-}
-
-.pr-rule-list {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    max-height: 190px;
-    overflow: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 4px;
-    padding: 6px;
-    background: #f8fafc;
-}
-
-.pr-rule-list label {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    line-height: 1.4;
-    word-break: break-word;
-}
-
-.pr-hint {
-    color: #64748b;
-    font-size: 11px;
-    line-height: 1.5;
-}
-
-.pr-settings-msg {
-    font-size: 12px;
-    color: #166534;
-    min-height: 16px;
-}
-
-.pr-settings-msg.error {
-    color: #991b1b;
-}
+/* AI 对话 */
 
 .pr-chat-view {
     display: flex;
     flex-direction: column;
     padding: 0;
-    gap: 0;
+    overflow: hidden;
+    background: var(--panel);
 }
 
 .pr-chat-messages {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    padding: 8px 10px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
+    background: var(--bg);
+}
+
+#chatEmpty {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-left: 24px;
+    padding-right: 24px;
+    background: var(--bg);
 }
 
 .pr-msg {
-    max-width: 92%;
-    border-radius: 6px;
-    padding: 6px 8px;
+    max-width: 88%;
+    border-radius: 12px;
+    padding: 8px 10px;
     font-size: 13px;
-    line-height: 1.55;
+    line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
 }
 
 .pr-msg.user {
     align-self: flex-end;
-    background: #1f5fbf;
-    color: #fff;
+    background: var(--pr-solid);
+    color: var(--pr-on-solid);
+    border-bottom-right-radius: 4px;
 }
 
 .pr-msg.assistant {
     align-self: flex-start;
-    background: #f1f5f9;
-    color: #1e293b;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
+    box-shadow: var(--shadow-sm);
 }
 
 .pr-msg-actions {
-    margin-top: 4px;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid var(--border);
     display: flex;
     flex-wrap: wrap;
     gap: 2px;
 }
 
 .pr-msg-actions .pr-text-btn {
-    font-size: 11px;
-    padding: 1px 4px;
+    padding: 2px 6px;
+    font-size: 11.5px;
 }
 
 .pr-msg-status {
-    margin-top: 2px;
-    color: #64748b;
+    margin-top: 4px;
+    color: var(--muted);
     font-size: 11px;
+}
+
+.pr-msg.user .pr-msg-status {
+    color: rgba(255, 255, 255, 0.82);
 }
 
 .pr-chat-composer {
     flex: 0 0 auto;
-    border-top: 1px solid #e2e8f0;
-    padding: 8px 10px;
-    background: #fff;
+    border-top: 1px solid var(--border);
+    padding: 10px 12px 12px;
+    background: var(--panel);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
 }
 
 .pr-chat-selbar {
@@ -560,6 +976,27 @@ body.pr-body {
     justify-content: space-between;
     gap: 6px;
     flex-wrap: wrap;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-soft);
+    font-size: 12px;
+}
+
+.pr-chat-selbar > span:last-child {
+    display: inline-flex;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+
+#chatInput {
+    width: 100%;
+    max-width: none;
+    min-height: 64px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.55;
+    resize: vertical;
 }
 
 .pr-chat-actions {
@@ -575,31 +1012,33 @@ body.pr-body {
     flex: 0 0 auto;
 }
 
+#chatHint {
+    font-size: 11.5px;
+}
+
+#btnChatStop {
+    color: var(--text-soft);
+}
+
 .pr-preview-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    margin-top: 6px;
 }
 
 .pr-preview-item {
-    border: 1px solid #e2e8f0;
-    border-radius: 4px;
-    padding: 6px;
-    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    background: var(--surface-soft);
     font-size: 12px;
     line-height: 1.5;
     white-space: pre-wrap;
     word-break: break-word;
 }
 
-.pr-settings-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 0 8px;
-    border-bottom: 1px solid #e2e8f0;
-    margin-bottom: 8px;
-}
+/* 提示词编辑浮层 */
 
 .pr-overlay {
     position: fixed;
@@ -612,7 +1051,7 @@ body.pr-body {
     align-items: stretch;
     padding: 10px;
     box-sizing: border-box;
-    background: rgba(15, 23, 42, 0.28);
+    background: rgba(15, 23, 42, 0.32);
 }
 
 .pr-overlay-card {
@@ -620,9 +1059,9 @@ body.pr-body {
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--shadow-md);
 }
 
 .pr-overlay-head {
@@ -630,17 +1069,28 @@ body.pr-body {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
-    border-bottom: 1px solid #e2e8f0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.pr-overlay-head strong {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pr-overlay-head .pr-text-btn {
+    color: var(--muted);
+    font-size: 15px;
+    padding: 2px 7px;
 }
 
 .pr-overlay-body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-height: 0;
-    padding: 10px;
+    padding: 12px;
 }
 
 .pr-overlay-body .pr-textarea {
@@ -653,8 +1103,8 @@ body.pr-body {
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 8px 10px;
-    border-top: 1px solid #e2e8f0;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
 }
 
 .pr-overlay-foot > span:last-child {

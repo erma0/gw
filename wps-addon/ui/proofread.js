@@ -609,7 +609,7 @@
         }
         input.addEventListener('change', commit)
         input.addEventListener('blur', commit)
-        return field(labelText, input)
+        return field(labelText, input, true)
     }
 
     function bindText(input, apply) {
@@ -747,7 +747,7 @@
                 ['comment', MODE_LABEL.comment]
             ], settings.applyMode, function (value) {
                 saveProofSettings(function (pr) { pr.applyMode = value })
-            })))
+            }), true))
             body.appendChild(makeCheck('一键修正仅处理高置信项', settings.batchHighConfidenceOnly, function (checked) {
                 saveProofSettings(function (pr) { pr.batchHighConfidenceOnly = checked })
                 renderFooter()
@@ -759,16 +759,18 @@
                 ['comment', MODE_LABEL.comment]
             ], settings.chat.applyMode, function (value) {
                 saveProofSettings(function (pr) { pr.chat.applyMode = value })
-            })))
+            }), true))
             body.appendChild(makeCheck('改写前显示逐段预览', settings.chat.preview, function (checked) {
                 saveProofSettings(function (pr) { pr.chat.preview = checked })
             }))
-            body.appendChild(numberField('一次最多段落', settings.chat.maxParagraphs, 1, 30, 1, function (value) {
+            const chatNums = el('div', 'pr-grid-2')
+            chatNums.appendChild(numberField('一次最多段落', settings.chat.maxParagraphs, 1, 30, 1, function (value) {
                 saveProofSettings(function (pr) { pr.chat.maxParagraphs = value })
             }))
-            body.appendChild(numberField('一次最多字数', settings.chat.maxChars, 100, 3000, 100, function (value) {
+            chatNums.appendChild(numberField('一次最多字数', settings.chat.maxChars, 100, 3000, 100, function (value) {
                 saveProofSettings(function (pr) { pr.chat.maxChars = value })
             }))
+            body.appendChild(chatNums)
         }))
 
         const picked = pickedProvider()
@@ -786,14 +788,14 @@
                 renderSettings()
             })
             providerSelect.id = 'aiProvider'
-            body.appendChild(field('渠道', providerSelect))
+            body.appendChild(field('渠道', providerSelect, true))
             body.appendChild(field('名称', (function () {
                 const input = el('input', 'pr-input')
                 input.id = 'aiName'
                 input.value = provider.name || ''
                 bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
                 return input
-            })()))
+            })(), true))
             const protocolSelect = makeSelect((Ai.PROTOCOLS || []).map(function (item) {
                 return [item.id, item.label]
             }), provider.protocol, function (value) {
@@ -803,7 +805,7 @@
                 noteAiSettingsChanged()
             }, 'pr-select')
             protocolSelect.id = 'aiProtocol'
-            body.appendChild(field('协议', protocolSelect))
+            body.appendChild(field('协议', protocolSelect, true))
             body.appendChild(field('Base URL', (function () {
                 const input = el('input', 'pr-input')
                 input.id = 'aiBaseUrl'
@@ -811,11 +813,11 @@
                 input.placeholder = 'https://api.example.com/v1'
                 bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
                 return input
-            })()))
+            })(), true))
             body.appendChild(buildModelPicker(provider))
             const keyField = el('div', 'pr-field col')
             keyField.appendChild(el('label', '', 'API Key'))
-            const keyInline = el('div', 'pr-inline')
+            const keyInline = el('div', 'pr-input-group')
             const key = el('input', 'pr-input')
             key.id = 'aiKey'
             key.type = 'password'
@@ -834,7 +836,7 @@
             keyInline.appendChild(copyKey)
             keyField.appendChild(keyInline)
             body.appendChild(keyField)
-            const testRow = el('div', 'pr-inline')
+            const testRow = el('div', 'pr-ai-actions')
             const testBtn = button('测试连接', 'pr-btn')
             testBtn.addEventListener('click', testConnection)
             testRow.appendChild(testBtn)
@@ -845,23 +847,25 @@
             body.appendChild(makeCheck('默认启用 AI 增强', settings.ai.enabledByDefault, function (checked) {
                 saveProofSettings(function (pr) { pr.ai.enabledByDefault = checked })
             }))
-            body.appendChild(el('div', 'pr-hint', '温度、超时和重试'))
-            body.appendChild(numberField('温度', settings.ai.temperature, 0, 2, 0.1, function (value) {
+            body.appendChild(el('div', 'pr-group-title', '请求参数'))
+            const aiNums = el('div', 'pr-grid-2')
+            aiNums.appendChild(numberField('温度', settings.ai.temperature, 0, 2, 0.1, function (value) {
                 saveProofSettings(function (pr) { pr.ai.temperature = value })
             }))
-            body.appendChild(numberField('超时（秒）', settings.ai.timeout, 5, 300, 1, function (value) {
+            aiNums.appendChild(numberField('超时（秒）', settings.ai.timeout, 5, 300, 1, function (value) {
                 saveProofSettings(function (pr) { pr.ai.timeout = value })
             }))
-            body.appendChild(numberField('重试次数', settings.ai.retries, 0, 3, 1, function (value) {
+            aiNums.appendChild(numberField('重试次数', settings.ai.retries, 0, 3, 1, function (value) {
                 saveProofSettings(function (pr) { pr.ai.retries = value })
             }))
-            body.appendChild(numberField('分批字符数', settings.ai.batchChars, 300, 8000, 100, function (value) {
+            aiNums.appendChild(numberField('分批字符数', settings.ai.batchChars, 300, 8000, 100, function (value) {
                 saveProofSettings(function (pr) { pr.ai.batchChars = value })
                 noteAiSettingsChanged()
             }))
-            body.appendChild(numberField('最大输出（0 为自动）', settings.ai.maxTokens, 0, 32768, 256, function (value) {
+            aiNums.appendChild(numberField('最大输出（0 为自动）', settings.ai.maxTokens, 0, 32768, 256, function (value) {
                 saveProofSettings(function (pr) { pr.ai.maxTokens = value })
             }))
+            body.appendChild(aiNums)
         }))
 
         root.appendChild(makeSection('prompts', '提示词', false, function (body) {
@@ -918,12 +922,13 @@
     function buildModelPicker(provider) {
         const row = el('div', 'pr-field col')
         row.appendChild(el('label', '', '模型'))
-        const inline = el('div', 'pr-inline')
+        const box = el('div', 'pr-model-box')
+        const fieldWrap = el('div', 'pr-model-field')
         const input = el('input', 'pr-input')
         input.id = 'aiModel'
         input.value = provider.model || ''
         input.setAttribute('autocomplete', 'off')
-        const toggle = button('▾', 'pr-btn pr-model-toggle')
+        const toggle = button('▾', 'pr-model-toggle')
         toggle.title = '选择模型'
         const fetchBtn = button('获取模型', 'pr-btn')
         fetchBtn.addEventListener('click', fetchModels)
@@ -985,11 +990,12 @@
         })
         bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
 
-        inline.appendChild(input)
-        inline.appendChild(toggle)
-        inline.appendChild(fetchBtn)
-        row.appendChild(inline)
-        row.appendChild(panel)
+        fieldWrap.appendChild(input)
+        fieldWrap.appendChild(toggle)
+        box.appendChild(fieldWrap)
+        box.appendChild(fetchBtn)
+        box.appendChild(panel)
+        row.appendChild(box)
         state.modelPicker = { providerId: provider.id, setModels: setModels, open: open, close: close }
         return row
     }
@@ -1939,8 +1945,8 @@
             if (empty) {
                 empty.textContent = ''
                 empty.classList.remove('hidden')
-                empty.appendChild(el('div', '', '尚未配置 AI 渠道'))
-                const go = button('去配置', 'pr-btn')
+                empty.appendChild(el('div', 'pr-empty-title', '尚未配置 AI 渠道'))
+                const go = button('去配置', 'pr-btn pr-btn-primary')
                 go.addEventListener('click', function () {
                     state.settingsOpen.ai = true
                     state.settingsFocusAi = true
@@ -2454,6 +2460,10 @@
         if (result) result.classList.toggle('hidden', name !== 'result')
         if (settings) settings.classList.toggle('hidden', name !== 'settings')
         if (chat) chat.classList.toggle('hidden', name !== 'chat')
+        const navChat = $('btnChat')
+        if (navChat) navChat.classList.toggle('active', name === 'chat')
+        const navSettings = $('btnSettings')
+        if (navSettings) navSettings.classList.toggle('active', name === 'settings')
         renderHeader()
         renderAiRow()
         renderBanner()
