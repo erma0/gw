@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#1f5fbf">
 <title>小恐龙公文排版助手 WPS 专版 · WPS 文字加载项</title>
-<meta name="description" content="小恐龙公文排版助手 WPS 专版，基于原项目二次开发：一键排版、多文件汇编排版、多模板、标题分级、公文部件、批量清理、校对与 AI 对话、字体修复与导出。免费开源，支持在线安装。">
+<meta name="description" content="小恐龙公文排版助手 WPS 专版，基于原项目二次开发：一键排版、多文件汇编排版、多模板、标题分级、公文部件、批量清理、校对与 AI 对话、字体修复与导出。免费开源，支持网页离线安装与在线安装。">
 <meta property="og:title" content="小恐龙公文排版助手 WPS 专版 · WPS 文字加载项">
 <meta property="og:description" content="按《党政机关公文格式》把标题、字体字号、版心、红头、页码、批量清理和校对 AI 收进 WPS 顶部一个选项卡。">
 <meta property="og:type" content="website">
@@ -285,7 +285,6 @@
   .pill.warn .dot { animation: pulse 1.3s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .install-desc { margin: 18px 0 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
   .install-main .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
   .msg { min-height: 22px; margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
   .msg.error { color: var(--err); }
@@ -311,7 +310,6 @@
   }
   .step strong { display: block; font-size: 13px; }
   .step p { margin: 2px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-  .install-note { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
 
   .ways {
     display: grid;
@@ -539,7 +537,6 @@
           </div>
           <span id="status" class="pill warn"><span class="dot"></span><span id="statusText">正在检测</span></span>
         </div>
-        <p class="install-desc">推荐「离线安装」：WPS 会把插件下载到本机并登记，重启后直接从本地加载。「在线安装」只登记地址，插件资源从本站加载。</p>
         <div class="actions">
           <button id="installOfflineBtn" class="btn primary" type="button" disabled>离线安装到 WPS</button>
           <button id="installOnlineBtn" class="btn ghost" type="button" disabled>在线安装</button>
@@ -552,12 +549,11 @@
         </noscript>
       </div>
       <div class="install-steps">
-        <div class="step"><span class="num">1</span><div><strong>点「离线安装到 WPS」</strong><p>浏览器提示打开 WPS 时选择允许，在 WPS 弹窗点「信任并安装」。</p></div></div>
+        <div class="step"><span class="num">1</span><div><strong>点击安装</strong><p>浏览器提示打开 WPS 时选择允许，按 WPS 弹窗提示确认。</p></div></div>
         <div class="step"><span class="num">2</span><div><strong>重启并确认</strong><p>完全退出 WPS 后重新打开，首次加载提示点「确定」。</p></div></div>
         <div class="step"><span class="num">3</span><div><strong>开始排版</strong><p>在顶部「公文助手」选项卡使用。</p></div></div>
       </div>
     </div>
-    <p class="install-note">离线安装只需下载一次，之后不依赖本站加载，断网也能用；在线安装首次打开 WPS 时图标可能需要几秒。文档只在本地处理，不会上传。</p>
     <div class="ways">
       <div class="way">
         <strong>网页离线安装</strong>
@@ -826,6 +822,8 @@
   var offlineMetaError = '';
   var busy = false;
   var checking = false;
+  var connecting = false;
+  var serviceUp = false;
   var lastState = '';
   var pollTimer = null;
   var POLL_INTERVAL = 2000;
@@ -875,10 +873,12 @@
   }
 
   function updateButtons() {
-    installOfflineBtn.disabled = busy || !offlineMeta;
-    installOnlineBtn.disabled = busy;
-    uninstallBtn.disabled = busy;
-    retryBtn.disabled = busy;
+    var locked = busy || connecting;
+    installOfflineBtn.disabled = locked || !offlineMeta;
+    installOnlineBtn.disabled = locked;
+    uninstallBtn.disabled = locked;
+    retryBtn.disabled = locked;
+    retryBtn.hidden = serviceUp || busy || connecting;
     if (installed) {
       var offline = itemMode(installedItem) === 'offline';
       if (offline && hasUpdate(installedItem)) {
@@ -944,11 +944,17 @@
   }
 
   async function ensureWps() {
-    if (await probe()) return;
-    openWps();
-    if (!(await waitForProbe(10, 1200))) {
-      throw new Error('未能连接 WPS。请确认已安装 WPS，并在浏览器提示时允许打开。');
+    if (await probe()) {
+      serviceUp = true;
+      return;
     }
+    setMessage('正在连接 WPS…如浏览器提示打开 WPS，请选择允许。');
+    openWps();
+    if (!(await waitForProbe(10, 1000))) {
+      serviceUp = false;
+      throw new Error('未能连接 WPS。请确认已安装 WPS 文字，并在浏览器提示中选择允许；连接成功后页面会自动刷新。');
+    }
+    serviceUp = true;
   }
 
   function payload(cmd, mode) {
@@ -1017,9 +1023,15 @@
   }
 
   async function loadOfflineMeta() {
+    var timer = null;
     try {
       if (typeof fetch !== 'function') throw new Error('浏览器不支持 fetch');
-      var res = await fetch(OFFLINE_META_URL, { cache: 'no-store' });
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      if (controller) timer = setTimeout(function () { controller.abort(); }, 5000);
+      var res = await fetch(OFFLINE_META_URL, {
+        cache: 'no-store',
+        signal: controller ? controller.signal : undefined
+      });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var data = await res.json();
       if (!data || !data.version || !data.file) throw new Error('数据不完整');
@@ -1031,6 +1043,8 @@
     } catch (error) {
       offlineMeta = null;
       offlineMetaError = '离线安装信息加载失败，请刷新页面重试';
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     updateButtons();
   }
@@ -1046,12 +1060,12 @@
       } else {
         setStatus('ok', offline ? '已安装（离线）' : '已安装（在线）');
         setMessage(offline
-          ? '已安装离线版' + (current ? ' v' + current : '') + '。重启 WPS 后生效，插件资源直接从本机加载。'
-          : '已安装在线版。重启 WPS 后生效，插件资源从本站加载。');
+          ? '已安装离线版' + (current ? ' v' + current : '') + '，插件从本机加载。'
+          : '已安装在线版，插件资源从本站加载。');
       }
     } else {
       setStatus('warn', '未安装');
-      setMessage(offlineMetaError || '');
+      setMessage(offlineMetaError || '尚未安装，推荐离线安装。', !!offlineMetaError);
     }
     updateButtons();
   }
@@ -1064,9 +1078,11 @@
   async function refresh(options) {
     options = options || {};
     var silent = !!options.silent;
+    var launch = !!options.launch;
     if (busy || checking) return false;
     checking = true;
     if (!silent) {
+      connecting = true;
       setStatus('warn', '正在检测');
       setMessage('');
       updateButtons();
@@ -1074,23 +1090,30 @@
 
     try {
       var up = await probe();
-      if (!up && !silent) {
+      if (busy) return false;
+      serviceUp = up;
+      if (!up && launch) {
         setStatus('warn', '正在连接');
         setMessage('正在连接 WPS…如浏览器提示打开 WPS，请选择允许。');
         openWps();
         up = await waitForProbe(8, 1000);
+        if (busy) return false;
+        serviceUp = up;
       }
       if (!up) {
         installed = false;
         installedItem = null;
         if (!silent || lastState !== 'down') {
           lastState = 'down';
-          setStatus('warn', 'WPS 未运行');
-          setMessage('未检测到 WPS。请打开 WPS 文字后点「重新检测」；如浏览器提示允许打开，请点允许。');
+          setStatus('warn', '未连接');
+          setMessage(launch
+            ? '未能连接 WPS。请确认已安装 WPS 文字，并在浏览器提示中选择允许；连接成功后页面会自动刷新。'
+            : '未检测到 WPS 本地服务，点击安装会自动连接。');
         }
         return true;
       }
       var list = await fetchAddons();
+      if (busy) return false;
       var item = findInstalled(list);
       installed = !!item && item.enable !== 'false';
       installedItem = installed ? item : null;
@@ -1101,6 +1124,7 @@
       }
       return true;
     } catch (error) {
+      if (busy) return false;
       installed = false;
       installedItem = null;
       if (!silent || lastState !== 'error') {
@@ -1111,6 +1135,7 @@
       return false;
     } finally {
       checking = false;
+      connecting = false;
       updateButtons();
     }
   }
@@ -1130,7 +1155,7 @@
   }
 
   async function run(cmd, mode) {
-    if (busy) return;
+    if (busy || connecting) return;
     if (cmd === 'enable' && mode === 'offline' && !offlineMeta) {
       setMessage(offlineMetaError || '离线安装信息未加载，请刷新页面重试。', true);
       return;
@@ -1231,7 +1256,7 @@
     if (confirm('确定要卸载小恐龙公文排版助手 WPS 专版吗？')) run('disable');
   });
   retryBtn.addEventListener('click', function () {
-    refresh().then(function () { schedulePoll(POLL_INTERVAL); });
+    refresh({ launch: true }).then(function () { schedulePoll(POLL_INTERVAL); });
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
@@ -1246,8 +1271,9 @@
   });
 
   loadLatestRelease();
+  updateButtons();
   loadOfflineMeta().then(function () {
-    return refresh();
+    return refresh({ silent: true });
   }).then(function () {
     schedulePoll(POLL_INTERVAL);
   });
