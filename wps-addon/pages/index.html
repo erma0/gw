@@ -744,6 +744,10 @@
         <p>确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许；页面会自动检测，WPS 启动后自动刷新。检测的是 WPS 本机加载项服务，用来读取是否已安装和版本号，不判断 WPS 窗口是否打开，所以直接点安装同样可以。推荐使用 Edge 或 Chrome，仍失败请下载 exe / zip 安装包直接安装。</p>
       </details>
       <details>
+        <summary>浏览器提示「访问本地网络」？</summary>
+        <p>这是 Chrome / Edge 的本地网络权限，网页安装要靠它连接本机的 WPS 服务，请选择允许。误点拒绝后，点地址栏左侧的图标，在权限里把「本地网络」改为允许，页面会自动刷新。</p>
+      </details>
+      <details>
         <summary>这个项目和原版是什么关系？</summary>
         <p>本项目是 <a href="https://github.com/xkonglong/gw" target="_blank" rel="noopener">小恐龙公文排版助手</a> 的二次开发版，用 WPS JSAPI 重写为 WPS 专版，非原项目官方发布。</p>
       </details>
@@ -825,10 +829,15 @@
   var serviceUp = false;
   var failed = false;
   var launched = false;
+  var seenUp = false;
+  var access = '';
   var lastState = '';
   var activeCheck = null;
   var pollTimer = null;
   var POLL_INTERVAL = 2000;
+  var DENIED_TEXT = '浏览器禁止了本站访问本机网络，页面读不到 WPS 状态。请在提示里选择允许，或点地址栏左侧的图标，把「本地网络」改为允许，页面会自动刷新。';
+  var PROMPT_TEXT = '请在浏览器提示访问本地网络时选择允许，页面随后会自动读取 WPS 状态；也可以直接点安装。';
+  var DOWN_TEXT = '未检测到 WPS 本地服务。浏览器提示打开 WPS 时请选择允许，或直接点击安装。';
 
   function setStatus(kind, text) {
     statusEl.className = 'pill ' + kind;
@@ -925,13 +934,28 @@
   }
 
   function openWps() {
+    launched = true;
     window.location.href = 'ksoWPSCloudSvr://start=RelayHttpServer';
   }
 
-  // 页面加载时服务不可达才尝试一次；浏览器弹窗由用户决定是否允许
-  function tryLaunch() {
-    if (launched) return;
-    launched = true;
+  // Chrome / Edge 的本地网络权限：granted / denied / prompt；其他浏览器返回空
+  async function readAccess() {
+    if (!navigator.permissions || !navigator.permissions.query) return '';
+    var names = ['loopback-network', 'local-network-access'];
+    for (var i = 0; i < names.length; i++) {
+      try {
+        var res = await navigator.permissions.query({ name: names[i] });
+        if (res && res.state) return res.state;
+      } catch (error) {
+        // 浏览器不认识这个权限名，试下一个
+      }
+    }
+    return '';
+  }
+
+  // 读到状态之前、服务不可达时尝试一次协议拉起；权限被拒或还在等用户决定时先不弹，浏览器弹窗由用户决定是否允许
+  function maybeLaunch() {
+    if (launched || seenUp || serviceUp || access === 'denied' || access === 'prompt') return;
     openWps();
   }
 
@@ -957,7 +981,13 @@
       serviceUp = true;
       return;
     }
-    setMessage('正在连接 WPS…如浏览器提示打开 WPS，请选择允许。');
+    access = await readAccess();
+    if (access === 'denied') {
+      serviceUp = false;
+      lastState = 'denied';
+      throw new Error(DENIED_TEXT);
+    }
+    setMessage('正在连接 WPS…浏览器提示访问本地网络或打开 WPS 时，请选择允许。');
     openWps();
     if (!(await waitForProbe(10, 1000))) {
       serviceUp = false;
@@ -1117,15 +1147,24 @@
       if (!up) {
         installed = false;
         installedItem = null;
-        if (!silent || lastState !== 'down') {
-          lastState = 'down';
-          setStatus('warn', '未连接');
-          setMessage('未检测到 WPS 本地服务。浏览器提示打开 WPS 时请选择允许，或直接点击安装。');
+        access = await readAccess();
+        if (busy) return false;
+        var downKey = access === 'denied' ? 'denied' : 'down:' + access;
+        if (!silent || lastState !== downKey) {
+          lastState = downKey;
+          if (access === 'denied') {
+            setStatus('err', '权限被拒');
+            setMessage(DENIED_TEXT, true);
+          } else {
+            setStatus('warn', '未连接');
+            setMessage(access === 'prompt' ? PROMPT_TEXT : DOWN_TEXT);
+          }
         }
         return true;
       }
       var list = await fetchAddons();
       if (busy) return false;
+      seenUp = true;
       var item = findInstalled(list);
       installed = !!item && item.enable !== 'false';
       installedItem = installed ? item : null;
@@ -1159,6 +1198,7 @@
     pollTimer = setTimeout(function () {
       pollTimer = null;
       refresh({ silent: true }).then(function () {
+        maybeLaunch();
         schedulePoll(POLL_INTERVAL);
       }, function () {
         schedulePoll(POLL_INTERVAL);
@@ -1289,7 +1329,7 @@
   loadOfflineMeta().then(function () {
     return refresh({ silent: true });
   }).then(function () {
-    if (!serviceUp) tryLaunch();
+    maybeLaunch();
     schedulePoll(POLL_INTERVAL);
   });
 })();
