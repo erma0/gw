@@ -21,6 +21,22 @@
         stale: '已失效'
     }
     const TYPE_ORDER = ['typo', 'punct', 'format', 'spacing', 'ai']
+    const CHAT_REASONING_OPTIONS = [
+        { value: 'auto', label: '自动', desc: '不额外指定，由模型默认决定' },
+        { value: 'low', label: '轻', desc: '快速响应，适合简单问答' },
+        { value: 'medium', label: '高', desc: '平衡速度和推理深度' },
+        { value: 'high', label: '极高', desc: '深度推理，耗时和消耗更高' }
+    ]
+    const CHAT_REASONING_LABELS = {
+        auto: '自动',
+        low: '轻',
+        medium: '高',
+        high: '极高'
+    }
+
+    let floatingMenu = null
+    let floatingCleanup = null
+    let floatingAnchor = null
 
     const state = {
         docKey: '',
@@ -298,6 +314,161 @@
             return
         }
         fallback()
+    }
+
+    function chatContextOptions() {
+        return ['compact', 'standard', 'large'].map(function (value) {
+            const preset = PR.getChatContextLimits(value)
+            return {
+                value: value,
+                label: preset.label,
+                desc: '保留最近 ' + preset.maxRounds + ' 轮，最多 ' + preset.maxChars + ' 字'
+            }
+        })
+    }
+
+    function normalizedChatOptions() {
+        const chat = readSettings().chat || {}
+        const presets = PR.CHAT_CONTEXT_PRESETS || {}
+        const context = Object.prototype.hasOwnProperty.call(presets, chat.context) ? chat.context : 'standard'
+        const reasoning = Object.prototype.hasOwnProperty.call(CHAT_REASONING_LABELS, chat.reasoning) ? chat.reasoning : 'auto'
+        return {
+            context: context,
+            contextLabel: PR.getChatContextLimits(context).label,
+            reasoning: reasoning,
+            reasoningLabel: CHAT_REASONING_LABELS[reasoning]
+        }
+    }
+
+    function renderChatOptionLabels() {
+        const opt = normalizedChatOptions()
+        const contextValue = $('chatContextValue')
+        const reasoningValue = $('chatReasoningValue')
+        if (contextValue) contextValue.textContent = opt.contextLabel
+        if (reasoningValue) reasoningValue.textContent = opt.reasoningLabel
+    }
+
+    function closeChatFloating() {
+        if (floatingCleanup) {
+            try { floatingCleanup() } catch (e) { }
+            floatingCleanup = null
+        }
+        if (floatingMenu && floatingMenu.parentNode) floatingMenu.parentNode.removeChild(floatingMenu)
+        floatingMenu = null
+        if (floatingAnchor) {
+            floatingAnchor.setAttribute('aria-expanded', 'false')
+            floatingAnchor = null
+        }
+    }
+
+    function mountChatFloating(menu, position) {
+        closeChatFloating()
+        document.body.appendChild(menu)
+        floatingMenu = menu
+        const rect = menu.getBoundingClientRect()
+        const viewportW = global.innerWidth || document.documentElement.clientWidth || 400
+        const viewportH = global.innerHeight || document.documentElement.clientHeight || 600
+        const pos = position(rect, viewportW, viewportH) || { left: 8, top: 8 }
+        menu.style.left = Math.max(8, Math.min(pos.left, viewportW - rect.width - 8)) + 'px'
+        menu.style.top = Math.max(8, Math.min(pos.top, viewportH - rect.height - 8)) + 'px'
+        const onOutside = function (event) {
+            if (menu.contains(event.target)) return
+            if (floatingAnchor && floatingAnchor.contains(event.target)) return
+            closeChatFloating()
+        }
+        const onKey = function (event) {
+            if (event.key !== 'Escape' && event.keyCode !== 27) return
+            closeChatFloating()
+            event.preventDefault()
+            event.stopPropagation()
+        }
+        const onViewportChange = function () { closeChatFloating() }
+        document.addEventListener('mousedown', onOutside, true)
+        document.addEventListener('keydown', onKey, true)
+        global.addEventListener('resize', onViewportChange)
+        global.addEventListener('scroll', onViewportChange, true)
+        floatingCleanup = function () {
+            document.removeEventListener('mousedown', onOutside, true)
+            document.removeEventListener('keydown', onKey, true)
+            global.removeEventListener('resize', onViewportChange)
+            global.removeEventListener('scroll', onViewportChange, true)
+        }
+    }
+
+    function openChatOptionMenu(anchor, options, current, onPick, note) {
+        const menu = el('div', 'pr-chat-menu')
+        menu.setAttribute('role', 'menu')
+        options.forEach(function (option) {
+            const item = el('button', 'pr-chat-menu-item' + (option.value === current ? ' selected' : ''))
+            item.type = 'button'
+            item.setAttribute('role', 'menuitemradio')
+            item.setAttribute('aria-checked', option.value === current ? 'true' : 'false')
+            const main = el('span', 'pr-chat-menu-main')
+            main.appendChild(el('span', 'pr-chat-menu-label', option.label))
+            if (option.value === current) main.appendChild(el('span', 'pr-chat-menu-check'))
+            item.appendChild(main)
+            if (option.desc) item.appendChild(el('span', 'pr-chat-menu-desc', option.desc))
+            item.addEventListener('click', function (event) {
+                event.preventDefault()
+                event.stopPropagation()
+                closeChatFloating()
+                onPick(option.value)
+            })
+            menu.appendChild(item)
+        })
+        if (note) menu.appendChild(el('div', 'pr-chat-menu-note', note))
+        mountChatFloating(menu, function (rect, viewportW) {
+            const box = anchor.getBoundingClientRect()
+            const left = Math.min(Math.max(8, box.left), Math.max(8, viewportW - rect.width - 8))
+            let top = box.top - rect.height - 6
+            if (top < 8) top = box.bottom + 6
+            return { left: left, top: top }
+        })
+        floatingAnchor = anchor
+        anchor.setAttribute('aria-expanded', 'true')
+    }
+
+    function openChatCopyMenu(event, bubble) {
+        let selected = ''
+        try {
+            const selection = global.getSelection ? global.getSelection() : null
+            if (selection && String(selection).trim()) {
+                const anchorNode = selection.anchorNode
+                const focusNode = selection.focusNode
+                if (anchorNode && focusNode && bubble.contains(anchorNode) && bubble.contains(focusNode)) {
+                    selected = String(selection).trim()
+                }
+            }
+        } catch (e) { selected = '' }
+        const index = Number(bubble.getAttribute('data-msg-index'))
+        const message = state.chat.messages[index]
+        const whole = message ? String(message.content || '') : ''
+        const items = []
+        if (selected) items.push({ label: '复制选中文字', text: selected })
+        if (whole) items.push({ label: selected ? '复制整条消息' : '复制这条消息', text: whole })
+        if (!items.length) return
+        event.preventDefault()
+        const menu = el('div', 'pr-context-menu')
+        menu.setAttribute('role', 'menu')
+        items.forEach(function (item) {
+            const buttonNode = el('button', 'pr-context-item', item.label)
+            buttonNode.type = 'button'
+            buttonNode.setAttribute('role', 'menuitem')
+            buttonNode.addEventListener('click', function (clickEvent) {
+                clickEvent.preventDefault()
+                clickEvent.stopPropagation()
+                closeChatFloating()
+                copyText(item.text)
+            })
+            menu.appendChild(buttonNode)
+        })
+        mountChatFloating(menu, function (rect, viewportW, viewportH) {
+            let left = event.clientX
+            let top = event.clientY
+            if (left + rect.width > viewportW - 8) left = viewportW - rect.width - 8
+            if (top + rect.height > viewportH - 8) top = viewportH - rect.height - 8
+            return { left: left, top: top }
+        })
     }
 
     function parseQuery() {
@@ -1879,6 +2050,8 @@
         const toolbar = $('chatToolbar')
         const clear = $('btnClearChat')
         if (!messages) return
+        closeChatFloating()
+        renderChatOptionLabels()
         const configured = aiConfigured()
         messages.textContent = ''
         if (composer) composer.classList.toggle('hidden', !configured)
@@ -1920,11 +2093,14 @@
         if (send) {
             send.disabled = state.chat.sending
             send.textContent = state.chat.sending ? '处理中…' : '发送'
+            send.title = state.chat.sending ? '正在请求，可点停止取消' : 'Ctrl+Enter 发送'
         }
         const stop = $('btnChatStop')
         if (stop) stop.classList.toggle('hidden', !state.chat.sending)
-        const hint = $('chatHint')
-        if (hint) hint.textContent = state.chat.sending ? '正在请求，可点停止取消' : 'Ctrl+Enter 发送'
+        const contextButton = $('btnChatContext')
+        if (contextButton) contextButton.disabled = state.chat.sending
+        const reasoningButton = $('btnChatReasoning')
+        if (reasoningButton) reasoningButton.disabled = state.chat.sending
         const rewrite = $('btnRewriteSelection')
         if (rewrite) rewrite.disabled = state.chat.sending
         if (clear) clear.disabled = state.chat.sending
@@ -1933,6 +2109,7 @@
 
     function buildChatMessage(message, index) {
         const bubble = el('div', 'pr-msg ' + (message.role === 'user' ? 'user' : 'assistant'))
+        bubble.setAttribute('data-msg-index', String(index))
         bubble.textContent = message.content || (message.pending ? '正在生成…' : '')
         if (message.rewriteEdits && message.rewriteEdits.length) {
             const list = el('div', 'pr-preview-list')
@@ -2080,7 +2257,12 @@
             if (!content) continue
             history.push({ role: message.role, content: content })
         }
-        const trimmed = PR.trimChatHistory(history, { maxRounds: 6, maxChars: 4000 })
+        const chatOptions = normalizedChatOptions()
+        const contextLimits = PR.getChatContextLimits(chatOptions.context)
+        const trimmed = PR.trimChatHistory(history, {
+            maxRounds: contextLimits.maxRounds,
+            maxChars: contextLimits.maxChars
+        })
         const system = PR.renderPrompt(ai.prompts && ai.prompts.chat, PR.DEFAULT_PROMPTS.chat, {})
         const controller = makeAbortController()
         state.chat.abort = controller
@@ -2091,6 +2273,7 @@
             const result = await Ai.chat(provider, ai, {
                 messages: trimmed,
                 system: system,
+                reasoningEffort: chatOptions.reasoning,
                 signal: controller.signal,
                 expectText: true
             })
@@ -2275,6 +2458,7 @@
                 instruction: instruction,
                 aiSettings: ai,
                 provider: provider,
+                reasoningEffort: normalizedChatOptions().reasoning,
                 signal: controller.signal,
                 onProgress: function (progress) {
                     if (runId !== state.chat.runId) return
@@ -2367,6 +2551,49 @@
                     message.status = '已取消改写'
                     renderChat()
                 }
+            })
+            messages.addEventListener('contextmenu', function (event) {
+                const bubble = event.target.closest('.pr-msg')
+                if (!bubble || event.target.closest('button, a, input, textarea, select')) return
+                openChatCopyMenu(event, bubble)
+            })
+        }
+        const contextButton = $('btnChatContext')
+        if (contextButton) {
+            contextButton.addEventListener('click', function (event) {
+                event.preventDefault()
+                event.stopPropagation()
+                if (floatingAnchor === contextButton) {
+                    closeChatFloating()
+                    return
+                }
+                const opt = normalizedChatOptions()
+                openChatOptionMenu(contextButton, chatContextOptions(), opt.context, function (value) {
+                    saveProofSettings(function (pr) {
+                        if (!pr.chat) pr.chat = {}
+                        pr.chat.context = value
+                    })
+                    renderChatOptionLabels()
+                })
+            })
+        }
+        const reasoningButton = $('btnChatReasoning')
+        if (reasoningButton) {
+            reasoningButton.addEventListener('click', function (event) {
+                event.preventDefault()
+                event.stopPropagation()
+                if (floatingAnchor === reasoningButton) {
+                    closeChatFloating()
+                    return
+                }
+                const opt = normalizedChatOptions()
+                openChatOptionMenu(reasoningButton, CHAT_REASONING_OPTIONS, opt.reasoning, function (value) {
+                    saveProofSettings(function (pr) {
+                        if (!pr.chat) pr.chat = {}
+                        pr.chat.reasoning = value
+                    })
+                    renderChatOptionLabels()
+                }, '仅部分模型支持，不支持时请切回自动')
             })
         }
         const send = $('btnChatSend')
@@ -2569,6 +2796,7 @@
     }
 
     function cleanup() {
+        closeChatFloating()
         unbindWpsEvents()
         stopSelectionTimer()
         if (state.dialogTimer) {

@@ -37,6 +37,22 @@ test('自定义下拉：全局样式统一隐藏原生 select 并提供浮层样
     assert.match(css, /\.ui-select-option\s*\{/)
 })
 
+test('校对对话：输入区提供上下文与思考强度，消息支持右键复制', () => {
+    const html = read('ui/proofread.html')
+    const css = read('ui/proofread.css')
+    const script = read('ui/proofread.js')
+    assert.match(html, /id="btnChatContext"/)
+    assert.match(html, /id="btnChatReasoning"/)
+    assert.match(html, /id="chatContextValue"/)
+    assert.match(html, /id="chatReasoningValue"/)
+    assert.equal(html.indexOf('chatHint'), -1)
+    assert.match(css, /user-select:\s*text/)
+    assert.match(css, /\.pr-context-menu/)
+    assert.match(script, /openChatCopyMenu/)
+    assert.match(script, /reasoningEffort:\s*chatOptions\.reasoning/)
+    assert.match(script, /getChatContextLimits/)
+})
+
 test('汇编收尾区：自动生成目录开关与一键排版使用独立卡片样式', () => {
     const html = read('ui/compile.html')
     const css = read('ui/compile.css')

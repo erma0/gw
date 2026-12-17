@@ -154,10 +154,19 @@
         return headers
     }
 
+    const REASONING_BUDGETS = { low: 1024, medium: 2048, high: 4096 }
+
+    function normalizeReasoningEffort(value) {
+        const key = String(value == null ? '' : value).trim().toLowerCase()
+        return Object.prototype.hasOwnProperty.call(REASONING_BUDGETS, key) ? key : ''
+    }
+
     function buildRequest(provider, aiSettings, options) {
         const opts = options || {}
         const settings = aiSettings || {}
         const messages = Array.isArray(opts.messages) ? opts.messages.slice() : []
+        const reasoningEffort = normalizeReasoningEffort(opts.reasoningEffort != null
+            ? opts.reasoningEffort : settings.reasoningEffort)
         const temperature = opts.temperature != null ? opts.temperature
             : (provider.temperature != null ? provider.temperature
                 : (settings.temperature != null ? settings.temperature : 0))
@@ -180,7 +189,13 @@
             }
             if (opts.system) body.instructions = opts.system
             if (maxTokens > 0) body.max_output_tokens = maxTokens
-            body.temperature = temperature
+            if (reasoningEffort) {
+                body.reasoning = { effort: reasoningEffort }
+                const room = 1024 + REASONING_BUDGETS[reasoningEffort]
+                body.max_output_tokens = Math.max(Number(body.max_output_tokens) || 0, room)
+            } else {
+                body.temperature = temperature
+            }
         } else if (provider.protocol === 'anthropic') {
             path = '/messages'
             const chatMessages = messages.filter(function (message) {
@@ -194,7 +209,13 @@
                 messages: chatMessages
             }
             if (opts.system) body.system = opts.system
-            body.temperature = temperature
+            if (reasoningEffort) {
+                const budget = REASONING_BUDGETS[reasoningEffort]
+                body.thinking = { type: 'enabled', budget_tokens: budget }
+                body.max_tokens = Math.max(1, body.max_tokens) + budget
+            } else {
+                body.temperature = temperature
+            }
         } else {
             path = '/chat/completions'
             const chatMessages = []
@@ -204,9 +225,10 @@
             }
             body = {
                 model: provider.model,
-                messages: chatMessages,
-                temperature: temperature
+                messages: chatMessages
             }
+            if (reasoningEffort) body.reasoning_effort = reasoningEffort
+            else body.temperature = temperature
             if (maxTokens > 0) body.max_tokens = maxTokens
         }
         const bodies = [settings.extraBody, provider.extraBody]
@@ -673,6 +695,7 @@
         PRESETS: PRESETS,
         PROTOCOLS: PROTOCOLS,
         setTransport: setTransport,
+        normalizeReasoningEffort: normalizeReasoningEffort,
         normalizeBaseUrl: normalizeBaseUrl,
         normalizeProvider: normalizeProvider,
         resolveProviders: resolveProviders,

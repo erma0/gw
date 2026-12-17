@@ -77,7 +77,9 @@
                 applyMode: 'direct',
                 preview: true,
                 maxParagraphs: 30,
-                maxChars: 3000
+                maxChars: 3000,
+                context: 'standard',
+                reasoning: 'auto'
             }
         },
         seal: {

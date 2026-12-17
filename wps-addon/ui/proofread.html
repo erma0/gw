@@ -76,10 +76,21 @@
                 <div class="pr-composer-box">
                     <textarea id="chatInput" rows="3" placeholder="输入问题或改写要求"></textarea>
                     <div class="pr-chat-actions">
-                        <span id="chatHint" class="pr-muted">Ctrl+Enter 发送</span>
+                        <div class="pr-chat-tools">
+                            <button id="btnChatContext" class="pr-chat-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="对话上下文范围">
+                                <span class="pr-chat-chip-label">上下文</span>
+                                <span id="chatContextValue" class="pr-chat-chip-value">标准</span>
+                                <span class="pr-chat-chip-arrow" aria-hidden="true"></span>
+                            </button>
+                            <button id="btnChatReasoning" class="pr-chat-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="对话与改写的思考强度">
+                                <span class="pr-chat-chip-label">思考</span>
+                                <span id="chatReasoningValue" class="pr-chat-chip-value">自动</span>
+                                <span class="pr-chat-chip-arrow" aria-hidden="true"></span>
+                            </button>
+                        </div>
                         <span class="pr-chat-buttons">
                             <button id="btnChatStop" class="pr-text-btn hidden" type="button">停止</button>
-                            <button id="btnChatSend" class="pr-btn pr-btn-primary" type="button">发送</button>
+                            <button id="btnChatSend" class="pr-btn pr-btn-primary" type="button" title="Ctrl+Enter 发送">发送</button>
                         </span>
                     </div>
                 </div>

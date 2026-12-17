@@ -615,7 +615,8 @@
                 const requestOptions = {
                     messages: [{ role: 'user', content: prompt }],
                     signal: opts.signal,
-                    expectText: true
+                    expectText: true,
+                    reasoningEffort: opts.reasoningEffort
                 }
                 if (item.maxTokens) requestOptions.maxTokens = item.maxTokens
                 response = await global.GwAi.chat(provider, aiSettings, requestOptions)
@@ -691,30 +692,43 @@
         return result
     }
 
+    const CHAT_CONTEXT_PRESETS = {
+        compact: { label: '精简', maxRounds: 3, maxChars: 2000 },
+        standard: { label: '标准', maxRounds: 6, maxChars: 4000 },
+        large: { label: '更大', maxRounds: 12, maxChars: 12000 }
+    }
+
+    function getChatContextLimits(level) {
+        return CHAT_CONTEXT_PRESETS[level] || CHAT_CONTEXT_PRESETS.standard
+    }
+
     function trimChatHistory(history, options) {
         const opts = options || {}
-        const maxRounds = Number(opts.maxRounds) || 6
-        const maxChars = Number(opts.maxChars) || 4000
+        const maxRounds = Math.max(1, Number(opts.maxRounds) || 6)
+        const maxChars = Math.max(1, Number(opts.maxChars) || 4000)
         const list = Array.isArray(history) ? history.slice() : []
         if (!list.length) return []
         const current = list[list.length - 1]
         const result = [current]
         let chars = String(current && current.content || '').length
-        let rounds = 0
-        for (let i = list.length - 2; i >= 0; i--) {
-            const item = list[i]
-            const length = String(item && item.content || '').length
-            const isUser = item && item.role === 'user'
-            const nextRounds = rounds + (isUser ? 1 : 0)
-            if (nextRounds > maxRounds) break
-            if (chars + length > maxChars && result.length > 1) break
-            if (chars + length > maxChars && result.length === 1) {
-                if (isUser) break
-                continue
+        let rounds = 1
+        let index = list.length - 2
+        while (index >= 0 && rounds < maxRounds) {
+            const item = list[index]
+            let group = [item]
+            index--
+            if (item && item.role === 'assistant' && index >= 0 && list[index] && list[index].role === 'user') {
+                group = [list[index], item]
+                index--
             }
-            result.unshift(item)
-            chars += length
-            if (isUser) rounds = nextRounds
+            let groupChars = 0
+            for (let i = 0; i < group.length; i++) {
+                groupChars += String(group[i] && group[i].content || '').length
+            }
+            if (chars + groupChars > maxChars) break
+            result.unshift.apply(result, group)
+            chars += groupChars
+            rounds++
         }
         return result
     }
@@ -1482,6 +1496,8 @@
         getAiProvider: getAiProvider,
         isAiConfigured: isAiConfigured,
         runAi: runAi,
+        CHAT_CONTEXT_PRESETS: CHAT_CONTEXT_PRESETS,
+        getChatContextLimits: getChatContextLimits,
         trimChatHistory: trimChatHistory,
         locateIssue: locateIssue,
         applyIssues: applyIssues,

@@ -124,6 +124,54 @@ test('AI：Responses 协议读取 output_text 与 message 内容', async () => {
     assert.equal(result.finish, 'stop')
 })
 
+test('AI：思考强度按协议写入请求，自动档不改变原有参数', () => {
+    const ai = loadAi()
+    const chat = chatProvider(ai)
+    const messages = [{ role: 'user', content: '你好' }]
+    const chatBody = ai.buildRequest(chat, { temperature: 0, maxTokens: 1000 }, {
+        messages: messages,
+        reasoningEffort: 'medium'
+    }).body
+    assert.equal(chatBody.reasoning_effort, 'medium')
+    assert.equal('temperature' in chatBody, false)
+    assert.equal(ai.buildRequest(chat, { temperature: 0, maxTokens: 1000 }, {
+        messages: messages,
+        reasoningEffort: 'auto'
+    }).body.temperature, 0)
+
+    const responses = ai.normalizeProvider({
+        id: 'openai',
+        protocol: 'openai-responses',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-5',
+        apiKey: 'key-o'
+    })
+    const responsesBody = ai.buildRequest(responses, { maxTokens: 2048 }, {
+        messages: messages,
+        reasoningEffort: 'high'
+    }).body
+    assert.equal(responsesBody.reasoning.effort, 'high')
+    assert.equal(responsesBody.max_output_tokens, 5120)
+    assert.equal('temperature' in responsesBody, false)
+
+    const anthropic = ai.normalizeProvider({
+        id: 'anthropic',
+        protocol: 'anthropic',
+        baseUrl: 'https://api.anthropic.com/v1',
+        model: 'claude-sonnet-4-5',
+        apiKey: 'key-a'
+    })
+    const anthropicBody = ai.buildRequest(anthropic, { maxTokens: 2048 }, {
+        messages: messages,
+        reasoningEffort: 'medium'
+    }).body
+    assert.equal(anthropicBody.thinking.type, 'enabled')
+    assert.equal(anthropicBody.thinking.budget_tokens, 2048)
+    assert.equal(anthropicBody.max_tokens, 4096)
+    assert.equal('temperature' in anthropicBody, false)
+    assert.equal(ai.normalizeReasoningEffort('unknown'), '')
+})
+
 test('AI：服务端错误重试一次后成功', async () => {
     const ai = loadAi()
     const provider = chatProvider(ai)

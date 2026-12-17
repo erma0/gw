@@ -555,6 +555,49 @@ test('reconcile：applied 归档随段落增删重映射，找不到新段号时
     assert.equal(dropped.issues.filter(i => i.id === 'applied-2').length, 0)
 })
 
+test('对话：上下文档位限制历史长度，未知档位回退标准', () => {
+    const loaded = loadCommands(createFakeDoc(['正文']))
+    const commands = loaded.commands
+    assert.equal(commands.getChatContextLimits('compact').maxRounds, 3)
+    assert.equal(commands.getChatContextLimits('compact').maxChars, 2000)
+    assert.equal(commands.getChatContextLimits('large').maxRounds, 12)
+    assert.equal(commands.getChatContextLimits('large').maxChars, 12000)
+    assert.equal(commands.getChatContextLimits('unknown').label, '标准')
+
+    const history = []
+    for (let i = 1; i <= 5; i++) {
+        history.push({ role: 'user', content: 'u' + i })
+        if (i < 5) history.push({ role: 'assistant', content: 'a' + i })
+    }
+    const trimmed = commands.trimChatHistory(history, commands.getChatContextLimits('compact'))
+    assert.equal(trimmed[0].content, 'u3')
+    assert.equal(trimmed[trimmed.length - 1].content, 'u5')
+    assert.equal(trimmed.some(item => item.content === 'u1'), false)
+})
+
+test('AI：runAi 透传思考强度给模型请求', async () => {
+    const doc = createFakeDoc(['这是测试'])
+    const loaded = loadCommands(doc)
+    const proof = loaded.proof
+    const ai = loaded.ai
+    let captured = null
+    ai.chat = async function (provider, settings, options) {
+        captured = options
+        return {
+            text: JSON.stringify({ items: [{ id: 'p1', fixed: '这是重要测试', reason: '补词' }] }),
+            finish: 'stop',
+            usage: { input: 0, output: 0 }
+        }
+    }
+    await loaded.commands.runAi([proofParagraph(proof, 1, '这是测试')], {
+        mode: 'proofread',
+        aiSettings: { batchChars: 1500, maxTokens: 2000 },
+        provider: aiChatProvider(ai),
+        reasoningEffort: 'high'
+    })
+    assert.equal(captured.reasoningEffort, 'high')
+})
+
 test('AI 截断：放大 max_tokens 重试后成功；id 兼容 p12 与 12', async () => {
     const doc = createFakeDoc(['这是测试'])
     const loaded = loadCommands(doc)
