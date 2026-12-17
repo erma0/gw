@@ -168,7 +168,7 @@
 
                 <group id="grpProof" label="校对">
                     <separator id="sepGroupProof" />
-                    <button id="btnProofread" label="校对" getImage="GetImage" onAction="OnAction" screentip="在右侧打开校对面板" supertip="检查错别字、标点、格式和文字规范；存在选区时默认只校对选区。" />
+                    <button id="btnProofread" label="校对" getImage="GetImage" onAction="OnAction" screentip="在右侧打开校对面板" supertip="检查全文的错别字、标点、格式和文字规范。" />
                     <button id="btnAiChat" label="AI 对话" getImage="GetImage" onAction="OnAction" screentip="在右侧打开 AI 对话" supertip="就文档内容提问、改写选区或插入文本，需先配置 AI 渠道。" />
                     <dialogBoxLauncher>
                         <button id="btnProofSettings" onAction="OnAction" screentip="校对设置" supertip="设置校对类别、AI 渠道与提示词、对话写入方式。" />

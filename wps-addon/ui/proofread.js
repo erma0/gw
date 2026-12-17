@@ -28,7 +28,6 @@
         paragraphs: [],
         issues: [],
         fingerprint: '',
-        scope: 'all',
         view: 'result',
         statusTab: 'open',
         typeFilter: 'all',
@@ -36,7 +35,6 @@
         loading: false,
         applying: false,
         autoUpdate: true,
-        selectionDirty: false,
         hidden: false,
         lastExtractAt: 0,
         lastApplyAt: 0,
@@ -286,13 +284,6 @@
         return result
     }
 
-    function filterScope(all, scope, selectionSet) {
-        if (scope !== 'selection') return all.slice()
-        return all.filter(function (item) {
-            return !!(selectionSet && selectionSet[item.para])
-        })
-    }
-
     function scopeSelectionSet() {
         try { return PR.getSelectionParaSet() } catch (e) { return null }
     }
@@ -313,17 +304,16 @@
         const meta = state.meta || {}
         let name = ''
         try { name = GwApi.getDocumentBaseName() || '' } catch (e) { name = '' }
-        const scope = state.scope === 'selection' ? '选区' : '全文'
         const count = state.paragraphs.length
-        return (name ? name + ' · ' : '') + scope + ' · ' + count + ' 段' +
+        return (name ? name + ' · ' : '') + count + ' 段' +
             (meta.protected ? ' · 受保护' : '')
     }
 
     function renderHeader() {
         const node = $('docMeta')
-        if (node) node.textContent = state.docKey ? docMetaText() : '未打开文档'
-        const scope = $('scopeSelect')
-        if (scope) scope.value = state.scope
+        if (!node) return
+        node.textContent = state.docKey ? docMetaText() : '未打开文档'
+        node.title = node.textContent
     }
 
     function renderAiRow() {
@@ -395,17 +385,9 @@
         if (footer) footer.classList.toggle('hidden', state.view !== 'result')
         const stat = $('statText')
         if (stat) {
-            if (state.loading) {
-                stat.textContent = '正在读取…'
-            } else if (!state.docKey) {
-                stat.textContent = ''
-            } else {
-                let text = '共 ' + state.paragraphs.length + ' 段 · 待处理 ' + countStatus('open') +
-                    ' · 已应用 ' + countStatus('applied') + ' · 已忽略 ' + countStatus('ignored')
-                if (staleCount()) text += ' · AI 失效 ' + staleCount()
-                if (state.selectionDirty) text += ' · 选区已变动'
-                stat.textContent = text
-            }
+            if (state.loading) stat.textContent = '正在读取…'
+            else if (!state.docKey) stat.textContent = ''
+            else stat.textContent = '共 ' + state.paragraphs.length + ' 段'
         }
         const recheck = $('btnRecheck')
         if (recheck) recheck.disabled = state.loading || state.applying
@@ -427,15 +409,21 @@
         }
         chips.classList.remove('hidden')
         const counts = Proof.countByType(state.issues, 'open')
-        const list = [['all', '全部']].concat(TYPE_ORDER.map(function (type) {
+        if (state.typeFilter !== 'all' && !(counts[state.typeFilter] > 0)) state.typeFilter = 'all'
+        const list = [['all', '全部']].concat(TYPE_ORDER.filter(function (type) {
+            return counts[type] > 0
+        }).map(function (type) {
             return [type, Proof.CATEGORY_LABEL[type] || type]
         }))
         for (let i = 0; i < list.length; i++) {
             const type = list[i][0]
             const label = list[i][1]
             const count = type === 'all' ? counts.total : (counts[type] || 0)
-            const chip = button(label + ' ' + count, 'pr-chip' + (state.typeFilter === type ? ' active' : ''), 'filter-type')
+            const chip = button('', 'pr-chip' + (state.typeFilter === type ? ' active' : ''), 'filter-type')
             chip.setAttribute('data-type', type)
+            chip.appendChild(el('span', 'pr-chip-dot' + (type === 'all' ? '' : ' ' + type)))
+            chip.appendChild(el('span', 'pr-chip-label', label))
+            chip.appendChild(el('span', 'pr-chip-count', count))
             chips.appendChild(chip)
         }
     }
@@ -451,27 +439,24 @@
         head.setAttribute('data-action', 'locate')
         head.setAttribute('data-id', issue.id)
         head.appendChild(badge(Proof.CATEGORY_LABEL[issue.type] || issue.type || '提示', issue.type))
-        head.appendChild(el('span', '', '第 ' + issue.para + ' 段'))
         if (issue.folded) head.appendChild(badge('折叠 ' + issue.folded + ' 条', 'manual'))
         if (issue.confidence === 'low') head.appendChild(badge('低置信', 'low'))
         if (issue.manualOnly) head.appendChild(badge('需手动', 'manual'))
         if (issue.status !== 'open') head.appendChild(badge(STATUS_LABEL[issue.status] || issue.status, 'manual'))
+        head.appendChild(el('span', 'pr-para', '第 ' + issue.para + ' 段'))
         card.appendChild(head)
 
         const diff = el('div', 'pr-diff')
         diff.setAttribute('data-action', 'locate')
         diff.setAttribute('data-id', issue.id)
-        if (issue.original) {
-            diff.appendChild(el('span', 'pr-del', truncate(issue.original, 160)))
-        } else {
-            diff.appendChild(el('span', 'pr-del', '（此处插入）'))
-        }
-        diff.appendChild(document.createTextNode(' → '))
-        if (issue.suggestion) {
-            diff.appendChild(el('span', 'pr-add', truncate(issue.suggestion, 160)))
-        } else {
-            diff.appendChild(el('span', 'pr-add', '（删除）'))
-        }
+        const delRow = el('div', 'pr-diff-row del')
+        delRow.appendChild(el('span', 'pr-diff-tag', '原'))
+        delRow.appendChild(el('span', 'pr-del', issue.original ? truncate(issue.original, 160) : '（此处插入）'))
+        diff.appendChild(delRow)
+        const addRow = el('div', 'pr-diff-row add')
+        addRow.appendChild(el('span', 'pr-diff-tag', '改'))
+        addRow.appendChild(el('span', 'pr-add', issue.suggestion ? truncate(issue.suggestion, 160) : '（删除）'))
+        diff.appendChild(addRow)
         card.appendChild(diff)
 
         const reasonText = issue.reason || ''
@@ -482,7 +467,7 @@
         actions.appendChild(button('定位', 'pr-text-btn', 'locate', issue.id))
         if (issue.status === 'open') {
             actions.appendChild(button('忽略', 'pr-text-btn', 'ignore', issue.id))
-            const fix = button('修正', 'pr-text-btn', 'fix', issue.id)
+            const fix = button('修正', 'pr-text-btn pr-action-primary', 'fix', issue.id)
             if (state.meta && state.meta.protected) {
                 fix.disabled = true
                 fix.title = '文档受保护，无法修改'
@@ -492,7 +477,7 @@
                 actions.appendChild(button('更多', 'pr-text-btn', 'more', issue.id))
             }
         } else if (issue.status === 'applied') {
-            const undo = button('撤回', 'pr-text-btn', 'undo', issue.id)
+            const undo = button('撤回', 'pr-text-btn pr-action-primary', 'undo', issue.id)
             if (state.meta && state.meta.protected) {
                 undo.disabled = true
                 undo.title = '文档受保护，无法修改'
@@ -519,8 +504,15 @@
             const buttons = tabs.querySelectorAll('button[data-status]')
             for (let i = 0; i < buttons.length; i++) {
                 const status = buttons[i].getAttribute('data-status')
+                const count = countStatus(status)
                 buttons[i].classList.toggle('active', status === state.statusTab)
-                buttons[i].textContent = (STATUS_LABEL[status] || status) + ' ' + countStatus(status)
+                const label = buttons[i].querySelector('.pr-tab-label')
+                if (label) label.textContent = STATUS_LABEL[status] || status
+                const countNode = buttons[i].querySelector('.pr-tab-count')
+                if (countNode) {
+                    countNode.textContent = count ? String(count) : ''
+                    countNode.classList.toggle('hidden', !count)
+                }
             }
         }
         renderChips()
@@ -538,7 +530,6 @@
             empty.classList.toggle('hidden', list.length > 0)
             if (!list.length) {
                 if (!state.docKey) empty.textContent = '未打开文档。'
-                else if (state.scope === 'selection' && !state.paragraphs.length) empty.textContent = '选区内没有可校对的段落。'
                 else if (state.statusTab === 'open') empty.textContent = state.typeFilter === 'all' ? '没有发现问题。' : '该类型暂无待处理项。'
                 else if (state.statusTab === 'applied') empty.textContent = '还没有应用修正。'
                 else empty.textContent = '没有忽略的条目。'
@@ -562,21 +553,38 @@
         state.settingsTimers = []
     }
 
-    function field(labelText, control, col) {
-        const wrap = el('div', 'pr-field' + (col ? ' col' : ''))
-        const label = el('label', '', labelText)
-        wrap.appendChild(label)
+    function field(labelText, control) {
+        const wrap = el('div', 'pr-field')
+        wrap.appendChild(el('label', '', labelText))
         wrap.appendChild(control)
         return wrap
     }
 
-    function makeCheck(labelText, checked, onChange) {
-        const label = el('label')
+    function makeSwitch(labelText, checked, onChange) {
+        const row = el('label', 'pr-toggle')
+        row.appendChild(el('span', 'pr-toggle-text', labelText))
+        const sw = el('span', 'pr-switch')
         const input = el('input')
         input.type = 'checkbox'
         input.checked = checked === true
         input.addEventListener('change', function () { onChange(input.checked) })
+        sw.appendChild(input)
+        sw.appendChild(el('span', 'pr-switch-track'))
+        row.appendChild(sw)
+        return row
+    }
+
+    function makeOption(labelText, checked, onChange) {
+        const label = el('label', 'pr-option' + (checked === true ? ' selected' : ''))
+        const input = el('input')
+        input.type = 'checkbox'
+        input.checked = checked === true
+        input.addEventListener('change', function () {
+            label.classList.toggle('selected', input.checked)
+            onChange(input.checked)
+        })
         label.appendChild(input)
+        label.appendChild(el('span', 'pr-option-ind'))
         label.appendChild(el('span', '', labelText))
         return label
     }
@@ -594,7 +602,7 @@
     }
 
     function numberField(labelText, value, min, max, step, onChange) {
-        const input = el('input', 'pr-input small')
+        const input = el('input', 'pr-input')
         input.type = 'number'
         input.min = String(min)
         input.max = String(max)
@@ -609,7 +617,7 @@
         }
         input.addEventListener('change', commit)
         input.addEventListener('blur', commit)
-        return field(labelText, input, true)
+        return field(labelText, input)
     }
 
     function bindText(input, apply) {
@@ -670,42 +678,41 @@
         const scrollTop = scrollNode ? scrollNode.scrollTop : 0
         root.textContent = ''
 
-        const bar = el('div', 'pr-settings-bar')
-        bar.appendChild((function () {
-            const back = button('‹ 返回', 'pr-text-btn')
-            back.addEventListener('click', function () { setView('result') })
-            return back
-        })())
-        bar.appendChild(el('strong', '', '校对设置'))
-        root.appendChild(bar)
-
         root.appendChild(makeSection('base', '基础规则', true, function (body) {
-            const checks = el('div', 'pr-checks')
+            const options = el('div', 'pr-option-grid')
             const flags = [['typo', '错别字'], ['punct', '标点'], ['format', '格式'], ['spacing', '文字规范']]
             for (let i = 0; i < flags.length; i++) {
                 const key = flags[i][0]
-                checks.appendChild(makeCheck(flags[i][1], settings.base[key], function (checked) {
+                options.appendChild(makeOption(flags[i][1], settings.base[key], function (checked) {
                     saveProofSettings(function (pr) { pr.base[key] = checked })
                     scheduleBaseRecompute()
                 }))
             }
-            body.appendChild(checks)
-            body.appendChild(makeCheck('包含表格内段落', settings.includeTables, function (checked) {
+            body.appendChild(options)
+            body.appendChild(makeSwitch('包含表格内段落', settings.includeTables, function (checked) {
                 saveProofSettings(function (pr) { pr.includeTables = checked })
                 scheduleReload()
             }))
-            body.appendChild(el('div', 'pr-hint', '文字规范默认关闭。取消勾选规则后，该规则不再提示。'))
-            body.appendChild(el('div', 'pr-hint', '规则启停'))
-            const ruleList = el('div', 'pr-rule-list')
+
             const rules = allRules()
+            const disabled = settings.disabledRules || []
+            let enabledCount = 0
+            for (let i = 0; i < rules.length; i++) {
+                if (disabled.indexOf(rules[i].id) < 0) enabledCount++
+            }
+            const rulesHead = el('div', 'pr-subhead')
+            rulesHead.appendChild(el('span', 'pr-subhead-title', '规则启停'))
+            const rulesExtra = el('span', 'pr-subhead-extra', '已启用 ' + enabledCount + ' / ' + rules.length)
+            rulesHead.appendChild(rulesExtra)
+            body.appendChild(rulesHead)
+            const ruleList = el('div', 'pr-rule-list')
             for (let i = 0; i < rules.length; i++) {
                 const rule = rules[i]
-                const disabled = (settings.disabledRules || []).indexOf(rule.id) >= 0
                 const label = el('label')
                 label.title = rule.id
                 const input = el('input')
                 input.type = 'checkbox'
-                input.checked = !disabled
+                input.checked = disabled.indexOf(rule.id) < 0
                 input.addEventListener('change', function () {
                     const enabled = input.checked
                     saveProofSettings(function (pr) {
@@ -713,6 +720,12 @@
                         if (enabled && index >= 0) pr.disabledRules.splice(index, 1)
                         if (!enabled && index < 0) pr.disabledRules.push(rule.id)
                     })
+                    let on = 0
+                    const boxes = ruleList.querySelectorAll('input')
+                    for (let j = 0; j < boxes.length; j++) {
+                        if (boxes[j].checked) on++
+                    }
+                    rulesExtra.textContent = '已启用 ' + on + ' / ' + rules.length
                     scheduleBaseRecompute()
                 })
                 label.appendChild(input)
@@ -720,7 +733,10 @@
                 ruleList.appendChild(label)
             }
             body.appendChild(ruleList)
-            body.appendChild(el('div', 'pr-hint', '白名单（每行一个词，命中时跳过）'))
+
+            const whitelistField = el('div', 'pr-field')
+            whitelistField.appendChild(el('label', '', '白名单'))
+            whitelistField.appendChild(el('div', 'pr-hint', '每行一个词，命中时跳过。'))
             const whitelist = el('textarea', 'pr-textarea')
             whitelist.rows = 3
             whitelist.value = (settings.whitelist || []).join('\n')
@@ -737,7 +753,8 @@
                 saveProofSettings(function (pr) { pr.whitelist = words })
                 scheduleBaseRecompute()
             })
-            body.appendChild(whitelist)
+            whitelistField.appendChild(whitelist)
+            body.appendChild(whitelistField)
         }))
 
         root.appendChild(makeSection('apply', '应用方式', false, function (body) {
@@ -747,20 +764,20 @@
                 ['comment', MODE_LABEL.comment]
             ], settings.applyMode, function (value) {
                 saveProofSettings(function (pr) { pr.applyMode = value })
-            }), true))
-            body.appendChild(makeCheck('一键修正仅处理高置信项', settings.batchHighConfidenceOnly, function (checked) {
+            })))
+            body.appendChild(makeSwitch('一键修正仅处理高置信项', settings.batchHighConfidenceOnly, function (checked) {
                 saveProofSettings(function (pr) { pr.batchHighConfidenceOnly = checked })
                 renderFooter()
             }))
-            body.appendChild(el('div', 'pr-hint', '对话与批量改写'))
+            body.appendChild(el('div', 'pr-group-title', '对话与改写'))
             body.appendChild(field('写入方式', makeSelect([
                 ['direct', MODE_LABEL.direct],
                 ['revision', MODE_LABEL.revision],
                 ['comment', MODE_LABEL.comment]
             ], settings.chat.applyMode, function (value) {
                 saveProofSettings(function (pr) { pr.chat.applyMode = value })
-            }), true))
-            body.appendChild(makeCheck('改写前显示逐段预览', settings.chat.preview, function (checked) {
+            })))
+            body.appendChild(makeSwitch('改写前显示逐段预览', settings.chat.preview, function (checked) {
                 saveProofSettings(function (pr) { pr.chat.preview = checked })
             }))
             const chatNums = el('div', 'pr-grid-2')
@@ -788,14 +805,7 @@
                 renderSettings()
             })
             providerSelect.id = 'aiProvider'
-            body.appendChild(field('渠道', providerSelect, true))
-            body.appendChild(field('名称', (function () {
-                const input = el('input', 'pr-input')
-                input.id = 'aiName'
-                input.value = provider.name || ''
-                bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
-                return input
-            })(), true))
+            body.appendChild(field('渠道', providerSelect))
             const protocolSelect = makeSelect((Ai.PROTOCOLS || []).map(function (item) {
                 return [item.id, item.label]
             }), provider.protocol, function (value) {
@@ -805,7 +815,7 @@
                 noteAiSettingsChanged()
             }, 'pr-select')
             protocolSelect.id = 'aiProtocol'
-            body.appendChild(field('协议', protocolSelect, true))
+            body.appendChild(field('协议', protocolSelect))
             body.appendChild(field('Base URL', (function () {
                 const input = el('input', 'pr-input')
                 input.id = 'aiBaseUrl'
@@ -813,9 +823,9 @@
                 input.placeholder = 'https://api.example.com/v1'
                 bindText(input, function () { saveProviderFromForm(); noteAiSettingsChanged() })
                 return input
-            })(), true))
+            })()))
             body.appendChild(buildModelPicker(provider))
-            const keyField = el('div', 'pr-field col')
+            const keyField = el('div', 'pr-field')
             keyField.appendChild(el('label', '', 'API Key'))
             const keyInline = el('div', 'pr-input-group')
             const key = el('input', 'pr-input')
@@ -844,7 +854,7 @@
             const aiMsg = el('div', 'pr-settings-msg' + (state.aiMsg.error ? ' error' : ''), state.aiMsg.text)
             aiMsg.id = 'aiMsg'
             body.appendChild(aiMsg)
-            body.appendChild(makeCheck('默认启用 AI 增强', settings.ai.enabledByDefault, function (checked) {
+            body.appendChild(makeSwitch('默认启用 AI 增强', settings.ai.enabledByDefault, function (checked) {
                 saveProofSettings(function (pr) { pr.ai.enabledByDefault = checked })
             }))
             body.appendChild(el('div', 'pr-group-title', '请求参数'))
@@ -873,7 +883,7 @@
             const rows = [['proofread', '校对提示词'], ['rewrite', '改写提示词'], ['chat', '对话提示词']]
             for (let i = 0; i < rows.length; i++) {
                 const key = rows[i][0]
-                const row = el('div', 'pr-field')
+                const row = el('div', 'pr-link-row')
                 row.appendChild(el('label', '', rows[i][1]))
                 const right = el('span', 'pr-inline')
                 right.appendChild(el('span', 'pr-muted', prompts[key] ? '已自定义' : '默认'))
@@ -888,19 +898,16 @@
 
         root.appendChild(makeSection('advanced', '高级', false, function (body) {
             body.appendChild(el('div', 'pr-hint', '请求头与请求体附加字段，仅高级用户使用。'))
-            const headersLabel = el('div', 'pr-hint', '额外请求头（JSON 对象）')
-            body.appendChild(headersLabel)
             const headers = el('textarea', 'pr-textarea')
             headers.rows = 3
             headers.value = JSON.stringify(settings.ai.headers || {}, null, 2)
             bindJsonField(headers, 'headers')
-            body.appendChild(headers)
-            body.appendChild(el('div', 'pr-hint', '附加请求体（JSON 对象）'))
+            body.appendChild(field('额外请求头（JSON 对象）', headers))
             const extra = el('textarea', 'pr-textarea')
             extra.rows = 3
             extra.value = JSON.stringify(settings.ai.extraBody || {}, null, 2)
             bindJsonField(extra, 'extraBody')
-            body.appendChild(extra)
+            body.appendChild(field('附加请求体（JSON 对象）', extra))
             const msg = el('div', 'pr-settings-msg' + (state.advancedMsg.error ? ' error' : ''), state.advancedMsg.text)
             msg.id = 'advancedMsg'
             body.appendChild(msg)
@@ -920,7 +927,7 @@
 
     // WPS 侧栏不显示原生 datalist 建议层，模型列表改为自绘下拉
     function buildModelPicker(provider) {
-        const row = el('div', 'pr-field col')
+        const row = el('div', 'pr-field')
         row.appendChild(el('label', '', '模型'))
         const box = el('div', 'pr-model-box')
         const fieldWrap = el('div', 'pr-model-field')
@@ -1083,7 +1090,7 @@
         const idNode = $('aiProvider')
         const id = forceId || (idNode ? idNode.value : base.id)
         if (!id) return null
-        let name = $('aiName') ? $('aiName').value.trim() : base.name
+        let name = base.name
         let protocol = $('aiProtocol') ? $('aiProtocol').value : base.protocol
         let baseUrl = $('aiBaseUrl') ? $('aiBaseUrl').value.trim() : base.baseUrl
         let model = $('aiModel') ? $('aiModel').value.trim() : base.model
@@ -1229,7 +1236,7 @@
         }
         state.reloadTimer = setTimeout(function () {
             state.reloadTimer = null
-            reloadCurrentScope(false)
+            reloadDocument(false)
         }, 300)
     }
 
@@ -1238,17 +1245,12 @@
         try {
             const settings = readSettings()
             const read = PR.readParagraphs({ includeTables: settings.includeTables })
-            let selectionSet = null
-            if (state.scope === 'selection') {
-                selectionSet = scopeSelectionSet()
-                if (!selectionSet) return
-            }
-            const next = filterScope(read.paragraphs, state.scope, selectionSet)
+            const next = read.paragraphs
             const result = Proof.reconcile({ paragraphs: state.paragraphs, issues: state.issues }, next, configOf(settings), { full: true })
             state.paragraphs = next
             state.issues = result.issues
             state.meta = read.meta
-            state.fingerprint = PR.fingerprintOf(next, state.scope)
+            state.fingerprint = PR.fingerprintOf(next, 'all')
             state.lastExtractAt = Date.now()
             refreshAutoUpdate(read.meta)
             saveCacheSoon()
@@ -1300,26 +1302,12 @@
             const settings = readSettings()
             const read = PR.readParagraphs({ includeTables: settings.includeTables })
             state.meta = read.meta
-            let scope = opts.scope || state.scope
-            if (opts.initial && !opts.scope) {
-                scope = scopeSelectionSet() ? 'selection' : 'all'
-            }
-            let selectionSet = null
-            if (scope === 'selection') {
-                selectionSet = scopeSelectionSet()
-                if (!selectionSet) {
-                    scope = 'all'
-                    if (!opts.silent) GwApi.notify('当前没有选区，已切换为全文')
-                }
-            }
-            state.scope = scope
-            const scoped = filterScope(read.paragraphs, scope, selectionSet)
-            const fingerprint = PR.fingerprintOf(scoped, scope)
+            const scoped = read.paragraphs
+            const fingerprint = PR.fingerprintOf(scoped, 'all')
             const baseSig = baseSignature()
             state.paragraphs = scoped
             state.issues = []
             state.fingerprint = fingerprint
-            state.selectionDirty = false
             state.autoUpdate = true
             state.ai.signature = aiSignature()
 
@@ -1327,7 +1315,7 @@
             let stale = 0
             if (opts.clearResults !== true) {
                 const cache = PR.loadCache(key)
-                if (cache && cache.scope === scope && cache.includeTables === settings.includeTables &&
+                if (cache && cache.scope === 'all' && cache.includeTables === settings.includeTables &&
                     cache.fingerprint === fingerprint && cache.baseSig === baseSig &&
                     validCachedIssues(cache.issues)) {
                     state.issues = cache.issues
@@ -1365,37 +1353,16 @@
         }
     }
 
-    function reloadCurrentScope(autoAi) {
+    function reloadDocument(autoAi) {
         if (state.loading) return
         abortAi(false)
         loadDocument({
-            initial: false,
-            scope: state.scope,
             clearResults: true,
             autoAi: autoAi
         })
         if (autoAi === false && state.ai.enabled) {
-            setBanner('校对范围已更新，AI 建议请重新校对。', 'info', '重新校对', function () { recheck() })
+            setBanner('校对设置已更新，AI 建议请重新校对。', 'info', '重新校对', function () { recheck() })
         }
-    }
-
-    function changeScope(scope, force) {
-        if (!force && scope === state.scope && state.paragraphs.length) {
-            renderHeader()
-            return
-        }
-        if (scope === 'selection' && !scopeSelectionSet()) {
-            GwApi.notify('当前没有选区，无法按选区校对')
-            renderHeader()
-            return
-        }
-        abortAi(false)
-        state.scope = scope
-        loadDocument({
-            initial: false,
-            scope: scope,
-            clearResults: true
-        })
     }
 
     function saveCacheNow() {
@@ -1404,9 +1371,9 @@
             const settings = readSettings()
             PR.saveCache(state.docKey, {
                 at: Date.now(),
-                scope: state.scope,
+                scope: 'all',
                 includeTables: settings.includeTables,
-                fingerprint: PR.fingerprintOf(state.paragraphs, state.scope),
+                fingerprint: PR.fingerprintOf(state.paragraphs, 'all'),
                 baseSig: baseSignature(),
                 aiSig: state.ai.signature,
                 paragraphs: state.paragraphs,
@@ -1431,22 +1398,13 @@
         try {
             const settings = readSettings()
             const read = PR.readParagraphs({ includeTables: settings.includeTables })
-            let selectionSet = null
-            if (state.scope === 'selection') {
-                selectionSet = scopeSelectionSet()
-                if (!selectionSet) {
-                    selectionSet = {}
-                    for (let i = 0; i < state.paragraphs.length; i++) selectionSet[state.paragraphs[i].para] = true
-                }
-            }
-            const next = filterScope(read.paragraphs, state.scope, selectionSet)
+            const next = read.paragraphs
             const result = Proof.reconcile({ paragraphs: state.paragraphs, issues: state.issues }, next, configOf(settings), {})
             state.paragraphs = next
             state.issues = result.issues
             state.meta = read.meta
-            state.fingerprint = PR.fingerprintOf(next, state.scope)
+            state.fingerprint = PR.fingerprintOf(next, 'all')
             state.lastExtractAt = Date.now()
-            state.selectionDirty = false
             refreshAutoUpdate(read.meta)
             saveCacheSoon()
             renderAll()
@@ -1475,7 +1433,7 @@
 
     function runExtract() {
         if (state.applying || state.hidden || state.loading) return
-        if (!state.autoUpdate || state.scope !== 'all' || !state.docKey) return
+        if (!state.autoUpdate || !state.docKey) return
         if (Date.now() - state.lastApplyAt < SELF_WRITE_GUARD) {
             scheduleExtract()
             return
@@ -1506,7 +1464,7 @@
             const result = Proof.reconcile({ paragraphs: previous, issues: state.issues }, next, configOf(settings), full ? { full: true } : {})
             state.paragraphs = next
             state.issues = result.issues
-            state.fingerprint = PR.fingerprintOf(next, state.scope)
+            state.fingerprint = PR.fingerprintOf(next, 'all')
             saveCacheSoon()
             renderAll()
             if (result.stats && result.stats.stale) {
@@ -1517,63 +1475,19 @@
         }
     }
 
-    function markSelectionDirty() {
-        if (state.selectionDirty) return
-        state.selectionDirty = true
-        setBanner('选区内容已变动，请重新校对。', 'info', '重新校对选区', function () { recheck() })
-        renderFooter()
-    }
-
-    function checkSelectionAnchor() {
-        if (state.scope !== 'selection' || !state.paragraphs.length || state.loading) return
-        const selectionSet = scopeSelectionSet()
-        if (!selectionSet) {
-            markSelectionDirty()
-            return
-        }
-        try {
-            const settings = readSettings()
-            const read = PR.readParagraphs({ includeTables: settings.includeTables })
-            const current = filterScope(read.paragraphs, 'selection', selectionSet)
-            const previous = state.paragraphs
-            let same = current.length === previous.length
-            if (same) {
-                for (let i = 0; i < current.length; i++) {
-                    if (current[i].para !== previous[i].para || current[i].hash !== previous[i].hash) {
-                        same = false
-                        break
-                    }
-                }
-            }
-            if (!same) markSelectionDirty()
-        } catch (e) { }
-    }
-
-    function recheck(options) {
-        const opts = options || {}
+    function recheck() {
         if (state.loading || state.applying || !state.docKey) return
         abortAi(false)
-        let scope = state.scope
-        let selectionSet = null
-        if (scope === 'selection') {
-            selectionSet = scopeSelectionSet()
-            if (!selectionSet) {
-                if (!opts.silent) GwApi.notify('当前没有选区，已切换为全文')
-                scope = 'all'
-                state.scope = scope
-            }
-        }
         try {
             const settings = readSettings()
             const read = PR.readParagraphs({ includeTables: settings.includeTables })
-            const next = filterScope(read.paragraphs, scope, selectionSet)
+            const next = read.paragraphs
             const result = Proof.reconcile({ paragraphs: state.paragraphs, issues: state.issues }, next, configOf(settings), { full: true })
             state.paragraphs = next
             state.issues = result.issues
             state.meta = read.meta
-            state.fingerprint = PR.fingerprintOf(next, scope)
+            state.fingerprint = PR.fingerprintOf(next, 'all')
             state.lastExtractAt = Date.now()
-            state.selectionDirty = false
             state.autoUpdate = true
             refreshAutoUpdate(read.meta)
             PR.clearCache(state.docKey)
@@ -1588,7 +1502,7 @@
             } else {
                 hideBanner()
             }
-            if (!opts.fromSettings && state.ai.enabled && aiConfigured()) startAi()
+            if (state.ai.enabled && aiConfigured()) startAi()
         } catch (err) {
             GwApi.showError(err, '校对')
         }
@@ -1937,11 +1851,16 @@
         const messages = $('chatMessages')
         const empty = $('chatEmpty')
         const composer = document.querySelector('.pr-chat-composer')
+        const toolbar = $('chatToolbar')
+        const clear = $('btnClearChat')
         if (!messages) return
         const configured = aiConfigured()
         messages.textContent = ''
         if (composer) composer.classList.toggle('hidden', !configured)
         if (!configured) {
+            if (toolbar) toolbar.classList.add('hidden')
+            messages.classList.add('hidden')
+            if (clear) clear.disabled = false
             if (empty) {
                 empty.textContent = ''
                 empty.classList.remove('hidden')
@@ -1958,12 +1877,16 @@
             if (bar) bar.classList.add('hidden')
             return
         }
+        const hasMessages = state.chat.messages.length > 0
+        messages.classList.toggle('hidden', !hasMessages)
+        if (toolbar) toolbar.classList.toggle('hidden', !hasMessages)
         if (empty) {
-            empty.classList.remove('hidden')
-            empty.textContent = state.chat.messages.length
-                ? ''
-                : '可询问公文格式、用语或修改建议；选中文字后可点“改写选中内容”。'
-            empty.classList.toggle('hidden', state.chat.messages.length > 0)
+            empty.classList.toggle('hidden', hasMessages)
+            if (!hasMessages) {
+                empty.textContent = ''
+                empty.appendChild(el('div', 'pr-empty-title', 'AI 对话'))
+                empty.appendChild(el('div', '', '输入问题，或先在文档中选中文字。'))
+            }
         }
         for (let i = 0; i < state.chat.messages.length; i++) {
             messages.appendChild(buildChatMessage(state.chat.messages[i], i))
@@ -1976,12 +1899,11 @@
         const stop = $('btnChatStop')
         if (stop) stop.classList.toggle('hidden', !state.chat.sending)
         const hint = $('chatHint')
-        if (hint) hint.textContent = state.chat.sending ? '正在请求，可点停止取消' : 'Enter 换行，Ctrl+Enter 发送'
+        if (hint) hint.textContent = state.chat.sending ? '正在请求，可点停止取消' : 'Ctrl+Enter 发送'
         const rewrite = $('btnRewriteSelection')
         if (rewrite) rewrite.disabled = state.chat.sending
-        const clear = $('btnClearChat')
         if (clear) clear.disabled = state.chat.sending
-        messages.scrollTop = messages.scrollHeight
+        if (hasMessages) messages.scrollTop = messages.scrollHeight
     }
 
     function buildChatMessage(message, index) {
@@ -2046,29 +1968,29 @@
         const info = $('chatSelectionInfo')
         const rewrite = $('btnRewriteSelection')
         if (!bar) return
-        if (!aiConfigured() || state.view !== 'chat') {
-            bar.classList.add('hidden')
-            return
-        }
-        bar.classList.remove('hidden')
         let text = ''
         try { text = PR.getSelectionText() } catch (e) { text = '' }
         const changed = text !== state.chat.selectionText
         state.chat.selectionText = text
-        if (text) {
-            let count = state.chat.selectionCount
-            if (changed || !count) {
-                count = 0
-                const set = scopeSelectionSet()
-                if (set) count = Object.keys(set).length
-            }
-            state.chat.selectionCount = count
-            if (info) info.textContent = '已选中 ' + (count ? count + ' 段 · ' : '') + text.length + ' 字'
-            if (rewrite) rewrite.classList.remove('hidden')
-        } else {
+        if (!aiConfigured() || state.view !== 'chat' || !text) {
             state.chat.selectionCount = 0
-            if (info) info.textContent = '未选中文字'
+            bar.classList.add('hidden')
+            if (info) info.textContent = ''
             if (rewrite) rewrite.classList.add('hidden')
+            return
+        }
+        let count = state.chat.selectionCount
+        if (changed || !count) {
+            count = 0
+            const set = scopeSelectionSet()
+            if (set) count = Object.keys(set).length
+        }
+        state.chat.selectionCount = count
+        bar.classList.remove('hidden')
+        if (info) info.textContent = '已选中 ' + (count ? count + ' 段 · ' : '') + text.length + ' 字'
+        if (rewrite) {
+            rewrite.classList.remove('hidden')
+            rewrite.disabled = state.chat.sending
         }
     }
 
@@ -2460,6 +2382,8 @@
         if (result) result.classList.toggle('hidden', name !== 'result')
         if (settings) settings.classList.toggle('hidden', name !== 'settings')
         if (chat) chat.classList.toggle('hidden', name !== 'chat')
+        const navResult = $('btnNavResult')
+        if (navResult) navResult.classList.toggle('active', name === 'result')
         const navChat = $('btnChat')
         if (navChat) navChat.classList.toggle('active', name === 'chat')
         const navSettings = $('btnSettings')
@@ -2517,10 +2441,6 @@
             if (key && state.docKey && key !== state.docKey) return
         }
         if (Date.now() - state.lastApplyAt < SELF_WRITE_GUARD) return
-        if (state.scope === 'selection') {
-            markSelectionDirty()
-            return
-        }
         if (!state.autoUpdate || state.hidden || state.loading) return
         scheduleExtract()
     }
@@ -2541,17 +2461,14 @@
             setTimeout(function () { switchDocument(key, tries + 1) }, 120)
             return
         }
-        loadDocument({ initial: false, docKey: key, clearResults: true })
+        loadDocument({ docKey: key, clearResults: true })
     }
 
     function onWindowActivate(doc) {
         let key = ''
         try { key = doc ? GwApi.docKeyOf(doc) : GwApi.getDocKey() } catch (e) { key = '' }
         if (!key) return
-        if (key === state.docKey) {
-            if (state.scope === 'selection') checkSelectionAnchor()
-            return
-        }
+        if (key === state.docKey) return
         switchDocument(key, 0)
     }
 
@@ -2564,7 +2481,7 @@
     function onPaneShow() {
         state.hidden = false
         if (!state.docKey) {
-            loadDocument({ initial: true })
+            loadDocument({ autoAi: true })
             return
         }
         let key = ''
@@ -2573,8 +2490,7 @@
             switchDocument(key, 0)
             return
         }
-        if (state.scope === 'selection') checkSelectionAnchor()
-        else if (state.autoUpdate && !state.loading) scheduleExtract()
+        if (state.autoUpdate && !state.loading) scheduleExtract()
         if (state.view === 'chat') {
             refreshChatSelection()
             startSelectionTimer()
@@ -2625,13 +2541,6 @@
         if (!job) return
         PR.clearJob(job.id)
         if (job.view && job.view !== state.view) setView(job.view)
-        if (job.scope && job.scope !== state.scope) {
-            if (job.scope === 'selection' && !scopeSelectionSet()) {
-                GwApi.notify('当前没有选区，无法按选区校对')
-            } else {
-                changeScope(job.scope, job.scope === 'selection')
-            }
-        }
     }
 
     function cleanup() {
@@ -2680,14 +2589,12 @@
     }
 
     function bindUi() {
-        const scope = $('scopeSelect')
-        if (scope) scope.addEventListener('change', function () { changeScope(scope.value) })
-        const useSelection = $('btnUseSelection')
-        if (useSelection) useSelection.addEventListener('click', function () { changeScope('selection', true) })
+        const navResult = $('btnNavResult')
+        if (navResult) navResult.addEventListener('click', function () { setView('result') })
         const chat = $('btnChat')
-        if (chat) chat.addEventListener('click', function () { setView(state.view === 'chat' ? 'result' : 'chat') })
+        if (chat) chat.addEventListener('click', function () { setView('chat') })
         const settings = $('btnSettings')
-        if (settings) settings.addEventListener('click', function () { setView(state.view === 'settings' ? 'result' : 'settings') })
+        if (settings) settings.addEventListener('click', function () { setView('settings') })
         const toggle = $('aiToggle')
         if (toggle) toggle.addEventListener('change', onAiToggle)
         const cancel = $('btnCancelAi')
@@ -2734,11 +2641,7 @@
             if (job.view === 'chat' || job.view === 'settings') view = job.view
         }
         setView(view)
-        loadDocument({
-            initial: true,
-            scope: job && job.scope,
-            autoAi: true
-        })
+        loadDocument({ autoAi: true })
         state.jobTimer = setInterval(pollJob, JOB_POLL_INTERVAL)
         if (state.fallback) {
             try { PR.touchDialog() } catch (e) { }

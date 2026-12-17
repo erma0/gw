@@ -11,33 +11,27 @@
     <script>window.GW_TASKPANE = true;</script>
     <div id="app" class="pr-app">
         <header class="pr-head">
-            <div class="pr-head-title">
-                <strong>公文校对</strong>
-                <span id="docMeta" class="pr-meta"></span>
-            </div>
-            <div class="pr-head-actions">
-                <select id="scopeSelect" class="pr-scope" title="校对范围">
-                    <option value="all">全文</option>
-                    <option value="selection">选区</option>
-                </select>
-                <button id="btnUseSelection" class="pr-text-btn" type="button" title="按当前选区校对">用当前选区</button>
-                <button id="btnChat" class="pr-text-btn" type="button">对话</button>
-                <button id="btnSettings" class="pr-text-btn" type="button">设置</button>
-            </div>
+            <span id="docMeta" class="pr-meta"></span>
+            <nav class="pr-nav" aria-label="面板切换">
+                <button id="btnNavResult" class="pr-nav-btn active" type="button">校对</button>
+                <button id="btnChat" class="pr-nav-btn" type="button">对话</button>
+                <button id="btnSettings" class="pr-nav-btn" type="button">设置</button>
+            </nav>
         </header>
 
         <div id="aiRow" class="pr-ai-row hidden">
             <label class="pr-switch">
                 <input id="aiToggle" type="checkbox">
-                <span>AI 增强</span>
+                <span class="pr-switch-track"></span>
+                <span class="pr-switch-text">AI 增强</span>
             </label>
-            <span id="aiProviderLabel" class="pr-muted"></span>
-            <span id="aiState" class="pr-muted"></span>
-            <button id="btnCancelAi" class="pr-text-btn hidden" type="button">取消</button>
+            <span id="aiProviderLabel" class="pr-ai-provider"></span>
+            <span id="aiState" class="pr-ai-state"></span>
+            <button id="btnCancelAi" class="pr-text-btn pr-cancel-btn hidden" type="button">取消</button>
         </div>
 
         <div id="banner" class="pr-banner hidden">
-            <span id="bannerText"></span>
+            <span id="bannerText" class="pr-banner-text"></span>
             <span class="pr-banner-actions">
                 <button id="bannerAction" class="pr-text-btn hidden" type="button">重新校对</button>
                 <button id="bannerClose" class="pr-text-btn" type="button">知道了</button>
@@ -46,43 +40,54 @@
 
         <main id="viewResult" class="pr-view">
             <div class="pr-tabs" id="statusTabs">
-                <button type="button" data-status="open" class="active">待处理</button>
-                <button type="button" data-status="applied">已应用</button>
-                <button type="button" data-status="ignored">已忽略</button>
+                <button type="button" data-status="open" class="active">
+                    <span class="pr-tab-label">待处理</span>
+                    <span class="pr-tab-count"></span>
+                </button>
+                <button type="button" data-status="applied">
+                    <span class="pr-tab-label">已应用</span>
+                    <span class="pr-tab-count"></span>
+                </button>
+                <button type="button" data-status="ignored">
+                    <span class="pr-tab-label">已忽略</span>
+                    <span class="pr-tab-count"></span>
+                </button>
             </div>
             <div class="pr-chips" id="typeChips"></div>
             <div id="issueList" class="pr-list"></div>
             <div id="emptyTip" class="pr-empty hidden"></div>
         </main>
 
-        <main id="viewSettings" class="pr-view hidden">
+        <main id="viewSettings" class="pr-view pr-settings-view hidden">
             <div id="settingsRoot" class="pr-settings"></div>
         </main>
 
         <main id="viewChat" class="pr-view pr-chat-view hidden">
+            <div id="chatToolbar" class="pr-chat-toolbar hidden">
+                <button id="btnClearChat" class="pr-text-btn" type="button">清空对话</button>
+            </div>
             <div id="chatMessages" class="pr-chat-messages"></div>
             <div id="chatEmpty" class="pr-empty hidden"></div>
             <div class="pr-chat-composer">
                 <div id="chatSelectionBar" class="pr-chat-selbar hidden">
-                    <span id="chatSelectionInfo" class="pr-muted"></span>
-                    <span>
-                        <button id="btnRewriteSelection" class="pr-text-btn" type="button">改写选中内容</button>
-                        <button id="btnClearChat" class="pr-text-btn" type="button">清空对话</button>
-                    </span>
+                    <span id="chatSelectionInfo" class="pr-chat-selinfo"></span>
+                    <button id="btnRewriteSelection" class="pr-text-btn pr-sel-action" type="button">改写选中内容</button>
                 </div>
-                <textarea id="chatInput" rows="3" placeholder="输入问题或改写要求，Ctrl+Enter 发送"></textarea>
-                <div class="pr-chat-actions">
-                    <span id="chatHint" class="pr-muted">Enter 换行，Ctrl+Enter 发送</span>
-                    <span>
-                        <button id="btnChatStop" class="pr-text-btn hidden" type="button">停止</button>
-                        <button id="btnChatSend" class="pr-btn pr-btn-primary" type="button">发送</button>
-                    </span>
+                <div class="pr-composer-box">
+                    <textarea id="chatInput" rows="3" placeholder="输入问题或改写要求"></textarea>
+                    <div class="pr-chat-actions">
+                        <span id="chatHint" class="pr-muted">Ctrl+Enter 发送</span>
+                        <span class="pr-chat-buttons">
+                            <button id="btnChatStop" class="pr-text-btn hidden" type="button">停止</button>
+                            <button id="btnChatSend" class="pr-btn pr-btn-primary" type="button">发送</button>
+                        </span>
+                    </div>
                 </div>
             </div>
         </main>
 
         <footer id="footer" class="pr-foot">
-            <span id="statText" class="pr-muted"></span>
+            <span id="statText" class="pr-foot-stat"></span>
             <span class="pr-foot-actions">
                 <button id="btnRecheck" class="pr-btn" type="button">重新校对</button>
                 <button id="btnFixAll" class="pr-btn pr-btn-primary" type="button">一键修正</button>
