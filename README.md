@@ -125,7 +125,7 @@ WPS 专版未提供：
 - 网页离线安装只下载一次，后续不联网加载；网页在线安装首次打开图标可能需要几秒。
 - exe 没有代码签名，Windows SmartScreen 提示时选「更多信息 → 仍要运行」。
 - Release 同时提供 `SHA256SUMS.txt`，可自行核对文件。
-- 卸载：删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_x.y.z` 目录，并从同目录 `publish.xml` 中删掉对应的 `<jsplugin>` 节点；网页安装页也提供卸载按钮。
+- 卸载：先完全退出 WPS，再点网页安装页的「卸载」；如仍有残留，关闭 WPS 后删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*` 目录，并在同目录 `publish.xml` 中删除所有 `name="xkl-gw-wps"` 的 `<jsplugin>` 和 `<jspluginonline>` 节点（调试残留的 `http://127.0.0.1:3889/` 也要删）。
 - 装完重启仍没有「公文助手」选项卡：先确认 `publish.xml` 里有 `xkl-gw-wps` 记录，再确认 WPS 版本，并完全退出 WPS（包括后台进程）后重新打开。
 
 ## 使用
@@ -150,6 +150,18 @@ WPS 专版未提供：
 <summary>安装后没有看到「公文助手」？</summary>
 
 先完全退出并重启 WPS；仍未出现时检查 `publish.xml` 中的 `xkl-gw-wps` 记录，并确认 WPS 版本满足要求。
+</details>
+
+<details>
+<summary>卸载后打开 WPS 还能看到「公文助手」？</summary>
+
+多半是之前运行过 `npm run debug`，`publish.xml` 里还留着指向 `http://127.0.0.1:3889/` 的 `<jspluginonline>` 调试登记。完全退出 WPS 后，删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*` 目录，并在同目录 `publish.xml` 中删除所有 `name="xkl-gw-wps"` 的 `<jsplugin>` / `<jspluginonline>` 节点，再启动 WPS。
+</details>
+
+<details>
+<summary>本地调试新版本时，之前安装的旧版怎么办？</summary>
+
+先完全退出 WPS，按上一条清理旧版目录和 `publish.xml` 里的 `xkl-gw-wps` 登记；然后在 `wps-addon/` 下双击 `debug.bat` 或执行 `npm run debug`，调试窗口保持打开，WPS 会从 `http://127.0.0.1:3889/` 加载新代码。调试结束后关闭窗口，再按上一条清理调试登记即可恢复正常安装。
 </details>
 
 <details>
@@ -228,7 +240,7 @@ gw/
 
 ## 许可与致谢
 
-本项目基于小恐龙工作室开源的同名 VSTO 版二次开发；原版版权声明保留在 [LICENSE](LICENSE)，本项目按 MIT 发布。
+本项目基于小恐龙工作室开源的同名 VSTO 版二次开发（原项目于 2026 年 10 月 21 日宣布全面开源）；原版版权声明保留在 [LICENSE](LICENSE)，本项目按 MIT 发布。
 
 第三方组件：
 

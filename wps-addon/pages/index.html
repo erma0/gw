@@ -773,7 +773,7 @@
       </details>
       <details>
         <summary>怎么卸载？</summary>
-        <p>在本页点「卸载」；或关闭 WPS 后删除 <code>%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*</code>，并从 <code>publish.xml</code> 删除对应节点。</p>
+        <p>先完全退出 WPS，在本页点「卸载」。如仍出现，关闭 WPS 后删除 <code>%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*</code> 目录，并在同目录 <code>publish.xml</code> 中删除所有 <code>name="xkl-gw-wps"</code> 的 <code>&lt;jsplugin&gt;</code> 和 <code>&lt;jspluginonline&gt;</code> 节点（包括指向 <code>http://127.0.0.1:3889/</code> 的调试残留）。</p>
       </details>
       <details>
         <summary>AI 校对和对话会上传文档吗？</summary>
@@ -863,6 +863,21 @@
     return isOfflineItem(item) ? 'offline' : 'online';
   }
 
+  function isSameAddon(addon) {
+    return !!addon && addon.name === NAME && addon.addonType === TYPE;
+  }
+
+  function activeAddons(list) {
+    return list.filter(function (addon) {
+      return isSameAddon(addon) && addon.enable !== 'false';
+    });
+  }
+
+  function isDebugItem(item) {
+    if (!item || isOfflineItem(item)) return false;
+    return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(String(item.url || ''));
+  }
+
   function normalizeVersion(value) {
     return String(value || '').trim().replace(/^v/i, '');
   }
@@ -892,13 +907,18 @@
     retryBtn.disabled = locked;
     retryBtn.hidden = busy || connecting || !serviceUp || !failed;
     if (installed) {
-      var offline = itemMode(installedItem) === 'offline';
-      if (offline && hasUpdate(installedItem)) {
-        installOfflineBtn.textContent = '更新到 v' + normalizeVersion(offlineMeta.version);
-        installOnlineBtn.textContent = '切换到在线版';
+      if (isDebugItem(installedItem)) {
+        installOfflineBtn.textContent = '安装离线版';
+        installOnlineBtn.textContent = '安装在线版';
       } else {
-        installOfflineBtn.textContent = offline ? '重新安装离线版' : '切换到离线版';
-        installOnlineBtn.textContent = offline ? '切换到在线版' : '重新安装在线版';
+        var offline = itemMode(installedItem) === 'offline';
+        if (offline && hasUpdate(installedItem)) {
+          installOfflineBtn.textContent = '更新到 v' + normalizeVersion(offlineMeta.version);
+          installOnlineBtn.textContent = '切换到在线版';
+        } else {
+          installOfflineBtn.textContent = offline ? '重新安装离线版' : '切换到离线版';
+          installOnlineBtn.textContent = offline ? '切换到在线版' : '重新安装在线版';
+        }
       }
     } else {
       installOfflineBtn.textContent = '离线安装到 WPS';
@@ -937,6 +957,22 @@
   function openWps() {
     launched = true;
     window.location.href = 'ksoWPSCloudSvr://start=RelayHttpServer';
+  }
+
+  // WPS 服务 1.0.2+ 在浏览器未用协议唤起过 WPS 时，/version 可能返回 200，
+  // 但 /deployaddons/runParams 会返回 503（Subserver not available）；
+  // 此时调用协议拉起 WPS 后重试即可恢复。
+  async function postDeploy(body, timeout) {
+    var res = await post('/deployaddons/runParams', body, timeout || 30000);
+    if (!res || res.status !== 503) return res;
+    openWps();
+    setMessage('正在连接 WPS，请在浏览器提示中允许打开 WPS…');
+    for (var i = 0; i < 10; i++) {
+      await sleep(2000);
+      res = await post('/deployaddons/runParams', body, timeout || 30000);
+      if (!res || res.status !== 503) return res;
+    }
+    return res;
   }
 
   // Chrome / Edge 的本地网络权限：granted / denied / prompt；其他浏览器返回空
@@ -997,11 +1033,14 @@
     serviceUp = true;
   }
 
-  function payload(cmd, mode) {
+  function payload(cmd, mode, item) {
     var data = {
       cmd: cmd,
       name: NAME,
       addonType: TYPE,
+      url: ADDON_URL,
+      online: 'true',
+      version: '',
       customDomain: ''
     };
     if (cmd === 'enable') {
@@ -1016,11 +1055,11 @@
         if (offlineMeta) data.version = offlineMeta.version;
       }
     } else {
-      var item = installedItem || {};
-      data.url = item.url || ADDON_URL;
-      data.online = item.online !== undefined && item.online !== null ? String(item.online) : 'true';
-      if (item.version) data.version = item.version;
-      if (item.customDomain) data.customDomain = item.customDomain;
+      var target = item || installedItem || {};
+      data.url = target.url || ADDON_URL;
+      data.online = target.online !== undefined && target.online !== null ? String(target.online) : 'true';
+      data.version = target.version ? String(target.version) : '';
+      data.customDomain = target.customDomain ? String(target.customDomain) : '';
     }
     return b64(JSON.stringify(data));
   }
@@ -1038,23 +1077,34 @@
   }
 
   function findInstalled(list) {
-    return list.filter(function (addon) {
-      return addon && addon.name === NAME && addon.addonType === TYPE;
-    })[0] || null;
+    var active = activeAddons(list);
+    var normal = active.filter(function (addon) { return !isDebugItem(addon); });
+    return normal[0] || active[0] || null;
   }
 
   async function waitForInstalled(expected, mode, timeoutMs) {
     var deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       try {
-        var list = await fetchAddons();
-        var item = findInstalled(list);
-        var current = !!item && item.enable !== 'false';
+        var items = activeAddons(await fetchAddons());
+        var item = items.filter(function (addon) { return !isDebugItem(addon); })[0] || items[0] || null;
         if (!expected) {
-          if (!current) return true;
-        } else if (current && itemMode(item) === mode) {
+          if (!items.length) return true;
+        } else if (item && itemMode(item) === mode) {
           return true;
         }
+      } catch (error) {
+      }
+      await sleep(800);
+    }
+    return false;
+  }
+
+  async function waitForRemoved(timeoutMs) {
+    var deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        if (!activeAddons(await fetchAddons()).length) return true;
       } catch (error) {
       }
       await sleep(800);
@@ -1091,7 +1141,10 @@
 
   function render() {
     failed = false;
-    if (installed) {
+    if (isDebugItem(installedItem)) {
+      setStatus('warn', '调试模式');
+      setMessage('检测到本地调试登记（' + installedItem.url + '）。结束调试后点「卸载」；如仍残留，关闭 WPS 后删除 publish.xml 中 name="xkl-gw-wps" 的节点。');
+    } else if (installed) {
       var offline = itemMode(installedItem) === 'offline';
       var current = normalizeVersion(installedItem && installedItem.version);
       var latest = offlineMeta ? normalizeVersion(offlineMeta.version) : '';
@@ -1113,7 +1166,7 @@
 
   function stateKey() {
     if (!installed) return 'idle';
-    return itemMode(installedItem) + ':' + normalizeVersion(installedItem && installedItem.version) + ':' + normalizeVersion(offlineMeta && offlineMeta.version);
+    return (isDebugItem(installedItem) ? 'debug:' : '') + itemMode(installedItem) + ':' + normalizeVersion(installedItem && installedItem.version) + ':' + normalizeVersion(offlineMeta && offlineMeta.version);
   }
 
   function refresh(options) {
@@ -1222,24 +1275,48 @@
       setMessage(cmd === 'enable'
         ? (mode === 'offline' ? '正在安装离线版…' : '正在安装在线版…')
         : '正在卸载…');
-      var expected = cmd === 'enable';
-      var confirmed = false;
-      try {
-        var res = await post('/deployaddons/runParams', payload(cmd, mode), 30000);
-        var text = (res.responseText || '').trim();
-        if (res.status === 200 && (!text || text === 'OK')) confirmed = true;
-      } catch (error) {
-        setMessage('请求响应较慢，正在确认结果…');
-      }
-      if (!confirmed) {
-        confirmed = await waitForInstalled(expected, mode, 20000);
-      }
-      if (!confirmed) {
-        throw new Error(cmd === 'enable'
-          ? '暂未确认安装完成，请点「重新检测」；网络不稳定时建议下载 exe 安装包。'
-          : '暂未确认卸载完成，请点「重新检测」。');
-      }
-      if (expected) {
+      if (cmd === 'disable') {
+        var targets = [];
+        try {
+          targets = activeAddons(await fetchAddons());
+        } catch (error) {
+        }
+        if (!targets.length && installedItem) targets = [installedItem];
+        for (var i = 0; i < targets.length; i++) {
+          try {
+            await postDeploy(payload('disable', null, targets[i]), 30000);
+          } catch (error) {
+            setMessage('请求响应较慢，正在确认结果…');
+          }
+        }
+        if (!(await waitForRemoved(20000))) {
+          var remaining = [];
+          try {
+            remaining = activeAddons(await fetchAddons());
+          } catch (error) {
+          }
+          if (remaining.some(isDebugItem)) {
+            throw new Error('调试登记仍在生效，请关闭 WPS 后删除 publish.xml 中 name="xkl-gw-wps" 的节点及 jsaddons 下的 xkl-gw-wps_* 目录。');
+          }
+          throw new Error('暂未确认卸载完成，请点「重新检测」。');
+        }
+        installed = false;
+        installedItem = null;
+      } else {
+        var confirmed = false;
+        try {
+          var res = await postDeploy(payload('enable', mode), 30000);
+          var text = (res.responseText || '').trim();
+          if (res.status === 200 && (!text || text === 'OK')) confirmed = true;
+        } catch (error) {
+          setMessage('请求响应较慢，正在确认结果…');
+        }
+        if (!confirmed) {
+          confirmed = await waitForInstalled(true, mode, 20000);
+        }
+        if (!confirmed) {
+          throw new Error('暂未确认安装完成，请点「重新检测」；网络不稳定时建议下载 exe 安装包。');
+        }
         var fallbackItem = mode === 'offline'
           ? { online: 'false', url: offlineMeta.url, version: offlineMeta.version }
           : { online: 'true', url: ADDON_URL };
@@ -1257,9 +1334,6 @@
           installed = true;
           installedItem = fallbackItem;
         }
-      } else {
-        installed = false;
-        installedItem = null;
       }
       lastState = stateKey();
       render();
