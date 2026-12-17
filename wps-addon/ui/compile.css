@@ -38,7 +38,7 @@ body.cp-body {
     flex: 1;
     min-width: 0;
     height: 30px;
-    padding: 0 26px 0 8px;
+    padding: 0 34px 0 10px;
     font-size: 12.5px;
     text-overflow: ellipsis;
 }

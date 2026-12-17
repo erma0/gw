@@ -896,7 +896,6 @@
             body.appendChild(makeSwitch('默认启用 AI 增强', settings.ai.enabledByDefault, function (checked) {
                 saveProofSettings(function (pr) { pr.ai.enabledByDefault = checked })
             }))
-            body.appendChild(el('div', 'pr-group-title', '请求参数'))
             body.appendChild(numberField('批次大小（字符）', settings.ai.batchChars, 300, 8000, 100, function (value) {
                 saveProofSettings(function (pr) { pr.ai.batchChars = value })
                 noteAiSettingsChanged()
