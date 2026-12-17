@@ -753,7 +753,7 @@
       </details>
       <details>
         <summary>会和原版或旧版冲突吗？</summary>
-        <p>不会。本专版选项卡是「公文助手」，加载项标识是 <code>xkl-gw-wps</code>；早期测试版标识是 <code>xkl-gw-addon</code>，原版选项卡是「公文」，三者互不覆盖，可以共存。</p>
+        <p>不会。本专版选项卡是「公文助手」，加载项标识是 <code>xkl-gw-wps</code>；本地调试版标识是 <code>xkl-gw-wps-dev</code>，选项卡为「公文助手（调试）」；早期测试版标识是 <code>xkl-gw-addon</code>，原版选项卡是「公文」，彼此互不覆盖，可以共存。</p>
       </details>
       <details>
         <summary>多套模板怎么用？</summary>
@@ -773,7 +773,7 @@
       </details>
       <details>
         <summary>怎么卸载？</summary>
-        <p>先完全退出 WPS，在本页点「卸载」。如仍出现，关闭 WPS 后删除 <code>%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*</code> 目录，并在同目录 <code>publish.xml</code> 中删除所有 <code>name="xkl-gw-wps"</code> 的 <code>&lt;jsplugin&gt;</code> 和 <code>&lt;jspluginonline&gt;</code> 节点（包括指向 <code>http://127.0.0.1:3889/</code> 的调试残留）。</p>
+        <p>先完全退出 WPS，在本页点「卸载」。如仍出现，关闭 WPS 后删除 <code>%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*</code> 目录，并在同目录 <code>publish.xml</code> 中删除所有 <code>name="xkl-gw-wps"</code> 的 <code>&lt;jsplugin&gt;</code> 和 <code>&lt;jspluginonline&gt;</code> 节点（旧版脚本指向 <code>http://127.0.0.1:3889/</code> 的调试残留也挂在同名下）。如果看到的是「公文助手（调试）」，结束调试终端，并删除 <code>name="xkl-gw-wps-dev"</code> 的节点即可。</p>
       </details>
       <details>
         <summary>AI 校对和对话会上传文档吗？</summary>

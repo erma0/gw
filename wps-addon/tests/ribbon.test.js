@@ -88,6 +88,25 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('调试功能区：使用独立前缀和调试标签，命令分发兼容前缀', () => {
+    const { DEV_ID_PREFIX, toDevRibbonXml } = require('../scripts/dev-ribbon.js')
+    const xml = fs.readFileSync(RIBBON_XML, 'utf8')
+    const devXml = toDevRibbonXml(xml)
+
+    assert.ok(devXml.includes('<tab id="' + DEV_ID_PREFIX + 'xklGwTab" label="公文助手（调试）">'))
+    assert.ok(devXml.includes('id="' + DEV_ID_PREFIX + 'btnIndent"'))
+    assert.ok(devXml.includes('idMso="FormatPainter"'), '原生 idMso 不应加调试前缀')
+    assert.equal((devXml.match(/\bid="(?!gwdev_)/g) || []).length, 0)
+
+    const { sandbox, warnings, errors } = loadRibbon()
+    assert.match(sandbox.GetImage({ Id: DEV_ID_PREFIX + 'btnIndent' }), /indent-increase\.png$/)
+    sandbox.OnAction({ Id: DEV_ID_PREFIX + 'btnIndent' })
+    assert.deepEqual(warnings, [])
+    assert.deepEqual(errors, [])
+    sandbox.OnAction({ Id: DEV_ID_PREFIX + 'btnNotExist' })
+    assert.equal(warnings.length, 1)
+})
+
 test('功能区：多模板为小按钮，汇编排版菜单位于其后且子项无图标', () => {
     const { xml, controls } = readControls()
     const group = xml.match(/<group id="grpFormat"[\s\S]*?<\/group>/)[0]

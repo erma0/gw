@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createLogger, defineConfig } from 'vite'
 import { copyFile } from 'wpsjs/vite_plugins'
+import devRibbon from './scripts/dev-ribbon.js'
 
 const logger = createLogger()
 const warn = logger.warn
@@ -8,10 +11,28 @@ logger.warn = function (message, options) {
     warn(message, options)
 }
 
+function devRibbonPlugin() {
+    return {
+        name: 'gw-dev-ribbon',
+        apply: 'serve',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                const pathname = (req.url || '').split('?')[0]
+                if (pathname !== '/ribbon.xml') return next()
+                const xml = readFileSync(fileURLToPath(new URL('./ribbon.xml', import.meta.url)), 'utf8')
+                res.setHeader('Content-Type', 'application/xml; charset=utf-8')
+                res.setHeader('Cache-Control', 'no-store')
+                res.end(devRibbon.toDevRibbonXml(xml))
+            })
+        }
+    }
+}
+
 export default defineConfig({
     customLogger: logger,
     base: './',
     plugins: [
+        devRibbonPlugin(),
         copyFile({ src: 'manifest.xml', dest: 'manifest.xml' }),
         copyFile({ src: 'js', dest: 'js' }),
         copyFile({ src: 'images', dest: 'images' }),

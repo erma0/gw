@@ -155,13 +155,13 @@ WPS 专版未提供：
 <details>
 <summary>卸载后打开 WPS 还能看到「公文助手」？</summary>
 
-多半是之前运行过 `npm run debug`，`publish.xml` 里还留着指向 `http://127.0.0.1:3889/` 的 `<jspluginonline>` 调试登记。完全退出 WPS 后，删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*` 目录，并在同目录 `publish.xml` 中删除所有 `name="xkl-gw-wps"` 的 `<jsplugin>` / `<jspluginonline>` 节点，再启动 WPS。
+多半是之前运行过旧版 `npm run debug`，`publish.xml` 里还留着指向 `http://127.0.0.1:3889/` 的同名 `<jspluginonline>` 调试登记。完全退出 WPS 后，删除 `%APPDATA%\kingsoft\wps\jsaddons\xkl-gw-wps_*` 目录，并在同目录 `publish.xml` 中删除所有 `name="xkl-gw-wps"` 的 `<jsplugin>` / `<jspluginonline>` 节点，再启动 WPS。如果看到的是「公文助手（调试）」，则结束调试终端，并删除 `name="xkl-gw-wps-dev"` 的登记即可。
 </details>
 
 <details>
 <summary>本地调试新版本时，之前安装的旧版怎么办？</summary>
 
-先完全退出 WPS，按上一条清理旧版目录和 `publish.xml` 里的 `xkl-gw-wps` 登记；然后在 `wps-addon/` 下双击 `debug.bat` 或执行 `npm run debug`，调试窗口保持打开，WPS 会从 `http://127.0.0.1:3889/` 加载新代码。调试结束后关闭窗口，再按上一条清理调试登记即可恢复正常安装。
+不用卸载。正式版标识是 `xkl-gw-wps`，调试版使用独立标识 `xkl-gw-wps-dev`，选项卡显示「公文助手（调试）」，两者可以同时安装、互不覆盖。在 `wps-addon/` 下双击 `debug.bat` 或执行 `npm run debug`，调试窗口保持打开，WPS 会从 `http://127.0.0.1:3889/` 加载新代码；结束调试关闭窗口后，脚本会自动清理调试登记。若升级前留有旧脚本的同名 `xkl-gw-wps` 调试登记，按上一条清理一次即可。
 </details>
 
 <details>
@@ -179,7 +179,7 @@ WPS 专版未提供：
 <details>
 <summary>会和原版或旧版冲突吗？</summary>
 
-不会。本专版标识为 `xkl-gw-wps`，原版为 `xkl-gw-addon`，早期测试版也使用过后者；彼此不覆盖，可以同时安装、分别卸载。
+不会。本专版标识为 `xkl-gw-wps`，本地调试版为 `xkl-gw-wps-dev`，原版为 `xkl-gw-addon`（早期测试版也使用过后者）；彼此不覆盖，可以同时安装、分别卸载。
 </details>
 
 <details>
@@ -212,7 +212,7 @@ WPS 专版未提供：
 | `npm run build` | 构建到 `dist/` |
 | `npm run build:exe` | 打包 `wps-addon-build\xkl-gongwen-wps-v<version>.exe`（加 `-- --offline-dir <dir>` 同时生成网页离线安装用的 7z 和 `offline.json`） |
 | `npm run verify` | 语法检查 + 测试 + 构建 |
-| `npm run debug` | 启动 WPS 调试（也可双击 `debug.bat`） |
+| `npm run debug` | 启动 WPS 调试（独立调试标识，可与正式版共存；也可双击 `debug.bat`） |
 
 新增功能一般在这几处接入：`js/commands/` 写命令并暴露 `GwXxx`，`main.js` 加载模块，`ribbon.xml` 加按钮，`js/ribbon.js` 的 `ACTIONS` 注册同名 id。详细约定、代码结构、图标规格和验证清单见 [AGENTS.md](AGENTS.md)。
 

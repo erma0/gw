@@ -2,6 +2,15 @@
     const api = global.GwApi
 
     const ICON_DIR = 'images/icons/'
+    const DEV_ID_PREFIX = 'gwdev_'
+
+    function normalizeControlId(control) {
+        const id = control && control.Id
+        if (typeof id === 'string' && id.indexOf(DEV_ID_PREFIX) === 0) {
+            return id.slice(DEV_ID_PREFIX.length)
+        }
+        return id
+    }
 
     const IMAGE_MAP = {
         btnFullFormat: 'wand-sparkles',
@@ -264,7 +273,7 @@
     }
 
     function GetImage(control) {
-        const name = IMAGE_MAP[control.Id]
+        const name = IMAGE_MAP[normalizeControlId(control)]
         return name ? ICON_DIR + name + '.png' : ''
     }
 
@@ -282,7 +291,7 @@
     }
 
     function GetEnabled(control) {
-        const id = control && control.Id
+        const id = normalizeControlId(control)
         if (id === 'mnuCopy') {
             try { return !!api.getDocument().Path } catch (e) { return false }
         }
@@ -302,14 +311,15 @@
     }
 
     function OnAction(control) {
-        const action = ACTIONS[control.Id]
+        const controlId = normalizeControlId(control)
+        const action = ACTIONS[controlId]
         if (!action) {
-            console.warn('未注册的功能区命令：' + control.Id)
+            console.warn('未注册的功能区命令：' + controlId)
             return true
         }
         const started = Date.now()
         const slow = 200
-        const nativeModal = !!NATIVE_MODAL_ACTIONS[control.Id]
+        const nativeModal = !!NATIVE_MODAL_ACTIONS[controlId]
         let modalWait = 0
         let restored = false
         const originals = {
@@ -359,10 +369,10 @@
                 (nativeModal ? ' modal=native' : (modalWait ? ' wait=' + modalWait : ''))
             // 全量点击埋点，用于统计真实入口分布；慢操作再进 perf 日志
             if (api.usageLog) {
-                api.usageLog(control.Id, elapsed, state, extra)
+                api.usageLog(controlId, elapsed, state, extra)
             }
             if (api.perfLog && !nativeModal && (state !== 'ok' || elapsed >= slow)) {
-                api.perfLog('Ribbon:' + control.Id, elapsed, state === 'ok' ? '' : state)
+                api.perfLog('Ribbon:' + controlId, elapsed, state === 'ok' ? '' : state)
             }
         }
         try {

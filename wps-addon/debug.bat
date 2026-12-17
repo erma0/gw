@@ -16,11 +16,12 @@ if not exist "node_modules\wpsjs" (
 )
 
 echo 正在启动 WPS 调试，窗口保持打开；关闭窗口或按 Ctrl+C 结束。
+echo 调试版使用独立标识 xkl-gw-wps-dev，可与正式版同时安装。
 echo.
-call npx wpsjs debug
+call node scripts\debug.js
 if errorlevel 1 (
     echo.
-    echo [失败] wpsjs debug 异常退出，具体原因见上方日志。
+    echo [失败] 调试启动异常退出，具体原因见上方日志。
     pause
 )
 endlocal
