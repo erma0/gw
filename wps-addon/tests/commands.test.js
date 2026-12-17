@@ -2606,3 +2606,40 @@ test('汇编标题读取：docx 用 JSZip 本地解析，不调用 Documents.Ope
     assert.equal(bad[0].text, '')
     assert.ok(bad[0].error.indexOf('.doc') >= 0)
 })
+
+test('汇编侧栏：忽略遗留的本地面板 ID，不误复用其它侧栏的面板', () => {
+    const localStore = { gwCompilePaneId: '1' }
+    const pluginStore = {}
+    const wrongPane = { ID: 1, Visible: false }
+    const created = []
+    const wps = {
+        PluginStorage: {
+            getItem(key) { return Object.prototype.hasOwnProperty.call(pluginStore, key) ? pluginStore[key] : null },
+            setItem(key, value) { pluginStore[key] = String(value) },
+            removeItem(key) { delete pluginStore[key] }
+        },
+        GetTaskPane(id) { return Number(id) === 1 ? wrongPane : null },
+        CreateTaskPane(url, title) {
+            const pane = { ID: 2, Visible: false }
+            created.push({ url, title, pane })
+            return pane
+        }
+    }
+    const ctx = createCompileSandbox(compileDocXml(compileParagraph('文件甲标题')), {
+        GW_MAIN_PAGE: true,
+        wps,
+        localStorage: {
+            getItem(key) { return Object.prototype.hasOwnProperty.call(localStore, key) ? localStore[key] : null },
+            setItem(key, value) { localStore[key] = String(value) },
+            removeItem(key) { delete localStore[key] }
+        }
+    })
+    ctx.sandbox.GwApi.getUrlPath = function () { return 'http://127.0.0.1:3889' }
+    assert.equal(ctx.sandbox.GwCompile.open('current'), true)
+    assert.equal(created.length, 1)
+    assert.equal(created[0].title, '汇编排版')
+    assert.equal(wrongPane.Visible, false)
+    assert.equal(created[0].pane.Visible, true)
+    assert.equal(pluginStore.gwCompilePaneId, '2')
+    assert.equal(pluginStore['gwPaneOwner:2'], 'compile')
+})

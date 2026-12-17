@@ -1,6 +1,7 @@
 (function (global) {
     const JOB_KEY = 'gwProofJob'
     const PANE_ID_KEY = 'gwProofPaneId'
+    const PANE_OWNER_KEY = 'gwPaneOwner:'
     const DLG_AT_KEY = 'gwProofDlgAt'
     const CACHE_PREFIX = 'gwProof:'
     const CACHE_INDEX_KEY = 'gwProofCacheIndex'
@@ -118,6 +119,26 @@
         if (!current || current.id === id) storageRemove(JOB_KEY)
     }
 
+    // 面板 ID 只在本次 WPS 会话内有效：写入 PluginStorage 并标记归属，避免重启后
+    // 旧 ID 撞上新会话里其它侧栏的面板，导致误把汇编面板当成校对面板复用。
+    function paneIdGet() {
+        const s = storage()
+        if (!s) return ''
+        try {
+            const id = s.getItem(PANE_ID_KEY)
+            if (id == null || id === '') return ''
+            return s.getItem(PANE_OWNER_KEY + String(id)) === 'proofread' ? String(id) : ''
+        } catch (e) { return '' }
+    }
+    function paneIdSet(id) {
+        const s = storage()
+        if (!s) return
+        try {
+            s.setItem(PANE_OWNER_KEY + String(id), 'proofread')
+            s.setItem(PANE_ID_KEY, String(id))
+        } catch (e) { }
+    }
+
     function getPaneById(id) {
         const wps = global.wps
         if (!wps || id == null || typeof wps.GetTaskPane !== 'function') return null
@@ -140,7 +161,7 @@
             }
         }
         if (paneCache) return paneCache
-        const savedId = storageGet(PANE_ID_KEY)
+        const savedId = paneIdGet()
         if (savedId) {
             const pane = getPaneById(savedId)
             if (pane) {
@@ -174,7 +195,7 @@
                     try { pane.MinWidth = PANE_MIN_WIDTH } catch (e) { }
                     try { pane.DockPosition = DOCK_RIGHT } catch (e) { }
                     try { pane.Visible = true } catch (e) { }
-                    if (pane.ID != null) storageSet(PANE_ID_KEY, String(pane.ID))
+                    if (pane.ID != null) paneIdSet(pane.ID)
                     return true
                 }
             } catch (e) { }
