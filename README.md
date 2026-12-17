@@ -154,7 +154,7 @@ WPS 专版未提供：
 <details>
 <summary>网页安装提示无法连接 WPS？</summary>
 
-确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。页面会自动检测连接状态，也可点「重新检测」重试。推荐使用 Edge 或 Chrome；仍失败可改用网页离线安装或下载 exe / zip 离线包。
+确认已安装 WPS 文字，并在浏览器提示打开 WPS 时选择允许。页面会自动检测连接状态，也可点「重新检测」重试。推荐使用 Edge 或 Chrome；仍失败请下载 exe / zip 离线包直接安装。
 </details>
 
 <details>
