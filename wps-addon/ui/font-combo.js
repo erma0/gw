@@ -37,7 +37,7 @@
             toggle.type = 'button'
             toggle.className = 'combo-toggle'
             toggle.setAttribute('aria-label', '选择字体')
-            toggle.textContent = '▾'
+            toggle.innerHTML = '<span class="combo-toggle-arrow" aria-hidden="true"></span>'
             combo.appendChild(toggle)
         }
 

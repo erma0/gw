@@ -70,10 +70,14 @@
         </div>
 
         <footer class="cp-footer">
-            <label class="cp-option-row"><input id="autoToc" type="checkbox"><span>自动生成目录</span></label>
+            <label class="cp-option-row">
+                <span class="cp-option-label">自动生成目录</span>
+                <input id="autoToc" type="checkbox">
+                <span class="cp-option-track" aria-hidden="true"></span>
+            </label>
             <div class="cp-actions">
                 <button id="btnPrimary" type="button" class="cp-btn cp-btn-primary">一键排版</button>
-                <button id="btnCancel" type="button" class="cp-btn hidden">取消</button>
+                <button id="btnCancel" type="button" class="cp-btn cp-btn-cancel hidden">取消</button>
             </div>
             <div id="status" class="cp-status" role="status"></div>
         </footer>
@@ -88,6 +92,7 @@
     <script src="../js/compile.js"></script>
     <script src="../js/commands/heading.js"></script>
     <script src="../js/commands/compile.js"></script>
+    <script src="ui-select.js"></script>
     <script src="compile.js"></script>
 </body>
 </html>

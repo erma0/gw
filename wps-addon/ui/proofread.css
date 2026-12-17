@@ -808,13 +808,15 @@ body.pr-body {
 
 .pr-app input.pr-input,
 .pr-app select.pr-select,
+.pr-app .ui-select,
 .pr-app textarea.pr-textarea {
     width: 100%;
     font-size: 12.5px;
 }
 
 .pr-app input.pr-input,
-.pr-app select.pr-select {
+.pr-app select.pr-select,
+.pr-app .ui-select {
     height: 32px;
     border-radius: 8px;
 }
