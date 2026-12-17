@@ -169,4 +169,4 @@ npm run verify    # check + test + build
 
 - 提交遵循最小独立粒度：一个功能或一个修复一个 commit；信息用 conventional commit，如 `feat(wps): ...`、`fix(wps): ...`、`docs: ...`、`chore(wps): ...`。
 - 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
-- 发布：确认 `wps-addon/package.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`），并在根目录 `CHANGELOG.md` 写好对应版本段落和日期 → 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，用 `scripts/release-body.js` 把该版本更新日志拼进 Release 正文并创建 GitHub Release；Pages workflow 同时更新网页安装页。
+- 发布：确认 `wps-addon/package.json`、`wps-addon/package-lock.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`），并在根目录 `CHANGELOG.md` 写好对应版本段落和日期 → 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，用 `scripts/release-body.js` 把该版本更新日志拼进 Release 正文并创建 GitHub Release；Pages workflow 同时更新网页安装页。
