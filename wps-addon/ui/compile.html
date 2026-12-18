@@ -55,7 +55,10 @@
                 <div class="cp-card">
                     <div class="cp-card-head">
                         <span>文件大标题</span>
-                        <span id="titleCount" class="cp-muted"></span>
+                        <span class="cp-card-tools">
+                            <span id="titleCount" class="cp-muted"></span>
+                            <button id="btnRefreshTitles" type="button" class="cp-text-btn hidden" title="文档较大，自动刷新已暂停，点击重新扫描标题">刷新</button>
+                        </span>
                     </div>
                     <div id="titles" class="cp-list"></div>
                     <button id="btnMarkSelection" type="button" class="cp-btn cp-btn-wide">将选中段落设为文件大标题</button>

@@ -4,8 +4,10 @@
     const Ai = global.GwAi
     const $ = function (id) { return document.getElementById(id) }
 
-    const CHANGE_DEBOUNCE = 800
-    const MIN_EXTRACT_INTERVAL = 2000
+    const CHANGE_DEBOUNCE = 1200
+    const MIN_EXTRACT_INTERVAL = 4000
+    const HEAVY_READ_MS = 800
+    const HEAVY_XML_BYTES = 8 * 1024 * 1024
     const SELF_WRITE_GUARD = 1200
     const JOB_POLL_INTERVAL = 400
     const SETTINGS_DEBOUNCE = 400
@@ -81,7 +83,8 @@
             abort: null,
             runId: 0,
             selectionText: '',
-            selectionCount: 0
+            selectionCount: 0,
+            selectionSig: ''
         },
         promptOverlay: null,
         settingsOpen: { base: true, apply: false, ai: false, prompts: false, advanced: false },
@@ -1463,19 +1466,26 @@
         }
     }
 
-    function refreshAutoUpdate(meta) {
+    function heavyReadReason(meta) {
         const data = meta || state.meta || {}
-        if (data.source === 'com' || Number(data.totalParagraphs) > 1500) {
-            state.autoUpdate = false
-        }
+        if (data.source === 'com') return 'com'
+        if (Number(data.totalParagraphs) > 1500) return 'paragraphs'
+        if (Number(data.readMs) > HEAVY_READ_MS || Number(data.xmlBytes) > HEAVY_XML_BYTES) return 'large'
+        return ''
+    }
+
+    function refreshAutoUpdate(meta) {
+        state.autoUpdate = !heavyReadReason(meta)
     }
 
     function autoUpdateBanner() {
-        const meta = state.meta || {}
-        if (meta.source === 'com') {
+        const reason = heavyReadReason(state.meta)
+        if (reason === 'com') {
             setBanner('已降级为兼容模式，已关闭自动更新，请手动重新校对。', 'info', '重新校对', function () { recheck() })
-        } else if (Number(meta.totalParagraphs) > 1500) {
+        } else if (reason === 'paragraphs') {
             setBanner('文档段落较多，已关闭自动更新，请手动重新校对。', 'info', '重新校对', function () { recheck() })
+        } else if (reason === 'large') {
+            setBanner('文档较大，已关闭自动更新，请手动重新校对。', 'info', '重新校对', function () { recheck() })
         }
     }
 
@@ -1533,7 +1543,7 @@
             state.loading = false
             if (read.meta.protected) {
                 setBanner('文档受保护，只能查看校对结果，无法直接修正。', 'warn')
-            } else if (read.meta.source === 'com' || Number(read.meta.totalParagraphs) > 1500) {
+            } else if (!state.autoUpdate) {
                 autoUpdateBanner()
             } else if (stale) {
                 setBanner(stale + ' 条 AI 建议已失效，重新校对可恢复。', 'info', '重新校对', function () { recheck() })
@@ -1593,6 +1603,7 @@
 
     function syncAfterWrite() {
         state.lastApplyAt = Date.now()
+        state.chat.selectionSig = ''
         try {
             const settings = readSettings()
             const read = PR.readParagraphs({ includeTables: settings.includeTables })
@@ -1606,7 +1617,8 @@
             refreshAutoUpdate(read.meta)
             saveCacheSoon()
             renderAll()
-            if (result.stats && result.stats.stale) {
+            if (!state.autoUpdate) autoUpdateBanner()
+            else if (result.stats && result.stats.stale) {
                 setBanner(result.stats.stale + ' 条 AI 建议已失效，重新校对可恢复。', 'info', '重新校对', function () { recheck() })
             }
         } catch (err) {
@@ -1629,9 +1641,24 @@
         }, Math.max(0, due - now))
     }
 
+    function formattingBusy() {
+        try {
+            if (global.GwRules && typeof global.GwRules.isFormatRunning === 'function' &&
+                global.GwRules.isFormatRunning()) return true
+            if (global.GwCompile && typeof global.GwCompile.isRunning === 'function' &&
+                global.GwCompile.isRunning()) return true
+        } catch (e) { }
+        return false
+    }
+
     function runExtract() {
         if (state.applying || state.hidden || state.loading) return
+        if (state.view !== 'result') return
         if (!state.autoUpdate || !state.docKey) return
+        if (formattingBusy()) {
+            scheduleExtract()
+            return
+        }
         if (Date.now() - state.lastApplyAt < SELF_WRITE_GUARD) {
             scheduleExtract()
             return
@@ -1652,8 +1679,8 @@
             }
             const structural = next.length !== previous.length
             state.meta = read.meta
-            if (read.meta.source === 'com' || Number(read.meta.totalParagraphs) > 1500) {
-                refreshAutoUpdate(read.meta)
+            refreshAutoUpdate(read.meta)
+            if (!state.autoUpdate) {
                 autoUpdateBanner()
                 return
             }
@@ -1693,7 +1720,7 @@
             renderAll()
             if (read.meta.protected) {
                 setBanner('文档受保护，只能查看校对结果，无法直接修正。', 'warn')
-            } else if (read.meta.source === 'com' || Number(read.meta.totalParagraphs) > 1500) {
+            } else if (!state.autoUpdate) {
                 autoUpdateBanner()
             } else if (result.stats && result.stats.stale) {
                 setBanner(result.stats.stale + ' 条 AI 建议已失效，重新校对可恢复。', 'info', '重新校对', function () { recheck() })
@@ -2172,11 +2199,52 @@
         const info = $('chatSelectionInfo')
         const rewrite = $('btnRewriteSelection')
         if (!bar) return
+        const active = aiConfigured() && state.view === 'chat' && !state.hidden
+        if (!active) {
+            state.chat.selectionText = ''
+            state.chat.selectionCount = 0
+            state.chat.selectionSig = ''
+            bar.classList.add('hidden')
+            if (info) info.textContent = ''
+            if (rewrite) rewrite.classList.add('hidden')
+            return
+        }
+        let sig = null
+        if (typeof GwApi.getSelection === 'function') {
+            try {
+                const sel = GwApi.getSelection()
+                if (!sel || Number(sel.End) <= Number(sel.Start)) sig = ''
+                else sig = String(sel.Start) + ':' + String(sel.End)
+            } catch (e) { sig = null }
+        }
+        if (sig === '') {
+            state.chat.selectionText = ''
+            state.chat.selectionCount = 0
+            state.chat.selectionSig = ''
+            bar.classList.add('hidden')
+            if (info) info.textContent = ''
+            if (rewrite) rewrite.classList.add('hidden')
+            return
+        }
+        if (sig !== null && sig === state.chat.selectionSig && state.chat.selectionText) {
+            const cachedCount = state.chat.selectionCount
+            bar.classList.remove('hidden')
+            if (info) {
+                info.textContent = '已选中 ' + (cachedCount ? cachedCount + ' 段 · ' : '') +
+                    state.chat.selectionText.length + ' 字'
+            }
+            if (rewrite) {
+                rewrite.classList.remove('hidden')
+                rewrite.disabled = state.chat.sending
+            }
+            return
+        }
         let text = ''
         try { text = PR.getSelectionText() } catch (e) { text = '' }
         const changed = text !== state.chat.selectionText
+        state.chat.selectionSig = sig !== null ? sig : ''
         state.chat.selectionText = text
-        if (!aiConfigured() || state.view !== 'chat' || !text) {
+        if (!text) {
             state.chat.selectionCount = 0
             bar.classList.add('hidden')
             if (info) info.textContent = ''
@@ -2646,7 +2714,10 @@
         renderAiRow()
         renderBanner()
         renderFooter()
-        if (name === 'result') renderResult()
+        if (name === 'result') {
+            renderResult()
+            if (state.autoUpdate && state.docKey && !state.loading && !state.hidden) scheduleExtract()
+        }
         if (name === 'settings') renderSettings()
         if (name === 'chat') {
             renderChat()
@@ -2689,13 +2760,14 @@
     }
 
     function onContentChange(doc) {
+        state.chat.selectionSig = ''
         if (state.applying) return
         if (doc) {
             const key = GwApi.docKeyOf(doc)
             if (key && state.docKey && key !== state.docKey) return
         }
         if (Date.now() - state.lastApplyAt < SELF_WRITE_GUARD) return
-        if (!state.autoUpdate || state.hidden || state.loading) return
+        if (!state.autoUpdate || state.hidden || state.loading || state.view !== 'result') return
         scheduleExtract()
     }
 
@@ -2733,7 +2805,9 @@
     }
 
     function onPaneShow() {
+        const wasHidden = state.hidden
         state.hidden = false
+        if (!wasHidden) return
         if (!state.docKey) {
             loadDocument({ autoAi: true })
             return
@@ -2744,7 +2818,7 @@
             switchDocument(key, 0)
             return
         }
-        if (state.autoUpdate && !state.loading) scheduleExtract()
+        if (state.autoUpdate && state.view === 'result' && !state.loading) scheduleExtract()
         if (state.view === 'chat') {
             refreshChatSelection()
             startSelectionTimer()
@@ -2758,6 +2832,16 @@
             try { clearTimeout(state.changeTimer) } catch (e) { }
             state.changeTimer = null
         }
+    }
+
+    function bindPageVisibility() {
+        try {
+            if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) onPaneHide()
+                else onPaneShow()
+            })
+        } catch (e) { }
     }
 
     function bindWpsEvents() {
@@ -2884,6 +2968,7 @@
         state.fallback = params.fallback === '1'
         bindUi()
         bindWpsEvents()
+        bindPageVisibility()
         readSettings()
         state.ai.signature = aiSignature()
         state.ai.enabled = !!(state.settings.ai && state.settings.ai.enabledByDefault) && aiConfigured()

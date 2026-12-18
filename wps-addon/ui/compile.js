@@ -22,7 +22,24 @@
         changeTimer: null,
         dialogTimer: null,
         docKey: '',
-        settingsRev: ''
+        settingsRev: '',
+        hidden: false,
+        autoScan: true,
+        heavyDoc: false,
+        lastScanAt: 0
+    }
+
+    const SCAN_DEBOUNCE = 1400
+    const MIN_SCAN_INTERVAL = 4000
+    const HEAVY_SCAN_MS = 500
+    const HEAVY_XML_BYTES = 8 * 1024 * 1024
+
+    function formattingBusy() {
+        try {
+            if (global.GwRules && typeof global.GwRules.isFormatRunning === 'function' &&
+                global.GwRules.isFormatRunning()) return true
+        } catch (e) { }
+        return false
     }
 
     function setStatus(text, kind) {
@@ -77,6 +94,7 @@
     function refreshScan(options) {
         const opts = options || {}
         if (state.busy) return
+        if (state.hidden && !opts.force) return
         if (opts.scan === false) {
             state.settingsRev = Settings.revision()
             return
@@ -91,6 +109,7 @@
             }
             const result = Compile.scanCurrentTitles()
             if (token !== state.scanToken) return
+            state.lastScanAt = Date.now()
             state.titles = (result.titles || []).map(function (item) {
                 const next = Object.assign({}, item)
                 if (opts.preserveEnabled) {
@@ -106,8 +125,16 @@
             state.templateName = result.templateName || ''
             state.docKey = global.GwApi.getDocKey()
             state.settingsRev = Settings.revision()
+            const heavy = Number(result.scanMs) > HEAVY_SCAN_MS ||
+                Number(result.xmlBytes) > HEAVY_XML_BYTES ||
+                Number(result.paragraphCount) > 2500
+            state.heavyDoc = heavy
+            state.autoScan = !heavy
             if (!opts.keepStatus) setStatus('')
             render()
+            if (heavy && opts.auto) {
+                setStatus('文档较大，已暂停自动刷新，可点标题栏“刷新”。')
+            }
         } catch (e) {
             setStatus('读取当前文档标题失败：' + ((e && e.message) || String(e)), 'error')
         }
@@ -367,6 +394,12 @@
             renderSuspects()
         }
 
+        const refreshBtn = $('btnRefreshTitles')
+        if (refreshBtn) {
+            refreshBtn.classList.toggle('hidden', !state.heavyDoc)
+            refreshBtn.disabled = state.busy
+        }
+
         const primary = $('btnPrimary')
         primary.textContent = state.busy ? (state.mode === 'merge' ? '正在合并排版…' : '正在排版…') : primaryLabel()
         primary.disabled = !canSubmit()
@@ -536,7 +569,7 @@
             }
             setStatus('排版完成', 'ok')
             render()
-            refreshScan({ keepStatus: true })
+            if (!state.hidden) refreshScan({ keepStatus: true })
         }).catch(function (e) {
             state.busy = false
             state.cancelRequested = false
@@ -574,12 +607,20 @@
     }
 
     function onContentChange() {
-        if (state.busy) return
+        if (state.busy || state.hidden || !state.autoScan) return
+        if (formattingBusy()) return
         if (state.changeTimer) clearTimeout(state.changeTimer)
+        const now = Date.now()
+        let due = now + SCAN_DEBOUNCE
+        if (state.lastScanAt && due < state.lastScanAt + MIN_SCAN_INTERVAL) {
+            due = state.lastScanAt + MIN_SCAN_INTERVAL
+        }
         state.changeTimer = setTimeout(function () {
             state.changeTimer = null
-            if (!state.busy) refreshScan({ keepStatus: true, preserveEnabled: true })
-        }, 600)
+            if (!state.busy && !state.hidden && state.autoScan && !formattingBusy()) {
+                refreshScan({ keepStatus: true, preserveEnabled: true, auto: true })
+            }
+        }, Math.max(0, due - now))
     }
 
     function pollJob() {
@@ -587,8 +628,11 @@
         let rev = ''
         try { rev = Settings.revision() } catch (e) { rev = '' }
         if (state.settingsRev && rev && rev !== state.settingsRev) {
-            refreshScan({ keepStatus: true, preserveEnabled: true })
-            return
+            if (!state.hidden) {
+                refreshScan({ keepStatus: true, preserveEnabled: true })
+                return
+            }
+            state.settingsRev = rev
         }
         let job = null
         try { job = Compile.readJob() } catch (e) { job = null }
@@ -630,6 +674,14 @@
         })
         $('btnCancel').addEventListener('click', cancelCurrent)
         $('btnMarkSelection').addEventListener('click', markSelection)
+        const refreshBtn = $('btnRefreshTitles')
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', function () {
+                if (state.busy || state.hidden) return
+                refreshScan({ preserveEnabled: true, force: true })
+                setStatus('已刷新标题列表')
+            })
+        }
         global.addEventListener('beforeunload', cleanup)
     }
 
@@ -658,6 +710,7 @@
     }
 
     function onWindowActivate() {
+        if (state.hidden) return
         let key = ''
         try { key = global.GwApi.getDocKey() } catch (e) { key = '' }
         let rev = ''
@@ -669,13 +722,40 @@
         }
     }
 
+    function onPaneShow() {
+        const wasHidden = state.hidden
+        state.hidden = false
+        if (!wasHidden || state.busy) return
+        refreshScan({ keepStatus: true, preserveEnabled: true, force: true })
+    }
+
+    function onPaneHide() {
+        state.hidden = true
+        if (state.changeTimer) {
+            try { clearTimeout(state.changeTimer) } catch (e) { }
+            state.changeTimer = null
+        }
+    }
+
+    function bindPageVisibility() {
+        try {
+            if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) onPaneHide()
+                else onPaneShow()
+            })
+        } catch (e) { }
+    }
+
     function bindWpsEvents() {
         const wps = global.wps
         const ev = wps && wps.ApiEvent
         if (!ev || typeof ev.AddApiEventListener !== 'function') return
         const bindings = [
             ['ContentChange', onContentChange],
-            ['WindowActivate', onWindowActivate]
+            ['WindowActivate', onWindowActivate],
+            ['AfterTaskPaneShow', onPaneShow],
+            ['AfterTaskPaneHidden', onPaneHide]
         ]
         bindings.forEach(function (item) {
             try {
@@ -688,6 +768,7 @@
     function init() {
         bindEvents()
         bindWpsEvents()
+        bindPageVisibility()
         let view = ''
         try {
             const params = new URLSearchParams(global.location.search || '')
@@ -717,7 +798,7 @@
         } else if (view) {
             state.mode = view === 'merge' ? 'merge' : 'current'
         }
-        refreshScan({ keepStatus: true })
+        refreshScan({ keepStatus: true, force: true })
         state.jobTimer = setInterval(pollJob, 400)
     }
 
