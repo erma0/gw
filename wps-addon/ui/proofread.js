@@ -22,16 +22,18 @@
     }
     const TYPE_ORDER = ['typo', 'punct', 'format', 'spacing', 'ai']
     const CHAT_REASONING_OPTIONS = [
-        { value: 'auto', label: '自动', desc: '不额外指定，由模型默认决定' },
+        { value: 'off', label: '关闭', desc: '不发送思考参数，默认关闭' },
         { value: 'low', label: '轻', desc: '快速响应，适合简单问答' },
         { value: 'medium', label: '高', desc: '平衡速度和推理深度' },
-        { value: 'high', label: '极高', desc: '深度推理，耗时和消耗更高' }
+        { value: 'high', label: '极高', desc: '深度推理，耗时和消耗更高' },
+        { value: 'max', label: '最大', desc: '最高思考预算，耗时和消耗最高' }
     ]
     const CHAT_REASONING_LABELS = {
-        auto: '自动',
+        off: '关闭',
         low: '轻',
         medium: '高',
-        high: '极高'
+        high: '极高',
+        max: '最大'
     }
 
     let floatingMenu = null
@@ -330,7 +332,7 @@
     function normalizedChatOptions() {
         const chat = readSettings().chat || {}
         const limits = PR.getChatContextLimits(chat.context)
-        const reasoning = Object.prototype.hasOwnProperty.call(CHAT_REASONING_LABELS, chat.reasoning) ? chat.reasoning : 'auto'
+        const reasoning = Object.prototype.hasOwnProperty.call(CHAT_REASONING_LABELS, chat.reasoning) ? chat.reasoning : 'off'
         return {
             context: limits.value,
             contextLabel: limits.label,
@@ -2593,7 +2595,7 @@
                         pr.chat.reasoning = value
                     })
                     renderChatOptionLabels()
-                }, '仅部分模型支持，不支持时请切回自动')
+                }, '仅部分模型支持，报错时请降低档位或关闭')
             })
         }
         const send = $('btnChatSend')

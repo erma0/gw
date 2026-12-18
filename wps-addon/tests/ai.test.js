@@ -124,7 +124,7 @@ test('AI：Responses 协议读取 output_text 与 message 内容', async () => {
     assert.equal(result.finish, 'stop')
 })
 
-test('AI：思考强度按协议写入请求，自动档不改变原有参数', () => {
+test('AI：思考强度按协议写入请求，关闭档不改变原有参数', () => {
     const ai = loadAi()
     const chat = chatProvider(ai)
     const messages = [{ role: 'user', content: '你好' }]
@@ -136,8 +136,15 @@ test('AI：思考强度按协议写入请求，自动档不改变原有参数', 
     assert.equal('temperature' in chatBody, false)
     assert.equal(ai.buildRequest(chat, { temperature: 0, maxTokens: 1000 }, {
         messages: messages,
-        reasoningEffort: 'auto'
+        reasoningEffort: 'off'
     }).body.temperature, 0)
+    assert.equal(ai.normalizeReasoningEffort('auto'), '')
+    assert.equal(ai.normalizeReasoningEffort('off'), '')
+    assert.equal(ai.normalizeReasoningEffort('max'), 'max')
+    assert.equal(ai.buildRequest(chat, { temperature: 0, maxTokens: 1000 }, {
+        messages: messages,
+        reasoningEffort: 'max'
+    }).body.reasoning_effort, 'high')
 
     const responses = ai.normalizeProvider({
         id: 'openai',
@@ -153,6 +160,11 @@ test('AI：思考强度按协议写入请求，自动档不改变原有参数', 
     assert.equal(responsesBody.reasoning.effort, 'high')
     assert.equal(responsesBody.max_output_tokens, 5120)
     assert.equal('temperature' in responsesBody, false)
+    const responsesMax = ai.buildRequest(responses, { maxTokens: 2048 }, {
+        messages: messages,
+        reasoningEffort: 'max'
+    }).body
+    assert.equal(responsesMax.max_output_tokens, 9216)
 
     const anthropic = ai.normalizeProvider({
         id: 'anthropic',
@@ -169,6 +181,12 @@ test('AI：思考强度按协议写入请求，自动档不改变原有参数', 
     assert.equal(anthropicBody.thinking.budget_tokens, 2048)
     assert.equal(anthropicBody.max_tokens, 4096)
     assert.equal('temperature' in anthropicBody, false)
+    const anthropicMax = ai.buildRequest(anthropic, { maxTokens: 2048 }, {
+        messages: messages,
+        reasoningEffort: 'max'
+    }).body
+    assert.equal(anthropicMax.thinking.budget_tokens, 8192)
+    assert.equal(anthropicMax.max_tokens, 10240)
     assert.equal(ai.normalizeReasoningEffort('unknown'), '')
 })
 

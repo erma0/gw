@@ -79,7 +79,7 @@
                 maxParagraphs: 30,
                 maxChars: 3000,
                 context: '128k',
-                reasoning: 'auto'
+                reasoning: 'off'
             }
         },
         seal: {

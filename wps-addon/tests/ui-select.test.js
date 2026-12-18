@@ -51,6 +51,8 @@ test('校对对话：输入区提供上下文与思考强度，消息支持右�
     assert.match(script, /openChatCopyMenu/)
     assert.match(script, /reasoningEffort:\s*chatOptions\.reasoning/)
     assert.match(script, /getChatContextLimits/)
+    assert.match(html, /chatReasoningValue[^>]*>关闭</)
+    assert.match(script, /label: '最大'/)
 })
 
 test('汇编收尾区：自动生成目录开关与一键排版使用独立卡片样式', () => {

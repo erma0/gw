@@ -154,7 +154,9 @@
         return headers
     }
 
-    const REASONING_BUDGETS = { low: 1024, medium: 2048, high: 4096 }
+    const REASONING_BUDGETS = { low: 1024, medium: 2048, high: 4096, max: 8192 }
+    // OpenAI 兼容接口的 effort 最高公开值为 high，max 档在思考预算上继续加码
+    const REASONING_EFFORTS = { low: 'low', medium: 'medium', high: 'high', max: 'high' }
 
     function normalizeReasoningEffort(value) {
         const key = String(value == null ? '' : value).trim().toLowerCase()
@@ -190,7 +192,7 @@
             if (opts.system) body.instructions = opts.system
             if (maxTokens > 0) body.max_output_tokens = maxTokens
             if (reasoningEffort) {
-                body.reasoning = { effort: reasoningEffort }
+                body.reasoning = { effort: REASONING_EFFORTS[reasoningEffort] }
                 const room = 1024 + REASONING_BUDGETS[reasoningEffort]
                 body.max_output_tokens = Math.max(Number(body.max_output_tokens) || 0, room)
             } else {
@@ -227,7 +229,7 @@
                 model: provider.model,
                 messages: chatMessages
             }
-            if (reasoningEffort) body.reasoning_effort = reasoningEffort
+            if (reasoningEffort) body.reasoning_effort = REASONING_EFFORTS[reasoningEffort]
             else body.temperature = temperature
             if (maxTokens > 0) body.max_tokens = maxTokens
         }
