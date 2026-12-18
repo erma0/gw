@@ -505,6 +505,16 @@ body.cp-body {
     color: var(--success);
 }
 
+.cp-status.warn {
+    color: #a15c07;
+}
+
+@media (prefers-color-scheme: dark) {
+    .cp-status.warn {
+        color: #f0b35b;
+    }
+}
+
 .hidden {
     display: none !important;
 }

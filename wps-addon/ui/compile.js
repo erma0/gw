@@ -49,6 +49,22 @@
         node.className = 'cp-status' + (kind ? ' ' + kind : '')
     }
 
+    function resultStatus(base, result) {
+        const bits = [base]
+        const total = Number(result && result.total) || 0
+        const elapsed = Number(result && result.elapsed) || 0
+        if (total > 0) bits.push('共 ' + total + ' 段')
+        if (elapsed > 0) {
+            const second = elapsed / 1000
+            bits.push((second < 0.1 ? '<0.1' : second.toFixed(1)) + ' 秒')
+        }
+        const warning = result && result.warning ? String(result.warning) : ''
+        return {
+            text: bits.join(' · ') + (warning ? '；' + warning : ''),
+            kind: warning ? 'warn' : 'ok'
+        }
+    }
+
     function currentSettings() {
         try { return Settings.get() } catch (e) { return {} }
     }
@@ -526,8 +542,10 @@
                 render()
                 return
             }
+            const merged = result && result.merged !== undefined ? result.merged : paths.length
             state.files = []
-            setStatus('合并排版完成', 'ok')
+            const done = resultStatus('已合并 ' + merged + ' 个文件', result)
+            setStatus(done.text, done.kind)
             render()
             refreshScan({ keepStatus: true })
         }).catch(function (e) {
@@ -567,7 +585,8 @@
                 render()
                 return
             }
-            setStatus('排版完成', 'ok')
+            const done = resultStatus('排版完成', result)
+            setStatus(done.text, done.kind)
             render()
             if (!state.hidden) refreshScan({ keepStatus: true })
         }).catch(function (e) {

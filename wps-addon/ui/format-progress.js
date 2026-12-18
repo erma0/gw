@@ -45,6 +45,46 @@
         setBar(0, true)
     }
 
+    function formatSeconds(ms) {
+        const value = Number(ms) || 0
+        if (value <= 0) return ''
+        if (value < 100) return '<0.1 秒'
+        return (value / 1000).toFixed(1) + ' 秒'
+    }
+
+    function showResult(job) {
+        $('progressView').hidden = true
+        $('resultView').hidden = false
+        $('resultTitle').textContent = job.doneText || '完成'
+        $('resultTime').textContent = formatSeconds(job.elapsed)
+
+        const details = job.details && typeof job.details === 'object' ? job.details : null
+        const meta = []
+        if (details) {
+            if (Number(details.compileCount) > 0) meta.push('汇编 ' + details.compileCount + ' 篇')
+            if (Number(details.total) > 0) meta.push('共 ' + details.total + ' 段')
+        }
+        $('resultMeta').textContent = meta.join(' · ')
+
+        const chips = $('resultChips')
+        chips.textContent = ''
+        if (details && Array.isArray(details.groups)) {
+            details.groups.forEach(function (group) {
+                if (!group || !group.label) return
+                const chip = document.createElement('span')
+                chip.className = 'result-chip'
+                chip.appendChild(document.createTextNode(group.label))
+                const count = document.createElement('b')
+                count.textContent = String(group.count)
+                chip.appendChild(count)
+                chips.appendChild(chip)
+            })
+        }
+        const summary = job.summary ? String(job.summary) : ''
+        $('resultText').textContent = !chips.childNodes.length ? summary : ''
+        $('resultWarning').textContent = job.warning ? String(job.warning) : ''
+    }
+
     function terminal(state, job) {
         if (lastState === state) return
         lastState = state
@@ -52,16 +92,11 @@
         $('close').hidden = false
         $('bar').classList.remove('loading')
         if (state === 'done') {
-            setBar(100, false)
-            $('percent').textContent = '100%'
-            const seconds = job.elapsed ? (job.elapsed / 1000).toFixed(1) : ''
-            const summary = job.summary ? '：' + job.summary : ''
-            const doneText = job.doneText || '完成'
-            $('status').textContent = doneText + summary + (seconds ? '，耗时 ' + seconds + ' 秒' : '')
-            setTimeout(closeWindow, 1600)
+            showResult(job)
+            setTimeout(closeWindow, 2400)
         } else if (state === 'skipped') {
             $('status').textContent = job.text || '文档已是目标格式，未写回'
-            setTimeout(closeWindow, 1200)
+            setTimeout(closeWindow, 1600)
         } else if (state === 'cancelled') {
             $('status').textContent = job.cancelText || '已取消'
             setTimeout(closeWindow, 700)

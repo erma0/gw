@@ -8,16 +8,24 @@
         body {
             display: flex;
             flex-direction: column;
-            justify-content: center;
-            padding: 18px 22px;
+            padding: 16px 20px 14px;
             background: var(--panel);
             user-select: none;
+        }
+
+        .progress-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 0;
         }
 
         .head {
             display: flex;
             align-items: baseline;
             justify-content: space-between;
+            gap: 12px;
         }
 
         .title {
@@ -58,23 +66,168 @@
 
         .status {
             font-size: 12px;
+            line-height: 1.5;
             color: var(--muted);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            overflow-wrap: anywhere;
         }
 
         .status.error {
             color: var(--danger);
         }
 
+        .result-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .result-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: none;
+        }
+
+        .result-icon {
+            flex: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            color: var(--success);
+            background: rgba(26, 127, 55, 0.11);
+        }
+
+        .result-icon svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        .result-heading {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .result-title {
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.3;
+            color: var(--text);
+        }
+
+        .result-meta {
+            margin-top: 2px;
+            font-size: 12px;
+            line-height: 1.4;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .result-meta:empty {
+            display: none;
+        }
+
+        .result-time {
+            flex: none;
+            align-self: flex-start;
+            margin-top: 2px;
+            font-size: 12px;
+            color: var(--muted);
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .result-time:empty {
+            display: none;
+        }
+
+        .result-body {
+            flex: 1;
+            min-height: 0;
+            margin-top: 12px;
+            overflow: auto;
+        }
+
+        .result-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .result-chips:empty {
+            display: none;
+        }
+
+        .result-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 24px;
+            padding: 0 9px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: var(--surface-soft);
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        .result-chip b {
+            color: var(--text);
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .result-text {
+            margin-top: 8px;
+            font-size: 12.5px;
+            line-height: 1.55;
+            color: var(--text-soft);
+            overflow-wrap: anywhere;
+        }
+
+        .result-text:empty {
+            display: none;
+        }
+
+        .result-warning {
+            margin-top: 8px;
+            padding: 6px 9px;
+            border-radius: 7px;
+            background: rgba(180, 110, 10, 0.1);
+            color: #8a5200;
+            font-size: 12px;
+            line-height: 1.45;
+            overflow-wrap: anywhere;
+        }
+
+        .result-warning:empty {
+            display: none;
+        }
+
         .actions {
-            margin-top: 10px;
+            flex: none;
+            margin-top: 8px;
             text-align: right;
         }
 
         .actions button + button {
             margin-left: 8px;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .result-icon {
+                background: rgba(76, 194, 113, 0.16);
+            }
+
+            .result-warning {
+                background: rgba(240, 179, 91, 0.14);
+                color: #f0c27a;
+            }
         }
 
         @keyframes gw-slide {
@@ -84,12 +237,31 @@
     </style>
 </head>
 <body>
-    <div class="head">
-        <span id="title" class="title">一键排版</span>
-        <span id="percent" class="percent">0%</span>
+    <div id="progressView" class="progress-view">
+        <div class="head">
+            <span id="title" class="title">一键排版</span>
+            <span id="percent" class="percent">0%</span>
+        </div>
+        <div id="bar" class="bar loading"><i></i></div>
+        <div id="status" class="status">正在准备…</div>
     </div>
-    <div id="bar" class="bar loading"><i></i></div>
-    <div id="status" class="status">正在准备…</div>
+    <div id="resultView" class="result-view" hidden>
+        <div class="result-head">
+            <span class="result-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </span>
+            <div class="result-heading">
+                <div id="resultTitle" class="result-title"></div>
+                <div id="resultMeta" class="result-meta"></div>
+            </div>
+            <span id="resultTime" class="result-time"></span>
+        </div>
+        <div class="result-body">
+            <div id="resultChips" class="result-chips"></div>
+            <div id="resultText" class="result-text"></div>
+            <div id="resultWarning" class="result-warning"></div>
+        </div>
+    </div>
     <div id="actions" class="actions">
         <button id="cancel" class="ghost small">取消</button>
         <button id="close" class="ghost small" hidden>关闭</button>

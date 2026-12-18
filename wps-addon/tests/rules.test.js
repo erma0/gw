@@ -750,6 +750,30 @@ test('一键排版：进度交给 api.runTask，非模态并在 1.5 秒后开窗
     assert.equal(calls[0].describe({ aborted: true }).state, 'aborted')
     assert.equal(calls[0].describe({ cancelled: true, reason: 'complex-field' }).state, 'aborted')
     assert.equal(calls[0].describe({ summary: '标题 1' }).state, 'done')
+    const view = calls[0].describe({
+        summary: '文件标题 1、一级标题 1、二级标题 2、正文 2、图片 1、图注 1、附件说明 1、附件标题 1、自定义规则 1',
+        counts: {
+            '文件标题': 1,
+            '一级标题': 1,
+            '二级标题': 2,
+            '正文': 2,
+            '图片': 1,
+            '图注': 1,
+            '附件说明': 1,
+            '附件标题': 1,
+            '自定义规则': 1
+        },
+        total: 10,
+        compileCount: 2,
+        warning: '自动编号可能未按篇重启'
+    })
+    assert.equal(view.state, 'done')
+    assert.equal(view.warning, '自动编号可能未按篇重启')
+    const details = JSON.parse(JSON.stringify(view.details))
+    assert.equal(details.total, 10)
+    assert.equal(details.compileCount, 2)
+    assert.deepEqual(details.groups.map(function (item) { return item.label + item.count }),
+        ['标题4', '正文2', '图片1', '图注1', '附件2', '自定义规则1'])
 
     await new Promise(function (resolve) { setImmediate(resolve) })
     // 第一个任务结束后才允许再次触发

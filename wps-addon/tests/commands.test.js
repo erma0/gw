@@ -2346,12 +2346,22 @@ test('汇编命令：排版 warning 只拼接一次，手动设标题字体检�
     ctx.sandbox.GwApi.getApp = function () { return { ScreenUpdating: true } }
     ctx.sandbox.GwRules.checkMissingFonts = function () { return true }
     ctx.sandbox.GwRules.fullFormatAsync = async function () {
-        return { warning: '自动编号可能未按篇重启', summary: 'title 1', changed: true }
+        return {
+            warning: '自动编号可能未按篇重启',
+            summary: 'title 1',
+            counts: { '文件标题': 1 },
+            elapsed: 120,
+            total: 1,
+            changed: true
+        }
     }
     const result = await ctx.sandbox.GwCompile.formatCurrent({
         titles: [{ wpsIndex: 1, text: '文件甲标题', enabled: true }]
     })
     assert.equal(result.warning, '自动编号可能未按篇重启')
+    assert.equal(result.elapsed, 120)
+    assert.equal(result.counts['文件标题'], 1)
+    assert.equal(ctx.notices.some(function (text) { return /汇编排版完成/.test(text) }), false)
 
     const range = { Text: '待设标题\r', Start: 0, End: 5 }
     const pick = createCompileSandbox(compileDocXml(compileParagraph('待设标题')))

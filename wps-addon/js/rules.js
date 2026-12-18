@@ -898,6 +898,40 @@
 
     let formatRunning = false
 
+    function copyCounts(counts) {
+        const copy = {}
+        Object.keys(counts || {}).forEach(function (name) {
+            copy[name] = counts[name]
+        })
+        return copy
+    }
+
+    function describeFormatGroups(counts) {
+        let headings = 0
+        let body = 0
+        let images = 0
+        let captions = 0
+        let attachments = 0
+        const extras = []
+        Object.keys(counts || {}).forEach(function (name) {
+            const count = Number(counts[name]) || 0
+            if (!count) return
+            if (name === '文件标题' || /^[一二三四]级标题$/.test(name)) headings += count
+            else if (name === '正文') body += count
+            else if (name === '图片') images += count
+            else if (name === '图注') captions += count
+            else if (name.indexOf('附件') === 0) attachments += count
+            else extras.push({ label: name, count: count })
+        })
+        const groups = []
+        if (headings) groups.push({ label: '标题', count: headings })
+        if (body) groups.push({ label: '正文', count: body })
+        if (images) groups.push({ label: '图片', count: images })
+        if (captions) groups.push({ label: '图注', count: captions })
+        if (attachments) groups.push({ label: '附件', count: attachments })
+        return groups.concat(extras)
+    }
+
     // fullFormatAsync 的结果映射到进度窗终态，避免“跳过/中止”都显示成完成
     function describeFormatResult(result) {
         if (result && result.skipped) {
@@ -911,8 +945,21 @@
             }
             return { state: 'cancelled', cancelText: '排版已取消' }
         }
-        const summary = ((result && result.summary) || '') + (result && result.warning ? '；' + result.warning : '')
-        return { state: 'done', summary: summary, doneText: '排版完成' }
+        let details = null
+        if (result && result.counts && typeof result.counts === 'object') {
+            details = {
+                total: Number(result.total) || 0,
+                compileCount: Number(result.compileCount) || 0,
+                groups: describeFormatGroups(result.counts)
+            }
+        }
+        return {
+            state: 'done',
+            summary: (result && result.summary) || '',
+            warning: (result && result.warning) || '',
+            details: details,
+            doneText: '排版完成'
+        }
     }
 
     function openFullFormat() {
@@ -977,7 +1024,10 @@
                     if (!result || result.cancelled || result.aborted) return result
                     if (compileCtx) {
                         const count = (compileCtx.boundaries || []).length
-                        if (count > 0) result.summary = '汇编 ' + count + ' 篇' + (result.summary ? '；' + result.summary : '')
+                        if (count > 0) {
+                            result.compileCount = count
+                            result.summary = '汇编 ' + count + ' 篇' + (result.summary ? '；' + result.summary : '')
+                        }
                     }
                     if (compileCtx && global.GwCompile && typeof global.GwCompile.finishAutoFormatToc === 'function') {
                         return global.GwCompile.finishAutoFormatToc({
@@ -1432,9 +1482,16 @@
                     ' autoNumber=' + numberTargets.length + ' numbered=' + numbering.numbered)
                 api.perfLog('一键排版', elapsed, done + '段 XML')
             }
-            return { summary: Object.keys(counts).map(function (name) {
-                return name + ' ' + counts[name]
-            }).join('、'), elapsed: elapsed, total: done, viaXml: true, changed: true }
+            return {
+                summary: Object.keys(counts).map(function (name) {
+                    return name + ' ' + counts[name]
+                }).join('、'),
+                counts: copyCounts(counts),
+                elapsed: elapsed,
+                total: done,
+                viaXml: true,
+                changed: true
+            }
         } catch (e) {
             // 撤销未能恢复原文档时，禁止在已写入的文档上继续逐段排版
             if (e && (e.fatal || e.xmlWriteFailed)) {
@@ -1829,6 +1886,7 @@
             '（' + (elapsed / 1000).toFixed(1) + 's）')
         return {
             summary: summary,
+            counts: copyCounts(counts),
             elapsed: elapsed,
             total: total,
             changed: formatted,

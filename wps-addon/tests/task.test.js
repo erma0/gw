@@ -84,6 +84,25 @@ test('批量任务：describe 映射中止，未提供时默认完成', async ()
     job = storage.writes[storage.writes.length - 1]
     assert.equal(job.state, 'done')
     assert.equal(job.summary, '标题 1')
+
+    await sandbox.GwApi.runTask({
+        title: '一键排版',
+        total: 3,
+        delay: 60000,
+        modal: false,
+        work: async function () {
+            return {
+                summary: '正文 3',
+                warning: '自动编号可能未按篇重启',
+                details: { total: 3, groups: [{ label: '正文', count: 3 }] }
+            }
+        }
+    })
+    job = storage.writes[storage.writes.length - 1]
+    assert.equal(job.state, 'done')
+    assert.equal(job.warning, '自动编号可能未按篇重启')
+    assert.equal(job.details.total, 3)
+    assert.equal(job.details.groups[0].label, '正文')
 })
 
 test('批量任务：用户取消时写入 cancelText 并返回 null', async () => {

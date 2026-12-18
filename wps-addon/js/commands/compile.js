@@ -758,15 +758,12 @@
             const warningList = ((outcome && outcome.warnings) || []).slice()
             const result = {
                 summary: formatResult.summary || '',
+                counts: formatResult.counts || null,
                 elapsed: formatResult.elapsed || 0,
                 total: formatResult.total || built.meta.length,
                 changed: tracker.changed,
                 warning: warningList.join('；')
             }
-            const parts = []
-            if (result.summary) parts.push(result.summary)
-            if (result.warning) parts.push(result.warning)
-            api.notify('汇编排版完成' + (parts.length ? '：' + parts.join('；') : ''))
             return result
         } catch (e) {
             if (tracker.changed) {
@@ -1267,15 +1264,13 @@
                 merged: inserted.length,
                 failed: failed,
                 summary: formatResult.summary || '',
+                counts: formatResult.counts || null,
+                elapsed: formatResult.elapsed || 0,
                 total: formatResult.total || 0,
                 changed: tracker.changed,
                 warning: warnings.join('；'),
                 document: targetDoc
             }
-            const summaryParts = ['已合并 ' + inserted.length + ' 个文件']
-            if (formatResult.summary) summaryParts.push(formatResult.summary)
-            if (warnings.length) summaryParts.push(warnings.join('；'))
-            api.notify(summaryParts.join('；'))
             return result
         } catch (e) {
             if (tracker.changed) {

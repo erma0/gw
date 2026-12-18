@@ -313,7 +313,7 @@
                 showDialog('/ui/format-progress.html?job=' + encodeURIComponent(id) +
                     '&doc=' + encodeURIComponent(docKey) +
                     '&title=' + encodeURIComponent(title),
-                    title, 420, 180, { modal: opts.modal !== false, hasCaption: true })
+                    title, 460, 200, { modal: opts.modal !== false, hasCaption: true })
             } catch (e) {
                 opened = false
             }
@@ -384,7 +384,9 @@
                     : view.summary,
                 doneText: view.doneText || opts.doneText || '完成',
                 text: view.text || lastText,
-                cancelText: view.cancelText || opts.cancelText || ''
+                cancelText: view.cancelText || opts.cancelText || '',
+                details: view.details === undefined ? ((result && result.details) || null) : view.details,
+                warning: view.warning === undefined ? ((result && result.warning) || '') : view.warning
             })
             if (opened) setTimeout(cleanup, 10000)
             else cleanup()
