@@ -550,7 +550,7 @@
       </div>
       <div class="install-steps">
         <div class="step"><span class="num">1</span><div><strong>点击安装</strong><p>浏览器提示打开 WPS 时选择允许，按 WPS 弹窗提示确认。</p></div></div>
-        <div class="step"><span class="num">2</span><div><strong>重启并确认</strong><p>完全退出 WPS 后重新打开，首次加载提示点「确定」。</p></div></div>
+        <div class="step"><span class="num">2</span><div><strong>重启并确认</strong><p>完全退出 WPS 后重新打开，弹出「首次加载，是否信任」时点「确定」。</p></div></div>
         <div class="step"><span class="num">3</span><div><strong>开始排版</strong><p>在顶部「公文助手」选项卡使用。</p></div></div>
       </div>
     </div>
@@ -737,7 +737,7 @@
     <div class="faq">
       <details>
         <summary>安装后没有看到「公文助手」？</summary>
-        <p>先完全退出并重启 WPS。仍未出现时，打开 WPS 的加载项管理，确认「小恐龙公文排版助手」已启用。</p>
+        <p>先完全退出并重启 WPS。首次加载时 WPS 会弹出「加载项“xkl-gw-wps”首次加载，是否信任？」，请点「确定」；如果点了「取消」或关掉了弹窗，WPS 会记住拒绝，之后不再提示，重装也不会恢复。恢复方法：完全退出 WPS，用记事本打开 <code>%APPDATA%\kingsoft\wps\jsaddons\authaddin.json</code>，把 xkl-gw-wps 条目的 <code>"enable": false</code> 改为 <code>"enable": true</code>，保存后重新打开 WPS 并在弹窗里点「确定」；也可以直接删除这个文件（其他加载项下次启动会重新弹一次信任提示）。在线安装要联网加载资源，首次打开可能等一两分钟，网络不好时也可能不显示，建议改用离线安装。</p>
       </details>
       <details>
         <summary>网页安装提示无法连接 WPS？</summary>
@@ -761,7 +761,7 @@
       </details>
       <details>
         <summary>在线安装和离线安装有什么区别？</summary>
-        <p>离线安装会让 WPS 把 7z 压缩包下载到本机 <code>jsaddons</code>，后续直接从本地加载，断网也能用；在线安装只登记网址，插件资源从本站加载，更新跟随站点但依赖网络和缓存。日常使用推荐离线安装，想快速试用或跟随最新版可用在线安装。</p>
+        <p>离线安装会让 WPS 把 7z 压缩包下载到本机 <code>jsaddons</code>，后续直接从本地加载，断网也能用；在线安装只登记网址，每次启动从本站加载资源，更新跟随站点，但网络不好时可能加载慢或者选项卡不出现。日常使用推荐离线安装，想快速试用或跟随最新版可用在线安装。</p>
       </details>
       <details>
         <summary>网页离线安装后还会每次联网加载吗？</summary>
@@ -1052,7 +1052,6 @@
       } else {
         data.url = ADDON_URL;
         data.online = 'true';
-        if (offlineMeta) data.version = offlineMeta.version;
       }
     } else {
       var target = item || installedItem || {};
@@ -1112,6 +1111,23 @@
     return false;
   }
 
+  // 同名条目处于另一模式（离线 ↔ 在线）时先禁用，WPS 直接覆盖不同模式的条目容易卡住
+  async function clearOtherMode(mode) {
+    var list;
+    try {
+      list = activeAddons(await fetchAddons());
+    } catch (error) {
+      return;
+    }
+    for (var i = 0; i < list.length; i++) {
+      if (itemMode(list[i]) === mode) continue;
+      try {
+        await postDeploy(payload('disable', null, list[i]), 20000);
+      } catch (error) {
+      }
+    }
+  }
+
   async function loadOfflineMeta() {
     var timer = null;
     try {
@@ -1155,7 +1171,7 @@
         setStatus('ok', offline ? '已安装（离线）' : '已安装（在线）');
         setMessage(offline
           ? '已安装离线版' + (current ? ' v' + current : '') + '，插件从本机加载。'
-          : '已安装在线版，插件资源从本站加载。');
+          : '已安装在线版，插件资源从本站加载。重启 WPS 弹出「首次加载，是否信任？」时请点「确定」，误点取消需按常见问题恢复。');
       }
     } else {
       setStatus('warn', '未安装');
@@ -1303,6 +1319,7 @@
         installed = false;
         installedItem = null;
       } else {
+        await clearOtherMode(mode);
         var confirmed = false;
         try {
           var res = await postDeploy(payload('enable', mode), 30000);
@@ -1339,8 +1356,8 @@
       render();
       setMessage(cmd === 'enable'
         ? (mode === 'offline'
-          ? '离线版 v' + normalizeVersion(offlineMeta.version) + ' 安装成功，请重启 WPS。之后插件直接从本机加载。'
-          : '在线版安装成功，请重启 WPS。插件资源会从本站加载。')
+          ? '离线版 v' + normalizeVersion(offlineMeta.version) + ' 安装成功，请重启 WPS，首次加载提示点「确定」。之后插件直接从本机加载。'
+          : '在线版安装成功，请重启 WPS，首次加载提示点「确定」。插件资源会从本站加载。')
         : '已卸载。');
     } catch (error) {
       failed = true;
