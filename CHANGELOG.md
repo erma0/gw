@@ -2,6 +2,12 @@
 
 本文件记录小恐龙公文排版助手 WPS 专版各版本的更新内容。新改动可先记在「未发布」下；发版前改成对应版本号和日期（如 `## [1.4.0] - 2026-12-20`），并同步 `wps-addon/package.json`、`wps-addon/package-lock.json`、`wps-addon/js/update.js` 及 Git tag。
 
+## [未发布]
+
+### 新增
+
+- AI 渠道新增魔搭 ModelScope、智谱 GLM、火山方舟、百度千帆、Kimi、通义千问、MiniMax、阶跃星辰和 OpenRouter 预设，内置默认模型与常用模型列表。魔搭 ModelScope 每日有免费调用额度，可选 GLM-4.7-Flash、DeepSeek-V4.1-Flash 等模型；OpenRouter 默认使用免费模型路由。
+
 ## [1.3.0] - 2026-12-18
 
 ### 新增

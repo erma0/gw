@@ -36,13 +36,43 @@ function chatProvider(ai) {
 test('AI：渠道预设补齐地址并去尾斜杠，Anthropic 自动补 /v1', () => {
     const ai = loadAi()
     const providers = ai.resolveProviders([])
-    assert.ok(providers.length >= 6)
+    assert.ok(providers.length >= 13)
     const deepseek = ai.getProvider(providers, 'deepseek')
     assert.equal(deepseek.baseUrl, 'https://api.deepseek.com/v1')
     assert.equal(ai.endpoint(deepseek, '/chat/completions'), 'https://api.deepseek.com/v1/chat/completions')
 
     const anthropic = ai.normalizeProvider({ id: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', apiKey: 'k' })
     assert.equal(ai.endpoint(anthropic, '/models'), 'https://api.anthropic.com/v1/models')
+})
+
+test('AI：内置国产渠道预设带地址、协议与默认模型', () => {
+    const ai = loadAi()
+    const providers = ai.resolveProviders([])
+    const expected = {
+        modelscope: ['openai-chat', 'https://api-inference.modelscope.cn/v1', 'Qwen/Qwen3.8-Flash-Next'],
+        zhipu: ['openai-responses', 'https://open.bigmodel.cn/api/v1', 'glm-5.3'],
+        volcengine: ['openai-chat', 'https://ark.cn-beijing.volces.com/api/v3', 'doubao-seed-2-1-pro-260915'],
+        baidu: ['openai-chat', 'https://qianfan.baidubce.com/v2', 'deepseek-v4-flash'],
+        kimi: ['openai-chat', 'https://api.moonshot.cn/v1', 'kimi-k3.1-pro'],
+        qwen: ['openai-chat', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen3.8-max'],
+        minimax: ['openai-chat', 'https://api.minimax.cn/v1', 'MiniMax-M4'],
+        stepfun: ['openai-chat', 'https://api.stepfun.com/v1', 'step-3.7-flash'],
+        openrouter: ['openai-chat', 'https://openrouter.ai/api/v1', 'openrouter/free']
+    }
+    Object.keys(expected).forEach(function (id) {
+        const provider = ai.getProvider(providers, id)
+        assert.ok(provider, '缺少预设 ' + id)
+        assert.equal(provider.protocol, expected[id][0], id + ' 协议')
+        assert.equal(provider.baseUrl, expected[id][1], id + ' 地址')
+        assert.equal(provider.model, expected[id][2], id + ' 默认模型')
+        assert.equal(provider.requiresKey, true, id + ' 需要 Key')
+    })
+    const zhipu = ai.getProvider(providers, 'zhipu')
+    assert.equal(ai.endpoint(zhipu, '/responses'), 'https://open.bigmodel.cn/api/v1/responses')
+    assert.ok(zhipu.models.indexOf('glm-5.3') >= 0)
+    const modelscope = ai.getProvider(providers, 'modelscope')
+    assert.ok(modelscope.models.indexOf('ZhipuAI/GLM-4.7-Flash') >= 0)
+    assert.ok(modelscope.models.indexOf('deepseek-ai/DeepSeek-V4.1-Flash-1214') >= 0)
 })
 
 test('AI：OpenAI Chat 请求带系统提示与鉴权，响应解析文本和用量', async () => {

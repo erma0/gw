@@ -9,6 +9,51 @@
             baseUrl: 'https://api.siliconflow.cn/v1', model: '', requiresKey: true
         },
         {
+            id: 'modelscope', name: '魔搭 ModelScope', protocol: 'openai-chat',
+            baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen3.8-Flash-Next',
+            models: ['Qwen/Qwen3.8-Flash-Next', 'ZhipuAI/GLM-4.7-Flash', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'moonshotai/Kimi-K3.1-Pro'], requiresKey: true
+        },
+        {
+            id: 'zhipu', name: '智谱 GLM', protocol: 'openai-responses',
+            baseUrl: 'https://open.bigmodel.cn/api/v1', model: 'glm-5.3',
+            models: ['glm-5.3', 'glm-5.3-flash', 'glm-5-turbo'], requiresKey: true
+        },
+        {
+            id: 'volcengine', name: '火山方舟', protocol: 'openai-chat',
+            baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-2-1-pro-260915',
+            models: ['doubao-seed-2-1-pro-260915'], requiresKey: true
+        },
+        {
+            id: 'baidu', name: '百度千帆', protocol: 'openai-chat',
+            baseUrl: 'https://qianfan.baidubce.com/v2', model: 'deepseek-v4-flash',
+            models: ['deepseek-v4-flash'], requiresKey: true
+        },
+        {
+            id: 'kimi', name: 'Kimi', protocol: 'openai-chat',
+            baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3.1-pro',
+            models: ['kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3'], requiresKey: true
+        },
+        {
+            id: 'qwen', name: '通义千问', protocol: 'openai-chat',
+            baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen3.8-max',
+            models: ['qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-plus'], requiresKey: true
+        },
+        {
+            id: 'minimax', name: 'MiniMax', protocol: 'openai-chat',
+            baseUrl: 'https://api.minimax.cn/v1', model: 'MiniMax-M4',
+            models: ['MiniMax-M4', 'MiniMax-M3.1-Flash'], requiresKey: true
+        },
+        {
+            id: 'stepfun', name: '阶跃星辰', protocol: 'openai-chat',
+            baseUrl: 'https://api.stepfun.com/v1', model: 'step-3.7-flash',
+            models: ['step-3.7-flash', 'step-3.5-flash-2603', 'step-3.5-flash'], requiresKey: true
+        },
+        {
+            id: 'openrouter', name: 'OpenRouter', protocol: 'openai-chat',
+            baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/free',
+            models: ['openrouter/free', 'z-ai/glm-5.3:free'], requiresKey: true
+        },
+        {
             id: 'openai', name: 'OpenAI', protocol: 'openai-responses',
             baseUrl: 'https://api.openai.com/v1', model: '', requiresKey: true
         },
