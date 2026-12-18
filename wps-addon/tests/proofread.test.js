@@ -555,24 +555,46 @@ test('reconcile：applied 归档随段落增删重映射，找不到新段号时
     assert.equal(dropped.issues.filter(i => i.id === 'applied-2').length, 0)
 })
 
-test('对话：上下文档位限制历史长度，未知档位回退标准', () => {
+test('对话：上下文窗口按 64K/128K/256K/1M 提供并用于 token 预算', () => {
     const loaded = loadCommands(createFakeDoc(['正文']))
     const commands = loaded.commands
-    assert.equal(commands.getChatContextLimits('compact').maxRounds, 3)
-    assert.equal(commands.getChatContextLimits('compact').maxChars, 2000)
-    assert.equal(commands.getChatContextLimits('large').maxRounds, 12)
-    assert.equal(commands.getChatContextLimits('large').maxChars, 12000)
-    assert.equal(commands.getChatContextLimits('unknown').label, '标准')
+    assert.equal(commands.getChatContextLimits('64k').tokens, 65536)
+    assert.equal(commands.getChatContextLimits('128k').tokens, 131072)
+    assert.equal(commands.getChatContextLimits('256k').tokens, 262144)
+    assert.equal(commands.getChatContextLimits('1m').tokens, 1048576)
+    assert.equal(commands.getChatContextLimits('unknown').label, '128K')
+    assert.equal(commands.getChatContextLimits('standard').value, '128k')
+    assert.equal(commands.estimateTokens('汉字abc'), 3)
 
-    const history = []
-    for (let i = 1; i <= 5; i++) {
-        history.push({ role: 'user', content: 'u' + i })
-        if (i < 5) history.push({ role: 'assistant', content: 'a' + i })
-    }
-    const trimmed = commands.trimChatHistory(history, commands.getChatContextLimits('compact'))
-    assert.equal(trimmed[0].content, 'u3')
-    assert.equal(trimmed[trimmed.length - 1].content, 'u5')
-    assert.equal(trimmed.some(item => item.content === 'u1'), false)
+    const history = [
+        { role: 'user', content: 'a'.repeat(40) },
+        { role: 'assistant', content: 'a'.repeat(40) },
+        { role: 'user', content: '当前问题' }
+    ]
+    const tight = commands.trimChatHistory(history, { maxTokens: 18 })
+    assert.equal(tight.length, 1)
+    assert.equal(tight[0].content, '当前问题')
+    const fitted = commands.trimChatHistory(history, { maxTokens: 24 })
+    assert.equal(fitted.length, 3)
+    assert.equal(fitted[0].role, 'user')
+})
+
+test('对话：按上下文窗口计算历史 token 预算', () => {
+    const loaded = loadCommands(createFakeDoc(['正文']))
+    const commands = loaded.commands
+    const limits = commands.getChatContextLimits('128k')
+    const systemTokens = commands.estimateTokens('系统提示')
+    const outputBudget = 6000
+    const historyBudget = Math.max(1024, limits.tokens - outputBudget - systemTokens - 512)
+    assert.ok(historyBudget > 120000 && historyBudget < limits.tokens)
+    const history = [
+        { role: 'user', content: 'x'.repeat(4 * 70000) },
+        { role: 'assistant', content: 'x'.repeat(4 * 70000) },
+        { role: 'user', content: '新问题' }
+    ]
+    const trimmed = commands.trimChatHistory(history, { maxTokens: historyBudget })
+    assert.equal(trimmed.length, 1)
+    assert.equal(trimmed[0].content, '新问题')
 })
 
 test('AI：runAi 透传思考强度给模型请求', async () => {

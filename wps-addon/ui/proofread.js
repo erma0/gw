@@ -317,24 +317,24 @@
     }
 
     function chatContextOptions() {
-        return ['compact', 'standard', 'large'].map(function (value) {
+        return ['64k', '128k', '256k', '1m'].map(function (value) {
             const preset = PR.getChatContextLimits(value)
             return {
-                value: value,
+                value: preset.value,
                 label: preset.label,
-                desc: '保留最近 ' + preset.maxRounds + ' 轮，最多 ' + preset.maxChars + ' 字'
+                desc: preset.desc
             }
         })
     }
 
     function normalizedChatOptions() {
         const chat = readSettings().chat || {}
-        const presets = PR.CHAT_CONTEXT_PRESETS || {}
-        const context = Object.prototype.hasOwnProperty.call(presets, chat.context) ? chat.context : 'standard'
+        const limits = PR.getChatContextLimits(chat.context)
         const reasoning = Object.prototype.hasOwnProperty.call(CHAT_REASONING_LABELS, chat.reasoning) ? chat.reasoning : 'auto'
         return {
-            context: context,
-            contextLabel: PR.getChatContextLimits(context).label,
+            context: limits.value,
+            contextLabel: limits.label,
+            contextTokens: limits.tokens,
             reasoning: reasoning,
             reasoningLabel: CHAT_REASONING_LABELS[reasoning]
         }
@@ -2259,11 +2259,11 @@
         }
         const chatOptions = normalizedChatOptions()
         const contextLimits = PR.getChatContextLimits(chatOptions.context)
-        const trimmed = PR.trimChatHistory(history, {
-            maxRounds: contextLimits.maxRounds,
-            maxChars: contextLimits.maxChars
-        })
         const system = PR.renderPrompt(ai.prompts && ai.prompts.chat, PR.DEFAULT_PROMPTS.chat, {})
+        const outputBudget = Number(ai.maxTokens) > 0 ? Number(ai.maxTokens)
+            : Math.min(8192, Math.max(2048, (Number(ai.batchChars) || 1500) * 4))
+        const historyBudget = Math.max(1024, contextLimits.tokens - outputBudget - PR.estimateTokens(system) - 512)
+        const trimmed = PR.trimChatHistory(history, { maxTokens: historyBudget })
         const controller = makeAbortController()
         state.chat.abort = controller
         state.chat.sending = true
@@ -2574,7 +2574,7 @@
                         pr.chat.context = value
                     })
                     renderChatOptionLabels()
-                })
+                }, '按模型实际支持选择，决定本地保留的历史长度')
             })
         }
         const reasoningButton = $('btnChatReasoning')

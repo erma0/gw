@@ -692,28 +692,63 @@
         return result
     }
 
+    // 上下文窗口预设（tokens）；兼容早期误按对话轮数保存的档位
     const CHAT_CONTEXT_PRESETS = {
-        compact: { label: '精简', maxRounds: 3, maxChars: 2000 },
-        standard: { label: '标准', maxRounds: 6, maxChars: 4000 },
-        large: { label: '更大', maxRounds: 12, maxChars: 12000 }
+        '64k': { value: '64k', label: '64K', tokens: 65536, desc: '适合较小窗口的本地模型' },
+        '128k': { value: '128k', label: '128K', tokens: 131072, desc: '常见云端模型的默认窗口' },
+        '256k': { value: '256k', label: '256K', tokens: 262144, desc: '长对话与较多文档素材' },
+        '1m': { value: '1m', label: '1M', tokens: 1048576, desc: '超大上下文模型' }
+    }
+    const CHAT_CONTEXT_ALIASES = { compact: '64k', standard: '128k', large: '1m' }
+
+    function normalizeChatContextLevel(level) {
+        const raw = String(level == null ? '' : level).trim().toLowerCase()
+        const key = CHAT_CONTEXT_ALIASES[raw] || raw
+        return CHAT_CONTEXT_PRESETS[key] ? key : '128k'
     }
 
     function getChatContextLimits(level) {
-        return CHAT_CONTEXT_PRESETS[level] || CHAT_CONTEXT_PRESETS.standard
+        return CHAT_CONTEXT_PRESETS[normalizeChatContextLevel(level)]
+    }
+
+    function estimateTokens(text) {
+        const value = String(text == null ? '' : text)
+        if (!value) return 0
+        let cjk = 0
+        let other = 0
+        for (let i = 0; i < value.length; i++) {
+            const code = value.charCodeAt(i)
+            if (code >= 0xD800 && code <= 0xDBFF) {
+                other += 2
+                i++
+            } else if (code >= 0x2E80) {
+                cjk++
+            } else {
+                other++
+            }
+        }
+        return cjk + Math.ceil(other / 4)
     }
 
     function trimChatHistory(history, options) {
         const opts = options || {}
+        const maxTokens = Number(opts.maxTokens) > 0 ? Number(opts.maxTokens) : 0
         const maxRounds = Math.max(1, Number(opts.maxRounds) || 6)
         const maxChars = Math.max(1, Number(opts.maxChars) || 4000)
+        const useTokens = maxTokens > 0
+        const measure = useTokens ? estimateTokens : function (text) {
+            return String(text == null ? '' : text).length
+        }
+        const limit = useTokens ? maxTokens : maxChars
         const list = Array.isArray(history) ? history.slice() : []
         if (!list.length) return []
         const current = list[list.length - 1]
         const result = [current]
-        let chars = String(current && current.content || '').length
+        let used = measure(current && current.content)
         let rounds = 1
         let index = list.length - 2
-        while (index >= 0 && rounds < maxRounds) {
+        while (index >= 0) {
+            if (!useTokens && rounds >= maxRounds) break
             const item = list[index]
             let group = [item]
             index--
@@ -721,13 +756,13 @@
                 group = [list[index], item]
                 index--
             }
-            let groupChars = 0
+            let groupCost = 0
             for (let i = 0; i < group.length; i++) {
-                groupChars += String(group[i] && group[i].content || '').length
+                groupCost += measure(group[i] && group[i].content)
             }
-            if (chars + groupChars > maxChars) break
+            if (used + groupCost > limit) break
             result.unshift.apply(result, group)
-            chars += groupChars
+            used += groupCost
             rounds++
         }
         return result
@@ -1497,7 +1532,9 @@
         isAiConfigured: isAiConfigured,
         runAi: runAi,
         CHAT_CONTEXT_PRESETS: CHAT_CONTEXT_PRESETS,
+        normalizeChatContextLevel: normalizeChatContextLevel,
         getChatContextLimits: getChatContextLimits,
+        estimateTokens: estimateTokens,
         trimChatHistory: trimChatHistory,
         locateIssue: locateIssue,
         applyIssues: applyIssues,

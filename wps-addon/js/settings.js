@@ -78,7 +78,7 @@
                 preview: true,
                 maxParagraphs: 30,
                 maxChars: 3000,
-                context: 'standard',
+                context: '128k',
                 reasoning: 'auto'
             }
         },
