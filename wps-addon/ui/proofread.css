@@ -980,11 +980,6 @@ body.pr-body {
     font-weight: 600;
 }
 
-.pr-hint {
-    color: var(--muted);
-    font-size: 11.5px;
-    line-height: 1.55;
-}
 
 .pr-rule-list {
     display: flex;
@@ -1576,7 +1571,7 @@ button.pr-chat-chip:disabled {
 }
 
 .pr-chat-menu {
-    width: 224px;
+    width: 128px;
     max-width: calc(100vw - 16px);
 }
 
@@ -1626,23 +1621,6 @@ button.pr-chat-menu-item.selected:hover:not(:disabled) {
     color: var(--accent);
 }
 
-.pr-chat-menu-desc {
-    display: block;
-    margin-top: 2px;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 400;
-    line-height: 1.4;
-}
-
-.pr-chat-menu-note {
-    margin: 4px 2px 0;
-    padding: 6px 7px 3px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 10.5px;
-    line-height: 1.45;
-}
 
 .pr-chat-menu-check {
     position: relative;

@@ -763,10 +763,10 @@
 
     // 上下文窗口预设（tokens）；兼容早期误按对话轮数保存的档位
     const CHAT_CONTEXT_PRESETS = {
-        '64k': { value: '64k', label: '64K', tokens: 65536, desc: '适合较小窗口的本地模型' },
-        '128k': { value: '128k', label: '128K', tokens: 131072, desc: '常见云端模型的默认窗口' },
-        '256k': { value: '256k', label: '256K', tokens: 262144, desc: '长对话与较多文档素材' },
-        '1m': { value: '1m', label: '1M', tokens: 1048576, desc: '超大上下文模型' }
+        '64k': { value: '64k', label: '64K', tokens: 65536 },
+        '128k': { value: '128k', label: '128K', tokens: 131072 },
+        '256k': { value: '256k', label: '256K', tokens: 262144 },
+        '1m': { value: '1m', label: '1M', tokens: 1048576 }
     }
     const CHAT_CONTEXT_ALIASES = { compact: '64k', standard: '128k', large: '1m' }
 

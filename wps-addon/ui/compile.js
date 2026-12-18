@@ -387,7 +387,6 @@
         $('autoToc').checked = autoToc
         $('autoToc').disabled = state.busy
 
-        $('mergeCurrentHint').classList.toggle('hidden', append)
         $('mergeCurrentBlock').classList.toggle('hidden', !append)
         if (state.mode === 'merge') {
             const boundaries = enabledTitles()

@@ -126,11 +126,6 @@ body.cp-body {
     font-weight: 600;
 }
 
-.cp-switch-desc {
-    color: var(--muted);
-    font-size: 11px;
-    line-height: 1.45;
-}
 
 .cp-subblock {
     display: flex;
@@ -255,17 +250,11 @@ body.cp-body {
     border-radius: 8px;
 }
 
-.cp-hint,
 .cp-notice {
     padding: 7px 9px;
     border-radius: 8px;
     font-size: 12px;
     line-height: 1.5;
-}
-
-.cp-hint {
-    color: var(--text-soft);
-    background: var(--surface-mute);
 }
 
 .cp-notice-warn {

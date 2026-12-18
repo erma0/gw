@@ -24,11 +24,11 @@
     }
     const TYPE_ORDER = ['typo', 'punct', 'format', 'spacing', 'ai']
     const CHAT_REASONING_OPTIONS = [
-        { value: 'off', label: '关闭', desc: '不发送思考参数，默认关闭' },
-        { value: 'low', label: '轻', desc: '快速响应，适合简单问答' },
-        { value: 'medium', label: '高', desc: '平衡速度和推理深度' },
-        { value: 'high', label: '极高', desc: '深度推理，耗时和消耗更高' },
-        { value: 'max', label: '最大', desc: '最高思考预算，耗时和消耗最高' }
+        { value: 'off', label: '关闭' },
+        { value: 'low', label: '轻' },
+        { value: 'medium', label: '高' },
+        { value: 'high', label: '极高' },
+        { value: 'max', label: '最大' }
     ]
     const CHAT_REASONING_LABELS = {
         off: '关闭',
@@ -326,8 +326,7 @@
             const preset = PR.getChatContextLimits(value)
             return {
                 value: preset.value,
-                label: preset.label,
-                desc: preset.desc
+                label: preset.label
             }
         })
     }
@@ -400,7 +399,7 @@
         }
     }
 
-    function openChatOptionMenu(anchor, options, current, onPick, note) {
+    function openChatOptionMenu(anchor, options, current, onPick) {
         const menu = el('div', 'pr-chat-menu')
         menu.setAttribute('role', 'menu')
         options.forEach(function (option) {
@@ -412,7 +411,6 @@
             main.appendChild(el('span', 'pr-chat-menu-label', option.label))
             if (option.value === current) main.appendChild(el('span', 'pr-chat-menu-check'))
             item.appendChild(main)
-            if (option.desc) item.appendChild(el('span', 'pr-chat-menu-desc', option.desc))
             item.addEventListener('click', function (event) {
                 event.preventDefault()
                 event.stopPropagation()
@@ -421,7 +419,6 @@
             })
             menu.appendChild(item)
         })
-        if (note) menu.appendChild(el('div', 'pr-chat-menu-note', note))
         mountChatFloating(menu, function (rect, viewportW) {
             const box = anchor.getBoundingClientRect()
             const left = Math.min(Math.max(8, box.left), Math.max(8, viewportW - rect.width - 8))
@@ -943,7 +940,6 @@
 
             const whitelistField = el('div', 'pr-field')
             whitelistField.appendChild(el('label', '', '白名单'))
-            whitelistField.appendChild(el('div', 'pr-hint', '每行一个词，命中时跳过。'))
             const whitelist = el('textarea', 'pr-textarea')
             whitelist.rows = 3
             whitelist.value = (settings.whitelist || []).join('\n')
@@ -1039,7 +1035,7 @@
             key.id = 'aiKey'
             key.type = 'password'
             key.value = provider.apiKey || ''
-            key.placeholder = provider.requiresKey === false ? '本地渠道可留空' : '仅保存在本机'
+            key.placeholder = provider.requiresKey === false ? '可留空' : '请输入 API Key'
             bindText(key, function () { saveProviderFromForm(); noteAiSettingsChanged() })
             const showKey = button('', 'pr-key-toggle')
             let keyVisible = false
@@ -1076,7 +1072,6 @@
                 saveProofSettings(function (pr) { pr.ai.batchChars = value })
                 noteAiSettingsChanged()
             }))
-            body.appendChild(el('div', 'pr-hint', '每批提交给 AI 的字数。调大能减少请求次数，过大容易输出截断。'))
         }))
 
         root.appendChild(makeSection('prompts', '提示词', false, function (body) {
@@ -1094,11 +1089,9 @@
                 row.appendChild(right)
                 body.appendChild(row)
             }
-            body.appendChild(el('div', 'pr-hint', '提示词留空时使用内置默认内容。'))
         }))
 
         root.appendChild(makeSection('advanced', '高级', false, function (body) {
-            body.appendChild(el('div', 'pr-hint', '用于特殊服务商或中转网关，普通使用可不填。'))
             const headers = el('textarea', 'pr-textarea')
             headers.rows = 3
             headers.value = JSON.stringify(settings.ai.headers || {}, null, 2)
@@ -1252,12 +1245,10 @@
         area.value = prompts[key] || ''
         area.placeholder = (PR.DEFAULT_PROMPTS && PR.DEFAULT_PROMPTS[key]) || ''
         body.appendChild(area)
-        body.appendChild(el('div', 'pr-hint', '留空保存时恢复默认提示词。'))
         const msg = el('div', 'pr-settings-msg', '')
         body.appendChild(msg)
         card.appendChild(body)
         const foot = el('div', 'pr-overlay-foot')
-        foot.appendChild(el('span', 'pr-hint', 'Esc 关闭'))
         const actions = el('span')
         const reset = button('恢复默认', 'pr-btn')
         reset.addEventListener('click', function () {
@@ -2644,7 +2635,7 @@
                         pr.chat.context = value
                     })
                     renderChatOptionLabels()
-                }, '按模型实际支持选择，决定本地保留的历史长度')
+                })
             })
         }
         const reasoningButton = $('btnChatReasoning')
@@ -2663,7 +2654,7 @@
                         pr.chat.reasoning = value
                     })
                     renderChatOptionLabels()
-                }, '仅部分模型支持，报错时请降低档位或关闭')
+                })
             })
         }
         const send = $('btnChatSend')

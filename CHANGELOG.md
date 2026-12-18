@@ -8,6 +8,10 @@
 
 - AI 渠道新增魔搭 ModelScope、智谱 GLM、火山方舟、百度千帆、Kimi、通义千问、MiniMax、阶跃星辰和 OpenRouter 预设，内置默认模型与常用模型列表。魔搭 ModelScope 每日有免费调用额度，可选 GLM-4.7-Flash、DeepSeek-V4.1-Flash 等模型；OpenRouter 默认使用免费模型路由。
 
+### 改进
+
+- 去掉校对侧栏、多模板和汇编页面上的多余说明文字，上下文与思考菜单只保留选项名称。
+
 ## [1.3.0] - 2026-12-18
 
 ### 新增
