@@ -267,7 +267,12 @@
     function OnAddinLoad(ribbonUI) {
         api.ribbon = ribbonUI
         if (typeof api.cleanupTempFiles === 'function') {
-            try { api.cleanupTempFiles(24 * 60 * 60 * 1000) } catch (e) { }
+            const cleanup = function () {
+                try { api.cleanupTempFiles(24 * 60 * 60 * 1000) } catch (e) { }
+            }
+            // 临时目录清理放到启动完成后，避免同步 readdir 拖慢 WPS 启动
+            if (typeof setTimeout === 'function') setTimeout(cleanup, 1500)
+            else cleanup()
         }
         return true
     }
@@ -277,26 +282,10 @@
         return name ? ICON_DIR + name + '.png' : ''
     }
 
-    let pageCountCache = { key: '', time: 0, count: 0 }
-
-    function documentPageCount(doc) {
-        const key = doc.Path || doc.Name || ''
-        const now = Date.now()
-        if (key === pageCountCache.key && now - pageCountCache.time < 1000) {
-            return pageCountCache.count
-        }
-        const count = doc.ComputeStatistics(2)
-        pageCountCache = { key: key, time: now, count: count }
-        return count
-    }
-
     function GetEnabled(control) {
         const id = normalizeControlId(control)
         if (id === 'mnuCopy') {
             try { return !!api.getDocument().Path } catch (e) { return false }
-        }
-        if (id === 'btnPageOutside') {
-            try { return documentPageCount(api.getDocument()) > 1 } catch (e) { return true }
         }
         return true
     }

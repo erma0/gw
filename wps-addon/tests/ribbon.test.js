@@ -439,11 +439,12 @@ test('功能区：图标文件统一为 32×32 且内容不重复', () => {
         })
 })
 
-test('功能区：GetEnabled 按保存状态和页数禁用', () => {
+test('功能区：GetEnabled 只按保存状态禁用复制菜单，不查页数', () => {
+    let computed = 0
     const doc = {
         Path: '',
         Name: '未命名',
-        ComputeStatistics() { return 1 }
+        ComputeStatistics() { computed += 1; return 1 }
     }
     const { sandbox } = loadRibbon({
         GwApi: {
@@ -454,12 +455,11 @@ test('功能区：GetEnabled 按保存状态和页数禁用', () => {
     assert.equal(sandbox.GetEnabled({ Id: 'mnuCopy' }), false)
     doc.Path = 'C:\\a.docx'
     assert.equal(sandbox.GetEnabled({ Id: 'mnuCopy' }), true)
-    assert.equal(sandbox.GetEnabled({ Id: 'btnPageOutside' }), false)
-
-    doc.Path = 'C:\\b.docx'
-    doc.ComputeStatistics = function () { return 2 }
     assert.equal(sandbox.GetEnabled({ Id: 'btnPageOutside' }), true)
     assert.equal(sandbox.GetEnabled({ Id: 'btnUnknown' }), true)
+    assert.equal(computed, 0, 'GetEnabled 不能同步调用 ComputeStatistics')
+    const ribbonXml = fs.readFileSync(path.join(ROOT, 'ribbon.xml'), 'utf8')
+    assert.ok(!/id="btnPageOutside"[^>]*getEnabled=/.test(ribbonXml), '外侧页码按钮不能再挂 getEnabled')
 })
 
 test('功能区：确认框停留时间不计入命令耗时', () => {

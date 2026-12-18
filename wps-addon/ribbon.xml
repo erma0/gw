@@ -123,7 +123,7 @@
                     <menu id="mnuPageNumber" label="页码" getImage="GetImage" screentip="插入或删除页码" supertip="居中、右侧、外侧页码，或删除已有页码。" >
                         <button id="btnPageCenter" label="居中页码" getImage="GetImage" onAction="OnAction" screentip="每页底部居中显示页码" supertip="插入前会先清除已有页码。" />
                         <button id="btnPageRight" label="右侧页码" getImage="GetImage" onAction="OnAction" screentip="每页底部右侧显示页码" supertip="插入前会先清除已有页码。" />
-                        <button id="btnPageOutside" label="外侧页码" getImage="GetImage" getEnabled="GetEnabled" onAction="OnAction" screentip="奇数页右侧、偶数页左侧" supertip="文档仅一页时无法设置，插入前会先清除已有页码。" />
+                        <button id="btnPageOutside" label="外侧页码" getImage="GetImage" onAction="OnAction" screentip="奇数页右侧、偶数页左侧" supertip="文档仅一页时无法设置，插入前会先清除已有页码。" />
                         <button id="btnPageRemove" label="删除页码" getImage="GetImage" onAction="OnAction" screentip="删除页脚中的页码" supertip="保留页脚中的其他内容。" />
                     </menu>
                 </group>
