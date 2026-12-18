@@ -356,6 +356,19 @@
         }
     }
 
+    // 自动编号开启时，标准文字序号要转成自动编号重排；自定义规则匹配的前缀或读不到编号解析时保持原样
+    function isAutoNumbered(matched, info) {
+        if (info.listString) return true
+        if (!matches(matched, info.text)) return true
+        const heading = global.GwHeading
+        if (!heading || typeof heading.parseManual !== 'function') return true
+        try {
+            return !heading.parseManual(info.text)
+        } catch (e) {
+            return true
+        }
+    }
+
     function isHeadingMatch(rule, text) {
         if (!/^title[1-4]$/.test(rule.fontRole || '')) return true
         let plain = text
@@ -1393,7 +1406,7 @@
                     ? settings.rulesAutoNumber
                     : matched.autoNumber !== false
                 if (autoNumber && /^title[1-4]$/.test(matched.id)) {
-                    const alreadyNumbered = !!info.listString || matches(matched, info.text)
+                    const alreadyNumbered = isAutoNumbered(matched, info)
                     if (!alreadyNumbered) return fallback('need-auto-number')
                     if (info.listString && gwIndex !== undefined && wpsIndex[gwIndex]) {
                         numberTargets.push({
@@ -1820,7 +1833,7 @@
                         : matched.autoNumber !== false
                     if (autoNumber && /^title[1-4]$/.test(matched.id)) {
                         const level = Number(matched.id.slice(-1))
-                        const alreadyNumbered = !!info.listString || matches(matched, info.text)
+                        const alreadyNumbered = isAutoNumbered(matched, info)
                         if (alreadyNumbered) {
                             if (info.listString && resetAutoNumber && !seenBySection[level]) {
                                 try {

@@ -209,7 +209,14 @@
 
     function hasNumbering(paragraph) {
         const pPr = directChild(paragraph, 'pPr')
-        return !!(pPr && directChild(pPr, 'numPr'))
+        if (!pPr) return false
+        const numPr = directChild(pPr, 'numPr')
+        if (!numPr) return false
+        // WPS 编号转文字后会留下 numId=0 的空 numPr，表示取消编号，不能当成自动编号
+        const numId = directChild(numPr, 'numId')
+        if (!numId) return false
+        const val = String(attr(numId, 'val') || '').trim()
+        return val !== '' && val !== '0'
     }
 
     function removeNumbering(paragraph) {

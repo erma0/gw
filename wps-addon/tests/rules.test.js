@@ -1037,7 +1037,7 @@ async function runComFullFormat(texts, options) {
         rules: [],
         rulesVersion: 3,
         rulesIncludeTables: false,
-        rulesAutoNumber: true,
+        rulesAutoNumber: opts.rulesAutoNumber !== false,
         attachmentAutoPageBreak: opts.attachmentAutoPageBreak !== false,
         attachmentAutoBlankLine: opts.attachmentAutoBlankLine !== false
     }
@@ -1081,10 +1081,10 @@ async function runComFullFormat(texts, options) {
                 font.Italic = value.italic ? 1 : 0
             }
         },
-        GwHeading: {
+        GwHeading: Object.assign({
             applyToRange() { },
             syncAutoNumberFont() { }
-        },
+        }, opts.heading || {}),
         confirm() { return true },
         console: { warn() { } }
     })
@@ -1094,6 +1094,49 @@ async function runComFullFormat(texts, options) {
     const result = await sandbox.GwRules.fullFormatAsync(formatOptions)
     return { paragraphs: paragraphs, result: result }
 }
+
+test('一键排版：开启自动编号时文字序号转成自动编号重排', async () => {
+    const manualPatterns = [
+        /^[一二三四五六七八九十百零〇两]+、/,
+        /^[（(][一二三四五六七八九十百零〇两]+[）)]/,
+        /^\d+(?:[．](?!\d)|、|\.(?!\d))/,
+        /^[（(]\d+[）)]/
+    ]
+    const calls = []
+    const heading = {
+        parseManual(text) {
+            for (let i = 0; i < manualPatterns.length; i++) {
+                if (manualPatterns[i].test(text)) return { level: i + 1 }
+            }
+            return null
+        },
+        applyToRange(range, level) {
+            calls.push({ text: range.Text.replace(/\r$/, ''), level: level })
+        },
+        syncAutoNumberFont() { }
+    }
+    const texts = [
+        '关于印发安全生产责任清单的通知',
+        '一、目的',
+        '正文内容。',
+        '一、适用范围',
+        '（一）工作目标',
+        '1.加强组织领导'
+    ]
+
+    const converted = await runComFullFormat(texts, { heading: heading })
+    assert.deepEqual(calls, [
+        { text: '一、目的', level: 1 },
+        { text: '一、适用范围', level: 1 },
+        { text: '（一）工作目标', level: 2 },
+        { text: '1.加强组织领导', level: 3 }
+    ], '重复的文字序号也要重新套用自动编号')
+    assert.equal(converted.paragraphs[2].CharacterUnitFirstLineIndent, 2)
+
+    calls.length = 0
+    await runComFullFormat(texts, { heading: heading, rulesAutoNumber: false })
+    assert.equal(calls.length, 0, '关闭自动编号时保留文字序号')
+})
 
 test('应用规则：段落格式与 XML 路径对齐（间距/行距/对齐/大纲/缩进）', () => {
     const sandbox = createSandbox({ GwApi: {} })

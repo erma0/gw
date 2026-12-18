@@ -239,11 +239,96 @@ test('回归矩阵：文本框内部段落不进入列表，也不参与全文�
 test('回归矩阵：标题自动编号被识别，普通段落不误判', () => {
     const numbered = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
         '<w:r><w:t>自动编号标题</w:t></w:r></w:p>'
-    const raw = documentXml(numbered + p('普通段落'))
+    const converted = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr></w:pPr>' +
+        '<w:r><w:t>一、已转文字的标题</w:t></w:r></w:p>'
+    const raw = documentXml(numbered + p('普通段落') + converted)
     const { xml, session } = loadDoc(raw)
     const paragraphs = xml.paragraphs(session, true)
     assert.equal(xml.hasNumbering(paragraphs[0]), true)
     assert.equal(xml.hasNumbering(paragraphs[1]), false)
+    assert.equal(xml.hasNumbering(paragraphs[2]), false, 'WPS 编号转文字留下的 numId=0 不算自动编号')
+})
+
+test('回归矩阵：开启自动编号且标题是文字序号时回退 COM 重排', async () => {
+    const raw = documentXml(p('关于印发安全生产责任清单的通知') + p('一、目的') + p('正文内容。'))
+    const texts = ['关于印发安全生产责任清单的通知', '一、目的', '正文内容。']
+    const paragraphs = texts.map(function (text) {
+        return {
+            Range: {
+                Text: text + '\r',
+                Information() { return 0 },
+                ListFormat: { ListString: '', RemoveNumbers() { } },
+                InlineShapes: { Count: 0 },
+                Font: {},
+                ParagraphFormat: {}
+            },
+            Format: { SpaceBefore: 0, SpaceAfter: 0, LineUnitBefore: 0, LineUnitAfter: 0, SpaceBeforeAuto: 0, SpaceAfterAuto: 0 },
+            Style: { NameLocal: '正文' }
+        }
+    })
+    const headingCalls = []
+    const doc = {
+        Content: { WordOpenXML: raw, Text: '', Start: 0, End: 100, InsertXML() { } },
+        Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } }
+    }
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 }
+        },
+        rules: [],
+        rulesVersion: 3,
+        rulesIncludeTables: false,
+        rulesAutoNumber: true,
+        general: { latinFont: 'Times New Roman' }
+    }
+    const selection = { Characters: { Count: 0 }, Start: 0, End: 0, Text: '' }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwSettings: {
+            get() { return settings },
+            save(next) { return next }
+        },
+        GwApi: {
+            ENUM: { informationInTable: 12, numberAllNumbers: 2 },
+            getSelection() { return selection },
+            getDocument() { return doc },
+            getApp() { return { ScreenUpdating: true } },
+            hasSelection() { return false },
+            withUndo(name, action) { action() },
+            withUndoAsync(name, action) { return action() },
+            withBulk(name, action) { action() },
+            applyPageSetup() { },
+            perfLog() { },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.Size = value.size
+            }
+        },
+        GwHeading: {
+            parseManual(text) {
+                return /^[一二三四五六七八九十百零〇两]+、/.test(text) ? { level: 1 } : null
+            },
+            applyToRange(range, level) {
+                headingCalls.push({ text: range.Text.replace(/\r$/, ''), level: level })
+            },
+            syncAutoNumberFont() { }
+        },
+        confirm() { return true }
+    })
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    loadScript(sandbox, 'js/rules.js')
+
+    const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, undefined, '文字序号需要转自动编号时不能走 XML 快路径写完')
+    assert.deepEqual(headingCalls, [{ text: '一、目的', level: 1 }])
+    assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2)
 })
 
 test('回归矩阵：包模式下只改 document.xml，页眉部件保持原样', () => {

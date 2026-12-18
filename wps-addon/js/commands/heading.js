@@ -504,6 +504,7 @@
         currentLevel: currentLevel,
         promote: promote,
         demote: demote,
+        parseManual: parseManual,
         syncAutoNumberFont: syncAutoNumberFont,
         correctNumbers: correctNumbers
     }
