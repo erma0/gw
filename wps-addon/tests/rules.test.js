@@ -1221,18 +1221,17 @@ test('一键排版：COM 回退中途取消时撤销已排内容并恢复 Screen
     assert.equal(paragraphs[9].Alignment, undefined)
 })
 
-test('一键排版：让出期间只改格式（加粗）也会放弃 XML 路径', async (t) => {
+test('一键排版：长文档让出期间不重读整包 XML，文本变化仍会放弃 XML 路径', async (t) => {
     const plain = '<w:p><w:r><w:t>正文</w:t></w:r></w:p>'
-    const bold = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>正文</w:t></w:r></w:p>'
     let body = ''
     for (let i = 0; i < 501; i++) body += plain
     const raw = documentXml(body)
-    const changedRaw = documentXml(bold + body.replace(plain, ''))
     const perfLogs = []
     const doc = {
-        Content: { WordOpenXML: raw, Text: '', Start: 0, End: 100 },
+        Content: { WordOpenXML: raw, Text: '正文\r'.repeat(501), Start: 0, End: 100 },
         Paragraphs: { Count: 0, Item() { return null } }
     }
+    let editedDuringYield = false
     const selection = {
         Start: 0,
         End: 100,
@@ -1251,7 +1250,15 @@ test('一键排版：让出期间只改格式（加粗）也会放弃 XML 路径
     const sandbox = createSandbox({
         DOMParser: DOMParser,
         XMLSerializer: XMLSerializer,
-        setTimeout: setTimeout,
+        setTimeout(fn, ms) {
+            return setTimeout(function () {
+                if (!editedDuringYield) {
+                    editedDuringYield = true
+                    doc.Content.Text = '正文已改动'
+                }
+                fn()
+            }, ms)
+        },
         clearTimeout: clearTimeout,
         GwSettings: {
             get() { return settings },
@@ -1282,7 +1289,6 @@ test('一键排版：让出期间只改格式（加粗）也会放弃 XML 路径
     let opens = 0
     sandbox.GwDocXml.open = function (options) {
         opens += 1
-        if (opens === 2) doc.Content.WordOpenXML = changedRaw
         return originalOpen(options)
     }
     const originalWrite = sandbox.GwDocXml.write
@@ -1294,10 +1300,10 @@ test('一键排版：让出期间只改格式（加粗）也会放弃 XML 路径
 
     const result = await sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
 
-    assert.equal(opens, 2, '初始打开一次，让出时重新打开一次')
-    assert.equal(writes, 0, '格式变化后不能写回')
+    assert.equal(opens, 1, '长文档让出时不能再重读整包 XML')
+    assert.equal(writes, 0, '文本变化后不能写回')
     assert.equal(result.viaXml, undefined)
     assert.ok(perfLogs.some(function (item) {
         return item.name === 'XML排版回退' && /edited-during-yield/.test(item.detail)
-    }), '应因让出期间格式变化回退')
+    }), '应因让出期间文本变化回退')
 })

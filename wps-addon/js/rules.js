@@ -1055,44 +1055,6 @@
         return result
     }
 
-    // 段落格式指纹：逐段汇总文本与 pPr/rPr 摘要，再带上文档包内其他部件（样式、编号定义等）。
-    // 让出期间用户可能只改格式不改文字，靠它检测字号/加粗/对齐/样式/ListString 的变化。
-    function formatFingerprint(session) {
-        const xml = global.GwDocXml
-        const serializer = new global.XMLSerializer()
-        const list = xml.paragraphs(session, true)
-        const parts = []
-        for (let i = 0; i < list.length; i++) {
-            const paragraph = list[i]
-            const props = []
-            const pPrs = xml.descendants(paragraph, 'pPr')
-            for (let j = 0; j < pPrs.length; j++) {
-                props.push(serializer.serializeToString(pPrs[j]))
-            }
-            const rPrs = xml.descendants(paragraph, 'rPr')
-            for (let j = 0; j < rPrs.length; j++) {
-                props.push(serializer.serializeToString(rPrs[j]))
-            }
-            parts.push(xml.paragraphText(paragraph) + '\u0002' + props.join('\u0001'))
-        }
-        const pkgNs = 'http://schemas.microsoft.com/office/2006/xmlPackage'
-        if (session.pkgDoc && typeof session.pkgDoc.getElementsByTagNameNS === 'function') {
-            try {
-                const pkgParts = session.pkgDoc.getElementsByTagNameNS(pkgNs, 'part')
-                for (let i = 0; i < pkgParts.length; i++) {
-                    let name = ''
-                    try {
-                        name = pkgParts[i].getAttributeNS(pkgNs, 'name') ||
-                            pkgParts[i].getAttribute('pkg:name') || ''
-                    } catch (e) { }
-                    if (!name || name === '/word/document.xml') continue
-                    parts.push(name + '\u0002' + serializer.serializeToString(pkgParts[i]))
-                }
-            } catch (e) { }
-        }
-        return parts.join('\n')
-    }
-
     async function tryFullFormatXml(options) {
         const opts = options || {}
         if (opts.selectionOnly || !global.GwDocXml || typeof global.DOMParser !== 'function') return null
@@ -1213,10 +1175,10 @@
                 return fallback('need-auto-number-restart')
             }
 
-            // 每 500 段会让出一次；先取格式基线，让出后用来发现用户改过的格式
-            let baselineFormat = null
+            // 每 500 段让出一次；让出期间只做轻量文本/段数校验，不再重读整包 XML
+            let baselineParagraphCount = 0
             if (allParagraphs.length > 500) {
-                try { baselineFormat = formatFingerprint(session) } catch (e) { baselineFormat = null }
+                try { baselineParagraphCount = Number(doc.Paragraphs.Count) || 0 } catch (e) { baselineParagraphCount = 0 }
             }
 
             let firstContentHandled = false
@@ -1239,10 +1201,12 @@
                     if (liveText && liveText !== global.GwDocXml.normalizeText(session.textBefore)) {
                         return fallback('edited-during-yield')
                     }
-                    let liveFormat = null
-                    try { liveFormat = formatFingerprint(global.GwDocXml.open()) } catch (e) { liveFormat = null }
-                    if (baselineFormat === null || liveFormat === null || liveFormat !== baselineFormat) {
-                        return fallback('edited-during-yield')
+                    if (baselineParagraphCount) {
+                        let liveCount = 0
+                        try { liveCount = Number(doc.Paragraphs.Count) || 0 } catch (e) { liveCount = 0 }
+                        if (liveCount && liveCount !== baselineParagraphCount) {
+                            return fallback('edited-during-yield')
+                        }
                     }
                 }
                 const paragraph = allParagraphs[i]
@@ -1435,18 +1399,26 @@
             if (onProgress) onProgress(allParagraphs.length, allParagraphs.length, '正在写回文档…')
             const writeStarted = Date.now()
             const writeAction = async function () {
-                global.GwDocXml.write(session, insertedNodes.length ? modelText : undefined, {
-                    allowTrackChanges: trackPolicy === 'keep',
-                    undo: managedUndo ? false : undefined
-                })
-                // XML 写回后再同步自动编号字体，避免编号仍沿用旧字体
-                numberTargets.forEach(function (target) {
-                    try {
-                        if (global.GwHeading && global.GwHeading.syncAutoNumberFont) {
-                            global.GwHeading.syncAutoNumberFont(doc.Paragraphs.Item(target.index), target.level)
-                        }
-                    } catch (e) { }
-                })
+                const app = api.getApp ? api.getApp() : null
+                let previous = true
+                try { if (app) previous = app.ScreenUpdating } catch (e) { }
+                try { if (app) app.ScreenUpdating = false } catch (e) { }
+                try {
+                    global.GwDocXml.write(session, insertedNodes.length ? modelText : undefined, {
+                        allowTrackChanges: trackPolicy === 'keep',
+                        undo: managedUndo ? false : undefined
+                    })
+                    // XML 写回后再同步自动编号字体，避免编号仍沿用旧字体
+                    numberTargets.forEach(function (target) {
+                        try {
+                            if (global.GwHeading && global.GwHeading.syncAutoNumberFont) {
+                                global.GwHeading.syncAutoNumberFont(doc.Paragraphs.Item(target.index), target.level)
+                            }
+                        } catch (e) { }
+                    })
+                } finally {
+                    try { if (app) app.ScreenUpdating = previous } catch (e) { }
+                }
             }
             if (managedUndo) await writeAction()
             else await api.withUndoAsync('规则化排版', writeAction)
@@ -1539,12 +1511,13 @@
         try { screenUpdating = app.ScreenUpdating } catch (e) { }
         function notify(done, doneTotal, text) {
             progressDone = done
-            if (onProgress) {
-                try { onProgress(done, doneTotal, text) } catch (e) { }
+            if (!onProgress) return
+            try {
+                onProgress(done, doneTotal, text)
+            } catch (e) {
             }
         }
 
-        app.ScreenUpdating = false
         notify(0, total, '正在准备排版…')
         let aborted = false
         let cancelled = false
@@ -1820,6 +1793,9 @@
                     i++
                 }
             }
+            try {
+                app.ScreenUpdating = false
+            } catch (e) { }
             if (managedUndo) await formatCom()
             else await api.withUndoAsync('规则化排版', formatCom)
             if (cancelled || aborted) undoFormatting()

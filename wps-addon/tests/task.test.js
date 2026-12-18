@@ -111,6 +111,60 @@ test('批量任务：用户取消时写入 cancelText 并返回 null', async () 
     assert.equal(job.cancelText, '排版已取消')
 })
 
+test('批量任务：延迟进度窗改由独立定时器打开，完成或提前结束都不弹窗', async () => {
+    let dialogs = 0
+    let screenDuringDialog = null
+    const app = {
+        ActiveDocument: { FullName: 'C:/tmp/task.docx' },
+        Caption: '',
+        ScreenUpdating: false,
+        ShowDialog() {
+            dialogs += 1
+            screenDuringDialog = app.ScreenUpdating
+        }
+    }
+    const sandbox = createSandbox({
+        Application: app,
+        document: { location: { toString() { return 'file:///tmp/index.html' } } },
+        wps: { PluginStorage: collectingStorage() },
+        setTimeout(fn, ms) {
+            const timer = setTimeout(fn, ms)
+            if (timer && typeof timer.unref === 'function') timer.unref()
+            return timer
+        },
+        clearTimeout: clearTimeout
+    })
+    loadScript(sandbox, 'js/api.js')
+
+    const result = await sandbox.GwApi.runTask({
+        title: '一键排版',
+        delay: 25,
+        modal: false,
+        work: async function (ctx) {
+            ctx.update(1, 2, '处理中')
+            await new Promise(function (resolve) { setTimeout(resolve, 70) })
+            return { summary: '完成' }
+        }
+    })
+    assert.deepEqual(result, { summary: '完成' })
+    assert.equal(dialogs, 1)
+    assert.equal(screenDuringDialog, true, '打开进度窗时应临时恢复屏幕更新')
+    assert.equal(app.ScreenUpdating, false, '打开进度窗后恢复调用方设置')
+    const afterFinish = dialogs
+    await new Promise(function (resolve) { setTimeout(resolve, 50) })
+    assert.equal(dialogs, afterFinish, '任务完成后不能再补弹进度窗')
+
+    app.ScreenUpdating = true
+    await sandbox.GwApi.runTask({
+        title: '一键排版',
+        delay: 120,
+        modal: false,
+        work: async function () { return { summary: '很快完成' } }
+    })
+    await new Promise(function (resolve) { setTimeout(resolve, 160) })
+    assert.equal(dialogs, 1, '延迟时间内完成的任务不应开窗')
+})
+
 test('批量任务：工作已返回结果时取消标记不再丢弃结果', async () => {
     const writes = []
     const storage = {

@@ -275,11 +275,19 @@
         const cancelKey = 'gwFormatCancel:' + docKey + ':' + id
         const started = Date.now()
         let opened = false
+        let openTimer = null
         let lastDone = 0
         let lastTotal = Number(opts.total) || 0
         let lastText = opts.text || '正在处理…'
 
+        function clearOpenTimer() {
+            if (openTimer === null) return
+            try { clearTimeout(openTimer) } catch (e) { }
+            openTimer = null
+        }
+
         function cleanup() {
+            clearOpenTimer()
             try { storage.removeItem(jobKey) } catch (e) { }
             try { storage.removeItem(cancelKey) } catch (e) { }
         }
@@ -316,9 +324,7 @@
             if (typeof total === 'number') lastTotal = total
             if (text) lastText = text
             write('running')
-            if (!opened && Date.now() - started >= (typeof opts.delay === 'number' ? opts.delay : 350)) {
-                open()
-            }
+            if (!opened && Number(opts.delay) === 0) open()
         }
 
         function isCancelled() {
@@ -327,6 +333,17 @@
         }
 
         if (opts.delay === 0) update(0, lastTotal, lastText)
+        else if (!opened && typeof setTimeout === 'function') {
+            // 延迟开窗放到独立定时器，避免在 WPS 同步操作/撤销记录中途调用 ShowDialog
+            const delay = typeof opts.delay === 'number' ? opts.delay : 350
+            if (delay > 0) {
+                openTimer = setTimeout(function () {
+                    openTimer = null
+                    if (!opened) open()
+                }, delay)
+                if (openTimer && typeof openTimer.unref === 'function') openTimer.unref()
+            }
+        }
 
         try {
             // 让进度窗先完成首帧绘制，再开始同步/半同步的文档操作
@@ -336,6 +353,7 @@
             }
             const workStarted = Date.now()
             const result = await work({ update: update, isCancelled: isCancelled })
+            clearOpenTimer()
             const workMs = Date.now() - workStarted
             // 已产出结果说明工作完成，取消只对未完成的工作生效；
             // undefined / null / 空对象视为没产出业务结果，仍按取消处理。
@@ -372,6 +390,7 @@
             else cleanup()
             return result
         } catch (e) {
+            clearOpenTimer()
             lastText = (e && e.message) || String(e)
             write('error')
             if (!opened) open()
@@ -380,11 +399,11 @@
         }
     }
 
-    function dialogWindowActive() {
+    function dialogWindowActive(docKey) {
         const storage = global.wps && global.wps.PluginStorage
         if (!storage) return false
         try {
-            const last = Number(storage.getItem(dialogActiveKey(getDocKey())) || 0)
+            const last = Number(storage.getItem(dialogActiveKey(docKey || getDocKey())) || 0)
             return !!last && Date.now() - last < 1200
         } catch (e) {
             return false
@@ -394,8 +413,10 @@
     function flushPendingNotices() {
         if (!global.GW_MAIN_PAGE) return false
         const storage = global.wps && global.wps.PluginStorage
-        if (!storage || dialogWindowActive()) return false
-        const key = pendingNoticeKey(getDocKey())
+        if (!storage) return false
+        const docKey = getDocKey()
+        if (dialogWindowActive(docKey)) return false
+        const key = pendingNoticeKey(docKey)
         try {
             const raw = storage.getItem(key)
             if (!raw) return false
@@ -579,10 +600,22 @@
             baseCaption = getApp().Caption
             captured = true
         } catch (e) { }
+        let app = null
+        let restoreScreen = false
         try {
-            getApp().ShowDialog(getUrlPath() + path, title, w, h,
+            app = getApp()
+            if (app.ScreenUpdating === false) {
+                app.ScreenUpdating = true
+                restoreScreen = true
+            }
+        } catch (e) { app = null }
+        try {
+            (app || getApp()).ShowDialog(getUrlPath() + path, title, w, h,
                 opts.modal !== false, opts.hasCaption !== false)
         } finally {
+            if (restoreScreen) {
+                try { app.ScreenUpdating = false } catch (e) { }
+            }
             // 弹窗内调用 notify 时计时器会随窗口销毁，返回后统一恢复标题
             if (captured && opts.modal !== false) {
                 if (notifyTimer !== null) {
