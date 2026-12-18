@@ -898,38 +898,81 @@
                 scheduleReload()
             }))
 
+            const wordData = global.GwProofWords || {}
+            const wordRules = wordData.WORD_RULES || []
+            const otherRules = [].concat(wordData.CONTEXT_RULES || [], wordData.PUNCT_RULES || [], wordData.FORMAT_RULES || [])
             const rules = allRules()
-            const disabled = settings.disabledRules || []
-            let enabledCount = 0
-            for (let i = 0; i < rules.length; i++) {
-                if (disabled.indexOf(rules[i].id) < 0) enabledCount++
+            const enabledCountOf = function (list, disabledList) {
+                let on = 0
+                for (let i = 0; i < list.length; i++) {
+                    if (disabledList.indexOf(list[i].id) < 0) on++
+                }
+                return on
             }
             const rulesHead = el('div', 'pr-subhead')
             rulesHead.appendChild(el('span', 'pr-subhead-title', '规则启停'))
-            const rulesExtra = el('span', 'pr-subhead-extra', '已启用 ' + enabledCount + ' / ' + rules.length)
+            const rulesExtra = el('span', 'pr-subhead-extra', '')
             rulesHead.appendChild(rulesExtra)
             body.appendChild(rulesHead)
+            const refreshRuleCount = function () {
+                const current = readSettings().disabledRules || []
+                rulesExtra.textContent = '已启用 ' + enabledCountOf(rules, current) + ' / ' + rules.length
+            }
+            refreshRuleCount()
             const ruleList = el('div', 'pr-rule-list')
-            for (let i = 0; i < rules.length; i++) {
-                const rule = rules[i]
+            if (wordRules.length) {
+                const label = el('label')
+                label.title = '常见错别字、异形词与成语误写'
+                const input = el('input')
+                input.type = 'checkbox'
+                const textNode = el('span', '', '')
+                const syncDict = function () {
+                    const current = readSettings().disabledRules || []
+                    const on = enabledCountOf(wordRules, current)
+                    input.checked = on === wordRules.length
+                    input.indeterminate = on > 0 && on < wordRules.length
+                    textNode.textContent = '常见错别字词库（' + on + ' / ' + wordRules.length + ' 条）'
+                }
+                input.addEventListener('change', function () {
+                    const enable = input.checked
+                    saveProofSettings(function (pr) {
+                        if (!Array.isArray(pr.disabledRules)) pr.disabledRules = []
+                        const wordIds = {}
+                        for (let i = 0; i < wordRules.length; i++) wordIds[wordRules[i].id] = true
+                        if (enable) {
+                            pr.disabledRules = pr.disabledRules.filter(function (id) { return !wordIds[id] })
+                            return
+                        }
+                        for (let i = 0; i < wordRules.length; i++) {
+                            if (pr.disabledRules.indexOf(wordRules[i].id) < 0) pr.disabledRules.push(wordRules[i].id)
+                        }
+                    })
+                    syncDict()
+                    refreshRuleCount()
+                    scheduleBaseRecompute()
+                })
+                label.appendChild(input)
+                label.appendChild(textNode)
+                ruleList.appendChild(label)
+                syncDict()
+            }
+            for (let i = 0; i < otherRules.length; i++) {
+                const rule = otherRules[i]
                 const label = el('label')
                 label.title = rule.id
                 const input = el('input')
                 input.type = 'checkbox'
+                const disabled = readSettings().disabledRules || []
                 input.checked = disabled.indexOf(rule.id) < 0
                 input.addEventListener('change', function () {
                     const enabled = input.checked
                     saveProofSettings(function (pr) {
-                        const index = (pr.disabledRules || []).indexOf(rule.id)
+                        if (!Array.isArray(pr.disabledRules)) pr.disabledRules = []
+                        const index = pr.disabledRules.indexOf(rule.id)
                         if (enabled && index >= 0) pr.disabledRules.splice(index, 1)
                         if (!enabled && index < 0) pr.disabledRules.push(rule.id)
                     })
-                    let on = 0
-                    const boxes = ruleList.querySelectorAll('input')
-                    for (let j = 0; j < boxes.length; j++) {
-                        if (boxes[j].checked) on++
-                    }
-                    rulesExtra.textContent = '已启用 ' + on + ' / ' + rules.length
+                    refreshRuleCount()
                     scheduleBaseRecompute()
                 })
                 label.appendChild(input)

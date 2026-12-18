@@ -331,15 +331,17 @@
                     const end = start + match[0].length
                     if (excepted(text, start, end, rule.except)) continue
                     if (whitelisted(text, start, end, whitelist)) continue
+                    const suggestion = rule.to ? expandReplacement(rule.to, match) : match[0]
                     raw.push({
                         ruleId: rule.id,
                         type: 'typo',
-                        level: 'fix',
+                        level: rule.level || 'fix',
+                        manualOnly: rule.manualOnly === true,
                         confidence: rule.confidence || 'high',
                         start: start,
                         end: end,
                         original: match[0],
-                        suggestion: rule.to || match[0],
+                        suggestion: suggestion,
                         reason: rule.reason
                     })
                 }

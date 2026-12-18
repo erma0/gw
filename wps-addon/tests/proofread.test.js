@@ -83,6 +83,74 @@ test('校对：白名单与停用规则生效', () => {
     assert.equal(disabled.length, 0)
 })
 
+test('校对：扩展词库识别常见错别字、异形词与成语误写', () => {
+    const proof = loadProof()
+    const cfg = { base: { typo: true, punct: false, format: false, spacing: false } }
+    const cases = [
+        ['帐目不清，请核帐。', '帐目', '账目'],
+        ['再接再励，按步就班。', '再接再励', '再接再厉'],
+        ['按耐不住激动的心情。', '按耐', '按捺'],
+        ['他们做出了重要贡献。', '做出', '作出'],
+        ['必须做好安全防范。', null, null],
+        ['必需做好安全防范。', '必需', '必须'],
+        ['必须的物品要提前准备。', '必须', '必需'],
+        ['群众反应问题较多。', '反应', '反映'],
+        ['仪器反应灵敏。', null, null],
+        ['起用新的政务系统。', '起用', '启用'],
+        ['启用年轻干部。', '启用', '起用'],
+        ['法制政府建设。', '法制', '法治'],
+        ['法制部门要加强审核。', null, null],
+        ['倍受关注。', '倍受', '备受'],
+        ['近20余年来。', '近20余年', '近20年'],
+        ['大约100人左右。', '大约100人左右', '大约100人'],
+        ['超过50%以上。', '超过50%以上', '超过50%'],
+        ['至少3个以上。', '至少3个以上', '至少3个'],
+        ['他做的很好。', '做的', '做得'],
+        ['他做的工作很好。', null, null]
+    ]
+    for (let i = 0; i < cases.length; i++) {
+        const item = cases[i]
+        const found = scan(proof, item[0], cfg)
+        if (item[1] == null) {
+            assert.equal(found.length, 0, item[0] + ' 不应误报，实际：' + JSON.stringify(found.map(function (x) { return x.suggestion })))
+        } else {
+            const target = found.find(function (x) { return x.suggestion === item[2] })
+            assert.ok(target, item[0] + ' 应提示修改为 ' + item[2])
+            assert.equal(target.original, item[1])
+        }
+    }
+})
+
+test('校对：截止、截至按前后时间语境区分', () => {
+    const proof = loadProof()
+    const cfg = { base: { typo: true, punct: false, format: false, spacing: false } }
+    const cases = [
+        ['截止目前，工作进展顺利。', '截至目前，工作进展顺利。'],
+        ['截止到目前，工作进展顺利。', '截至目前，工作进展顺利。'],
+        ['截止目前为止，工作进展顺利。', '截至目前，工作进展顺利。'],
+        ['截止当前，已全部完成。', '截至当前，已全部完成。'],
+        ['截止到现在，已全部完成。', '截至现在，已全部完成。'],
+        ['截止今天，报名人数已满。', '截至今天，报名人数已满。'],
+        ['截止到年底，完成年度任务。', '截至年底，完成年度任务。'],
+        ['截至到2024年，项目已完工。', '截至2024年，项目已完工。'],
+        ['报名截止日期为5月10日。', null],
+        ['报名已经截止，不再受理。', null]
+    ]
+    for (let i = 0; i < cases.length; i++) {
+        const text = cases[i][0]
+        const found = scan(proof, text, cfg)
+        if (cases[i][1] == null) {
+            assert.equal(found.length, 0, text + ' 不应修改')
+        } else {
+            let replaced = text
+            for (let j = found.length - 1; j >= 0; j--) {
+                replaced = replaced.slice(0, found[j].start) + found[j].suggestion + replaced.slice(found[j].end)
+            }
+            assert.equal(replaced, cases[i][1], text)
+        }
+    }
+})
+
 test('校对：AI 整段建议折叠同段基础项，取消后基础项恢复', () => {
     const proof = loadProof()
     const paragraph = textParagraph(1, '其它事项。')
