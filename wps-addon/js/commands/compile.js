@@ -169,9 +169,12 @@
         const xml = global.GwDocXml
         if (xml && typeof xml.open === 'function') {
             try {
-                const session = xml.open()
+                const session = xml.open({ documentOnly: true, skipStats: true })
                 const collected = global.GwCompileCore.collectXmlMeta(session, rules, settings)
-                if (collected.meta.length) return collected
+                if (collected.meta.length) {
+                    collected.xmlBytes = session.raw ? String(session.raw).length : 0
+                    return collected
+                }
             } catch (e) {
                 console.warn('汇编扫描 XML 失败，回退 COM', e)
             }
@@ -207,7 +210,9 @@
 
     function scanCurrentTitles() {
         const doc = api.getDocument()
+        const scanStarted = Date.now()
         const scanned = internalScan(doc)
+        const scanMs = Date.now() - scanStarted
         const rawTitle = global.GwRules.getRawRule('title')
         let templateName = ''
         if (global.GwSettings && typeof global.GwSettings.getActiveTemplateName === 'function') {
@@ -223,7 +228,9 @@
             legacyMode: !!scanned.analysis.legacyMode,
             titleRuleDisabled: !rawTitle || rawTitle.enabled === false,
             templateName: templateName,
-            paragraphCount: (scanned.collected.meta || []).length
+            paragraphCount: (scanned.collected.meta || []).length,
+            xmlBytes: Number(scanned.collected.xmlBytes) || 0,
+            scanMs: scanMs
         }
     }
 
@@ -424,6 +431,7 @@
             let start = 0
             let end = 0
             try { start = Number(paragraph.Range.Start); end = Number(paragraph.Range.End) } catch (e) { continue }
+            if (start > rangeEnd + 2) break
             if (start < rangeStart - 1 || end > rangeEnd + 2) continue
             const level = detectTocLevel(paragraph)
             applyTocEntryFormat(paragraph, level, settings, rules)

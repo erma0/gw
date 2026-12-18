@@ -351,14 +351,18 @@ function createFakeDoc(paragraphs) {
     return doc
 }
 
-function loadCommands(doc) {
+function loadCommands(doc, options) {
+    const opts = options || {}
+    const api = {
+        getDocument() { return doc },
+        withBulk(name, fn) { fn() },
+        withUndo(name, fn) { fn() },
+        notify() { }
+    }
+    if (typeof opts.getSelection === 'function') api.getSelection = opts.getSelection
     const sandbox = createSandbox({
-        GwApi: {
-            getDocument() { return doc },
-            withBulk(name, fn) { fn() },
-            withUndo(name, fn) { fn() },
-            notify() { }
-        },
+        GwApi: api,
+        GwDocXml: opts.GwDocXml,
         AbortController: global.AbortController,
         setTimeout: setTimeout,
         clearTimeout: clearTimeout
@@ -369,6 +373,49 @@ function loadCommands(doc) {
     loadScript(sandbox, 'js/commands/proofread.js')
     return { sandbox: sandbox, proof: sandbox.GwProof, ai: sandbox.GwAi, commands: sandbox.GwProofread }
 }
+
+test('校对读取：只切出 document 部件并跳过统计快照，记录耗时与 XML 大小', () => {
+    const doc = createFakeDoc(['正文一段'])
+    let openOptions = null
+    const loaded = loadCommands(doc, {
+        GwDocXml: {
+            open(options) {
+                openOptions = options
+                return { raw: '<xml>', documentNode: {} }
+            },
+            paragraphStream() { return [] }
+        }
+    })
+    const result = loaded.commands.readParagraphs({})
+    assert.ok(openOptions)
+    assert.equal(openOptions.documentOnly, true)
+    assert.equal(openOptions.skipStats, true)
+    assert.equal(Object.keys(openOptions).length, 2)
+    assert.equal(result.meta.xmlBytes, 5)
+    assert.equal(typeof result.meta.readMs, 'number')
+    assert.equal(result.meta.source, 'xml')
+})
+
+test('校对选区：长文档选中连续段落时二分定位，与逐段扫描结果一致', () => {
+    const items = []
+    for (let i = 1; i <= 120; i++) items.push('第' + i + '段文字')
+    const doc = createFakeDoc(items)
+    const startRange = doc.Paragraphs.Item(10).Range
+    const endRange = doc.Paragraphs.Item(13).Range
+    let selection = { Start: startRange.Start + 1, End: endRange.End - 1 }
+    const loaded = loadCommands(doc, {
+        getSelection() { return selection }
+    })
+    const set = loaded.commands.getSelectionParaSet()
+    assert.deepEqual(Object.keys(set).map(Number).sort(function (a, b) { return a - b }), [10, 11, 12, 13])
+
+    selection = { Start: 0, End: doc.text.length }
+    const all = loaded.commands.getSelectionParaSet()
+    assert.equal(Object.keys(all).length, 120)
+
+    selection = { Start: endRange.End, End: endRange.End }
+    assert.equal(loaded.commands.getSelectionParaSet(), null)
+})
 
 test('AI 定位：整段建议（含 / 与换行）可应用并撤回，不破坏其他段落', () => {
     const doc = createFakeDoc(['测试', '下一段'])

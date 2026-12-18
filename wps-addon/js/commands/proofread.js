@@ -324,10 +324,11 @@
         const doc = GwApi.getDocument()
         const meta = readDocumentMeta(doc)
         const paragraphs = []
+        const readStarted = Date.now()
         let xmlOk = false
         try {
             if (global.GwDocXml && typeof global.GwDocXml.open === 'function') {
-                const session = global.GwDocXml.open()
+                const session = global.GwDocXml.open({ documentOnly: true, skipStats: true })
                 if (session && session.documentNode) {
                     const stream = global.GwDocXml.paragraphStream(session.documentNode, true)
                     for (let i = 0; i < stream.length; i++) {
@@ -342,6 +343,7 @@
                         paragraphs.push(makeParagraph(i + 1, text, flags))
                     }
                     xmlOk = true
+                    meta.xmlBytes = session.raw ? String(session.raw).length : 0
                 }
             }
         } catch (e) {
@@ -349,6 +351,7 @@
         }
         if (!xmlOk) {
             meta.source = 'com'
+            meta.xmlBytes = 0
             paragraphs.length = 0
             const count = Number(doc.Paragraphs.Count) || 0
             for (let i = 1; i <= count; i++) {
@@ -371,8 +374,55 @@
                 paragraphs.push(makeParagraph(i, text, flags))
             }
         }
+        meta.readMs = Date.now() - readStarted
         meta.paragraphCount = paragraphs.length
         return { paragraphs: paragraphs, meta: meta }
+    }
+
+    function paragraphRangeAt(doc, index) {
+        try {
+            const range = doc.Paragraphs.Item(index).Range
+            const start = Number(range.Start)
+            const end = Number(range.End)
+            if (!isFinite(start) || !isFinite(end)) return null
+            return { start: start, end: end }
+        } catch (e) {
+            return null
+        }
+    }
+
+    // 段落区间按位置递增，用二分定位起止段，避免长文档选区逐段 COM 扫描
+    function selectionParagraphBounds(doc, selStart, selEnd, count) {
+        let lo = 1
+        let hi = count
+        let first = 0
+        while (lo <= hi) {
+            const mid = Math.floor((lo + hi) / 2)
+            const range = paragraphRangeAt(doc, mid)
+            if (!range) return null
+            if (range.end <= selStart) lo = mid + 1
+            else {
+                first = mid
+                hi = mid - 1
+            }
+        }
+        if (!first) return null
+        lo = first
+        hi = count
+        let last = first - 1
+        while (lo <= hi) {
+            const mid = Math.floor((lo + hi) / 2)
+            const range = paragraphRangeAt(doc, mid)
+            if (!range) return null
+            if (range.start < selEnd) {
+                last = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        if (last < first) return null
+        return { first: first, last: last }
     }
 
     function getSelectionParaSet() {
@@ -381,24 +431,26 @@
         let selStart = 0
         let selEnd = 0
         try {
-            selStart = sel.Start
-            selEnd = sel.End
+            selStart = Number(sel.Start)
+            selEnd = Number(sel.End)
         } catch (e) {
             return null
         }
         if (!(selEnd > selStart)) return null
-        let contentStart = 0
-        try { contentStart = doc.Content.Start } catch (e) { contentStart = 0 }
         const count = Number(doc.Paragraphs.Count) || 0
+        if (count <= 0) return null
         const set = {}
+        const bounds = selectionParagraphBounds(doc, selStart, selEnd, count)
+        if (bounds) {
+            for (let i = bounds.first; i <= bounds.last; i++) set[i] = true
+            return set
+        }
         let found = 0
         for (let i = 1; i <= count; i++) {
-            let range = null
-            try { range = doc.Paragraphs.Item(i).Range } catch (e) { continue }
-            const start = range.Start
-            const end = range.End
-            if (end <= selStart) continue
-            if (start >= selEnd) break
+            const range = paragraphRangeAt(doc, i)
+            if (!range) continue
+            if (range.end <= selStart) continue
+            if (range.start >= selEnd) break
             set[i] = true
             found++
         }
@@ -421,11 +473,28 @@
             if (sel && sel.Paragraphs && sel.Paragraphs.Count > 0) {
                 const doc = GwApi.getDocument()
                 const target = sel.Paragraphs.Item(1)
-                const targetStart = target.Range.Start
+                const targetStart = Number(target.Range.Start)
                 const count = Number(doc.Paragraphs.Count) || 0
+                let lo = 1
+                let hi = count
+                let candidate = 0
+                while (lo <= hi) {
+                    const mid = Math.floor((lo + hi) / 2)
+                    const range = paragraphRangeAt(doc, mid)
+                    if (!range) break
+                    if (range.end <= targetStart) lo = mid + 1
+                    else {
+                        candidate = mid
+                        hi = mid - 1
+                    }
+                }
+                if (candidate) {
+                    const range = paragraphRangeAt(doc, candidate)
+                    if (range && range.start <= targetStart && range.end > targetStart) return candidate
+                }
                 for (let i = 1; i <= count; i++) {
-                    const r = doc.Paragraphs.Item(i).Range
-                    if (r.Start <= targetStart && r.End > targetStart) return i
+                    const range = paragraphRangeAt(doc, i)
+                    if (range && range.start <= targetStart && range.end > targetStart) return i
                 }
             }
         } catch (e) { }

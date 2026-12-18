@@ -303,6 +303,48 @@ test('P1.1 包模式只解析 document 部件，序列化回填整包', () => {
     assert.doesNotMatch(serialized, /<pkg:xmlData><w:document[^>]*><w:body><w:p><w:r><w:t>正文<\/w:t>/)
 })
 
+test('P1.1 documentOnly 同步切出 styles 并支持跳过统计快照', () => {
+    const raw = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<pkg:package xmlns:pkg="' + PKG + '">' +
+        '<pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">' +
+        '<pkg:xmlData>' + documentXml(
+            '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>标题</w:t></w:r></w:p>',
+            false
+        ) + '</pkg:xmlData></pkg:part>' +
+        '<pkg:part pkg:name="/word/styles.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml">' +
+        '<pkg:xmlData><w:styles xmlns:w="' + W + '">' +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>' +
+        '</w:styles></pkg:xmlData></pkg:part>' +
+        '<pkg:part pkg:name="/word/media/image1.png" pkg:contentType="image/png">' +
+        '<pkg:binaryData>' + 'A'.repeat(200000) + '</pkg:binaryData></pkg:part>' +
+        '</pkg:package>'
+    const doc = { Content: { WordOpenXML: raw, Text: '' } }
+    const sandbox = createSandbox({
+        DOMParser: DOMParser,
+        XMLSerializer: XMLSerializer,
+        GwApi: {
+            getDocument() { return doc },
+            perfLog() { }
+        }
+    })
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    const xml = sandbox.GwDocXml
+    const session = xml.open({ documentOnly: true, skipStats: true })
+
+    assert.equal(session.pkgDoc, null)
+    assert.equal(session.textBefore, '')
+    assert.equal(session.paragraphsBefore, 0)
+    const info = xml.getStyleInfo(session)
+    assert.equal(info.available, true)
+    assert.equal(info.styles.Heading1.outlineLevel, 1)
+    const paragraph = session.documentNode.getElementsByTagNameNS(W, 'p')[0]
+    assert.equal(xml.effectiveOutlineLevel(session, paragraph, info), 1)
+    const serialized = xml.serialize(session)
+    assert.match(serialized, /<w:styles/)
+    assert.match(serialized, /A{1000}/)
+})
+
 test('回归矩阵：分节符不触发风险，序列化保留 sectPr', () => {
     const raw = documentXml(
         p('第一节') +

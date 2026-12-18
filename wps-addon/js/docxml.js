@@ -373,6 +373,49 @@
         return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     }
 
+    // 从 Flat OPC 原始字符串里切出指定部件，不解析整包。
+    function extractNamedPart(raw, partName) {
+        const namePattern = new RegExp('(?:[A-Za-z_][\\w.-]*:)?name\\s*=\\s*["\']' +
+            escapeRegExp(partName) + '["\']')
+        const nameMatch = namePattern.exec(raw)
+        if (!nameMatch) return null
+        const partStart = raw.lastIndexOf('<', nameMatch.index)
+        if (partStart < 0) return null
+        const partOpenEnd = raw.indexOf('>', partStart)
+        if (partOpenEnd < 0) return null
+        const partOpen = raw.slice(partStart, partOpenEnd + 1)
+        const partTag = /^<([A-Za-z_][\w.-]*:)?part\b/.exec(partOpen)
+        if (!partTag) return null
+        const partPrefix = partTag[1] || ''
+        const partClose = raw.indexOf('</' + partPrefix + 'part>', partOpenEnd)
+        if (partClose < 0) return null
+
+        const xmlDataOpen = new RegExp('<' + escapeRegExp(partPrefix) + 'xmlData\\b')
+        const xmlDataMatch = xmlDataOpen.exec(raw.slice(partOpenEnd, partClose))
+        if (!xmlDataMatch) return null
+        const xmlDataOpenEnd = raw.indexOf('>', partOpenEnd + xmlDataMatch.index)
+        if (xmlDataOpenEnd < 0) return null
+        const xmlDataClose = raw.indexOf('</' + partPrefix + 'xmlData>', xmlDataOpenEnd)
+        if (xmlDataClose < 0 || xmlDataClose > partClose) return null
+
+        const rootOpen = /<([A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)\b/g
+        rootOpen.lastIndex = xmlDataOpenEnd
+        const rootMatch = rootOpen.exec(raw)
+        if (!rootMatch || rootMatch.index >= xmlDataClose) return null
+        const rootPrefix = rootMatch[1] || ''
+        const rootOpenEnd = raw.indexOf('>', rootMatch.index)
+        if (rootOpenEnd < 0 || rootOpenEnd >= xmlDataClose) return null
+        const rootCloseTag = '</' + rootPrefix + rootMatch[2] + '>'
+        const rootClose = raw.indexOf(rootCloseTag, rootOpenEnd)
+        if (rootClose < 0 || rootClose >= xmlDataClose) return null
+        return {
+            start: rootMatch.index,
+            end: rootClose + rootCloseTag.length,
+            xml: raw.slice(rootMatch.index, rootClose + rootCloseTag.length),
+            prefix: rootPrefix
+        }
+    }
+
     // 从 Flat OPC 原始字符串里切出 /word/document.xml，不解析整包。
     // 只做实验路径；切取失败时 open() 会回退整包解析。
     function extractDocumentPart(raw) {
@@ -449,6 +492,7 @@
         // P1.1 实验开关：默认走整包；控制台置 GW_XML_DOCUMENT_ONLY=true 可做 A/B。
         const documentOnlyRequested = opts.documentOnly === true || global.GW_XML_DOCUMENT_ONLY === true
         let pkgDoc = null
+        let styleDoc = null
         let documentNode = null
         let packageMode = false
         let documentOnly = false
@@ -463,6 +507,10 @@
                         packageMode = true
                         documentOnly = true
                         documentPart = part
+                        try {
+                            const stylesPart = extractNamedPart(raw, '/word/styles.xml')
+                            if (stylesPart) styleDoc = parseXml(stylesPart.xml)
+                        } catch (e) { styleDoc = null }
                     }
                 } catch (e) { }
             }
@@ -484,16 +532,18 @@
         if (!documentNode || localName(documentNode) !== 'document') {
             throw new Error('文档 XML 根节点异常')
         }
+        const skipStats = opts.skipStats === true
         return {
             pkgDoc: pkgDoc,
+            styleDoc: styleDoc,
             documentNode: documentNode,
             packageMode: packageMode,
             documentOnly: documentOnly,
             documentPart: documentPart,
             parseMode: documentOnly ? 'document' : (packageMode ? 'package' : 'document'),
             raw: raw,
-            textBefore: fullText(documentNode),
-            paragraphsBefore: modelParagraphCount(documentNode),
+            textBefore: skipStats ? '' : fullText(documentNode),
+            paragraphsBefore: skipStats ? 0 : modelParagraphCount(documentNode),
             dirty: false
         }
     }
@@ -698,45 +748,52 @@
         if (!session) return { available: false, styles: {}, defaultParagraphStyle: '', defaultOutline: null }
         if (session.__gwStyleInfo !== undefined) return session.__gwStyleInfo
         const result = { available: false, styles: {}, defaultParagraphStyle: '', defaultOutline: null }
-        const part = findPartByName(session.pkgDoc, '/word/styles.xml')
-        if (part) {
-            try {
-                const xmlData = directChild(part, 'xmlData')
-                const children = xmlData ? elementChildren(xmlData) : []
-                const root = children[0]
-                if (root && localName(root) === 'styles') {
-                    result.available = true
-                    const docDefaults = directChild(root, 'docDefaults')
-                    if (docDefaults) {
-                        const outlines = descendants(docDefaults, 'outlineLvl')
-                        if (outlines.length) {
-                            const level = parseOutlineValue(outlines[0])
-                            if (level !== null) result.defaultOutline = level
-                        }
-                    }
-                    const styleNodes = directChildren(root, 'style')
-                    for (let i = 0; i < styleNodes.length; i++) {
-                        const style = styleNodes[i]
-                        if (attr(style, 'type') && attr(style, 'type') !== 'paragraph') continue
-                        const id = attr(style, 'styleId')
-                        if (!id) continue
-                        const based = directChild(style, 'basedOn')
-                        const pPr = directChild(style, 'pPr')
-                        const outlineNode = pPr ? directChild(pPr, 'outlineLvl') : null
-                        const entry = {
-                            basedOn: based ? attr(based, 'val') : '',
-                            hasOutline: !!outlineNode,
-                            outlineLevel: parseOutlineValue(outlineNode)
-                        }
-                        result.styles[id] = entry
-                        const isDefault = attr(style, 'default')
-                        if (isDefault === '1' || isDefault === 'true' || isDefault === 'on') {
-                            result.defaultParagraphStyle = id
-                        }
+        let root = null
+        if (session.styleDoc && session.styleDoc.documentElement) {
+            root = session.styleDoc.documentElement
+        } else {
+            const part = findPartByName(session.pkgDoc, '/word/styles.xml')
+            if (part) {
+                try {
+                    const xmlData = directChild(part, 'xmlData')
+                    const children = xmlData ? elementChildren(xmlData) : []
+                    root = children[0] || null
+                } catch (e) { root = null }
+            }
+        }
+        try {
+            if (root && localName(root) === 'styles') {
+                result.available = true
+                const docDefaults = directChild(root, 'docDefaults')
+                if (docDefaults) {
+                    const outlines = descendants(docDefaults, 'outlineLvl')
+                    if (outlines.length) {
+                        const level = parseOutlineValue(outlines[0])
+                        if (level !== null) result.defaultOutline = level
                     }
                 }
-            } catch (e) { }
-        }
+                const styleNodes = directChildren(root, 'style')
+                for (let i = 0; i < styleNodes.length; i++) {
+                    const style = styleNodes[i]
+                    if (attr(style, 'type') && attr(style, 'type') !== 'paragraph') continue
+                    const id = attr(style, 'styleId')
+                    if (!id) continue
+                    const based = directChild(style, 'basedOn')
+                    const pPr = directChild(style, 'pPr')
+                    const outlineNode = pPr ? directChild(pPr, 'outlineLvl') : null
+                    const entry = {
+                        basedOn: based ? attr(based, 'val') : '',
+                        hasOutline: !!outlineNode,
+                        outlineLevel: parseOutlineValue(outlineNode)
+                    }
+                    result.styles[id] = entry
+                    const isDefault = attr(style, 'default')
+                    if (isDefault === '1' || isDefault === 'true' || isDefault === 'on') {
+                        result.defaultParagraphStyle = id
+                    }
+                }
+            }
+        } catch (e) { }
         session.__gwStyleInfo = result
         return result
     }
