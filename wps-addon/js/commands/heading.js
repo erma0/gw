@@ -165,50 +165,56 @@
         api.setRangeFont(paragraph.Range.Font, font)
     }
 
+    function applyParagraphFormat(paragraph, level) {
+        const font = api.FONTS && api.FONTS['title' + level]
+        setParagraphFont(paragraph, font)
+        paragraph.OutlineLevel = level + 1
+        paragraph.Alignment = 3
+        try {
+            paragraph.CharacterUnitLeftIndent = 0
+            paragraph.LeftIndent = 0
+        } catch (e) { }
+        try {
+            paragraph.CharacterUnitFirstLineIndent = 2
+        } catch (e) { }
+        try {
+            paragraph.Format.SpaceBefore = 0
+            paragraph.Format.SpaceAfter = 0
+        } catch (e) { }
+    }
+
     function applyToRange(range, level, options) {
         if (!LEVEL_SPECS[level]) return
         const opts = options || {}
         const doc = api.getDocument()
         const paragraphs = range.Paragraphs
+        const count = paragraphs.Count || 0
+        if (!count) return
 
-        for (let i = 1; i <= paragraphs.Count; i++) {
-            stripManualNumber(paragraphs.Item(i))
+        const items = []
+        for (let i = 1; i <= count; i++) items.push(paragraphs.Item(i))
+
+        // 从后往前清理手工编号，避免前段删字后后续段落定位偏移
+        for (let i = items.length - 1; i >= 0; i--) {
+            stripManualNumber(items[i])
         }
 
         const template = getHeadingTemplate(doc, level)
         if (opts.restart) applyTemplateProps(template, level, true)
+        const continuePrevious = opts.restart !== true
 
-        let needReset = false
-        for (let i = 1; i <= paragraphs.Count; i++) {
-            const paragraph = paragraphs.Item(i)
-            if (hasAutoNumber(paragraph) && currentLevel(paragraph) !== level) {
-                needReset = true
-                break
+        // WPS 对跨段 Range 套用列表模板只对第一段生效，逐段套用才能按顺序编号；
+        // 已带目标层级自动编号的段落保留原编号，后面的段落接着它继续
+        for (let i = 0; i < items.length; i++) {
+            const paragraph = items[i]
+            const keepNumber = !opts.restart && hasAutoNumber(paragraph) && currentLevel(paragraph) === level
+            if (!keepNumber) {
+                if (hasAutoNumber(paragraph)) {
+                    try { paragraph.Range.ListFormat.RemoveNumbers(1) } catch (e) { }
+                }
+                paragraph.Range.ListFormat.ApplyListTemplate(template, continuePrevious)
             }
-        }
-        if (needReset) {
-            try { range.ListFormat.RemoveNumbers(1) } catch (e) { }
-        }
-
-        range.ListFormat.ApplyListTemplate(template, opts.restart !== true)
-
-        const font = api.FONTS['title' + level]
-        for (let i = 1; i <= paragraphs.Count; i++) {
-            const paragraph = paragraphs.Item(i)
-            setParagraphFont(paragraph, font)
-            paragraph.OutlineLevel = level + 1
-            paragraph.Alignment = 3
-            try {
-                paragraph.CharacterUnitLeftIndent = 0
-                paragraph.LeftIndent = 0
-            } catch (e) { }
-            try {
-                paragraph.CharacterUnitFirstLineIndent = 2
-            } catch (e) { }
-            try {
-                paragraph.Format.SpaceBefore = 0
-                paragraph.Format.SpaceAfter = 0
-            } catch (e) { }
+            applyParagraphFormat(paragraph, level)
         }
     }
 
