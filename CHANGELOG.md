@@ -2,7 +2,7 @@
 
 本文件记录小恐龙公文排版助手 WPS 专版各版本的更新内容。新改动可先记在「未发布」下；发版前改成对应版本号和日期（如 `## [1.4.0] - 2026-12-20`），并同步 `wps-addon/package.json`、`wps-addon/package-lock.json`、`wps-addon/js/update.js` 及 Git tag。
 
-## [未发布]
+## [1.3.2] - 2026-12-24
 
 ### 新增
 
