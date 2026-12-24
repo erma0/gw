@@ -8,6 +8,7 @@ wps-addon-publish/
 .cache/
 .trae-html-share-packages/
 .screenshots/
+.loomy-skill-learned-*/
 *.log
 Thumbs.db
 Desktop.ini
