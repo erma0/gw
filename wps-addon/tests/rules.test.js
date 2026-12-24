@@ -1182,6 +1182,14 @@ test('一键排版：正文内日期与带标点的短行不误判为落款', as
     assert.equal(paragraphs[2].Alignment, 3, '前一段不是署名候选，不按成文日期右对齐')
     assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2)
     assert.equal(paragraphs[1].Alignment, 3)
+
+    const titleDate = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '2026年12月23日',
+        '正文内容。'
+    ])
+    assert.equal(titleDate.paragraphs[1].Alignment, 3, '文件标题后的整行日期不按成文日期排版')
+    assert.equal(titleDate.paragraphs[1].CharacterUnitFirstLineIndent, 2)
 })
 
 async function runComFullFormat(texts, options) {

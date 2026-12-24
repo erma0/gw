@@ -1459,7 +1459,7 @@
 
                 if (image || inTable) signatureTracker.reset()
                 const attachmentKind = inTable || image ? null : attachmentTracker.observe(text)
-                const signatureKind = inTable || image ? null : signatureTracker.observe(text)
+                const signatureKind = inTable || image || !firstContentHandled ? null : signatureTracker.observe(text)
                 let signatureDateText = ''
                 if (!inTable && !image && text && firstContentHandled && isSignatureNameCandidate(text)) {
                     // 向后看一段：紧跟整行成文日期的短署名段才按落款署名排版
@@ -1950,7 +1950,7 @@
                     const attachmentKind = attachmentTracker && !inTable && !image
                         ? attachmentTracker.observe(info.text)
                         : null
-                    const signatureKind = signatureTracker && !inTable && !image
+                    const signatureKind = signatureTracker && !inTable && !image && firstContentHandled
                         ? signatureTracker.observe(info.text)
                         : null
                     let signatureDateText = ''
