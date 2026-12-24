@@ -159,6 +159,67 @@ test('校对：截止、截至按前后时间语境区分', () => {
     }
 })
 
+test('校对：易撞车的短词按前后字保护，不误伤更长词语', () => {
+    const proof = loadProof()
+    const cfg = { base: { typo: true, punct: false, format: false, spacing: false } }
+    const noReport = [
+        '考察组已前往北京。',
+        '队伍已后撤五公里。',
+        '已后续安排人员跟进。',
+        '基本份额已确定。',
+        '超过份额的情形应调整。',
+        '名单列举错误较多。',
+        '两事物互相象征。',
+        '该方案既将其纳入年度计划，又制定了配套措施。',
+        '书中既刻画了人物性格，又展现了时代背景。',
+        '公司一贯切实履行社会责任。',
+        '会议表决对候选名单提出意见。',
+        '策划拔河比赛。',
+        '选拔打造高素质干部队伍。',
+        '原来涵盖了三个方面。',
+        '避免重复盖章。',
+        '恢复盖章功能。',
+        '违反覆盖范围规定。',
+        '过渡日期另行通知。',
+        '截至到期日仍未偿还。',
+        '大约需要左右手同时操作。',
+        '至少保证左右两侧通道畅通。',
+        '启用干部培训系统。',
+        '启用人才公寓。',
+        '启用人员定位系统。',
+        '起用系统内干部。',
+        '思维围绕中心工作展开。',
+        '检查院坝卫生整治。',
+        '检查官兵训练。',
+        '内涵告诉我们要坚持学习。'
+    ]
+    for (let i = 0; i < noReport.length; i++) {
+        const found = scan(proof, noReport[i], cfg)
+        assert.equal(found.length, 0, noReport[i] + ' 不应误报，实际：' + JSON.stringify(found.map(function (x) { return x.suggestion })))
+    }
+    const shouldFix = [
+        ['该案由检查院提起公诉。', '检察院'],
+        ['上级来涵要求报送材料。', '来函'],
+        ['及时划拔资金。', '划拨'],
+        ['请拔打值班电话。', '拨打'],
+        ['反覆强调。', '反复'],
+        ['虚渡时光，渡日如年。', '度日'],
+        ['守好本份。', '本分'],
+        ['做得太过份了。', '过分'],
+        ['会议既将召开。', '即将'],
+        ['既刻办理。', '即刻'],
+        ['采取有力举错。', '举措'],
+        ['贯切落实。', '贯彻'],
+        ['决对不允许。', '绝对'],
+        ['从今已后。', '以后'],
+        ['已前的做法。', '以前']
+    ]
+    for (let i = 0; i < shouldFix.length; i++) {
+        const found = scan(proof, shouldFix[i][0], cfg)
+        assert.ok(found.some(function (x) { return x.suggestion === shouldFix[i][1] }), shouldFix[i][0] + ' 应提示修改为 ' + shouldFix[i][1])
+    }
+})
+
 test('校对：AI 整段建议折叠同段基础项，取消后基础项恢复', () => {
     const proof = loadProof()
     const paragraph = textParagraph(1, '其它事项。')
