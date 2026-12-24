@@ -779,35 +779,41 @@ test('标题编号：跨级套用会清除旧手工编号', () => {
     assert.equal(paragraph.Alignment, 3)
     assert.equal(applied.length, 1)
     assert.equal(applied[0].template.Name, 'XKL_GW_HEADING_L1')
-    assert.equal(applied[0].continueList, true)
+    assert.equal(applied[0].continueList, false)
 })
 
-test('分级标题：多段选择按顺序逐段套用目标层级并接续原编号', () => {
+test('分级标题：多段选择整段套用列表模板连续编号并保留已有编号', () => {
     const deletions = []
     const applied = []
-    const listLevel = { Font: {} }
+    const removed = []
+    const listLevel = { Font: {}, StartAt: 1 }
     const template = { Name: 'XKL_GW_HEADING_L1', ListLevels: { Item() { return listLevel } } }
-    function makeParagraph(text, start, outline, listType) {
+    function record(source) {
+        return function (tpl, continueList) {
+            applied.push({ source: source, template: tpl.Name, continueList: continueList, startAt: listLevel.StartAt })
+        }
+    }
+    function makeParagraph(text, start, end, outline, listType, listValue) {
         const range = {
             Text: text,
             Start: start,
+            End: end,
             Font: {},
             ListFormat: {
                 ListString: '',
                 ListType: listType || 0,
-                RemoveNumbers() { },
-                ApplyListTemplate(tpl, continueList) {
-                    applied.push({ text: text, template: tpl.Name, continueList: continueList })
-                }
+                ListValue: listValue || 0,
+                RemoveNumbers() { removed.push(text) },
+                ApplyListTemplate: record(text)
             }
         }
         return { Range: range, Format: {}, OutlineLevel: outline || 10, Alignment: 0 }
     }
     const paragraphs = [
-        makeParagraph('一、甲\r', 0),
-        makeParagraph('乙正文\r', 10),
-        makeParagraph('已有编号标题\r', 20, 2, 1),
-        makeParagraph('1.丙\r', 30)
+        makeParagraph('一、甲\r', 0, 4),
+        makeParagraph('乙正文\r', 4, 9),
+        makeParagraph('已有编号标题\r', 9, 16, 2, 1, 2),
+        makeParagraph('1.丙\r', 16, 20)
     ]
     const doc = {
         ListTemplates: {
@@ -815,7 +821,10 @@ test('分级标题：多段选择按顺序逐段套用目标层级并接续原�
             Item() { return template }
         },
         Range(start, end) {
-            return { Delete() { deletions.push([start, end]) } }
+            return {
+                Delete() { deletions.push([start, end]) },
+                ListFormat: { ApplyListTemplate: record('range:' + start + '-' + end) }
+            }
         }
     }
     const sandbox = createSandbox({
@@ -841,17 +850,153 @@ test('分级标题：多段选择按顺序逐段套用目标层级并接续原�
 
     sandbox.GwHeading.setLevel(1)
 
-    assert.deepEqual(deletions, [[30, 32], [0, 2]])
-    assert.deepEqual(applied.map(function (item) { return item.text }), ['一、甲\r', '乙正文\r', '1.丙\r'])
-    applied.forEach(function (item) {
-        assert.equal(item.template, 'XKL_GW_HEADING_L1')
-        assert.equal(item.continueList, true)
-    })
+    assert.deepEqual(deletions, [[16, 18], [0, 2]])
+    assert.deepEqual(applied, [
+        { source: 'range:0-9', template: 'XKL_GW_HEADING_L1', continueList: false, startAt: 1 },
+        { source: '1.丙\r', template: 'XKL_GW_HEADING_L1', continueList: false, startAt: 3 }
+    ])
+    assert.deepEqual(removed, [])
+    assert.equal(listLevel.StartAt, 1)
     paragraphs.forEach(function (paragraph) {
         assert.equal(paragraph.OutlineLevel, 2)
         assert.equal(paragraph.Alignment, 3)
         assert.equal(paragraph.Range.Font.Name, '黑体')
     })
+})
+
+test('分级标题：已选段落全是断开的一号自动编号时重排连续编号', () => {
+    const applied = []
+    const removed = []
+    const listLevel = { Font: {}, StartAt: 1 }
+    const template = { Name: 'XKL_GW_HEADING_L1', ListLevels: { Item() { return listLevel } } }
+    function makeParagraph(text, start, end) {
+        return {
+            Range: {
+                Text: text,
+                Start: start,
+                End: end,
+                Font: {},
+                ListFormat: {
+                    ListString: '一、',
+                    ListType: 1,
+                    ListValue: 1,
+                    RemoveNumbers() { removed.push(text) },
+                    ApplyListTemplate(tpl, continueList) {
+                        applied.push({ text: text, template: tpl.Name, continueList: continueList, startAt: listLevel.StartAt })
+                    }
+                }
+            },
+            Format: {},
+            OutlineLevel: 2,
+            Alignment: 0
+        }
+    }
+    const paragraphs = [
+        makeParagraph('甲\r', 0, 4),
+        makeParagraph('乙\r', 4, 8),
+        makeParagraph('丙\r', 8, 12)
+    ]
+    const doc = {
+        ListTemplates: { Count: 1, Item() { return template } },
+        Range(start, end) {
+            return {
+                Delete() { },
+                ListFormat: {
+                    ApplyListTemplate(tpl, continueList) {
+                        applied.push({ text: 'range:' + start + '-' + end, template: tpl.Name, continueList: continueList, startAt: listLevel.StartAt })
+                    }
+                }
+            }
+        }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title1: { name: '黑体', size: 16, bold: false, italic: false } },
+            getDocument() { return doc },
+            getApp() { return { StatusBar: '' } },
+            getSelection() {
+                return { Range: { Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } } } }
+            },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.setLevel(1)
+
+    assert.deepEqual(removed, ['甲\r', '乙\r', '丙\r'])
+    assert.deepEqual(applied, [
+        { text: 'range:0-12', template: 'XKL_GW_HEADING_L1', continueList: false, startAt: 1 }
+    ])
+})
+
+test('分级标题：单段套用接续前一个同级自动编号', () => {
+    const applied = []
+    const listLevel = { Font: {}, StartAt: 1 }
+    const template = { Name: 'XKL_GW_HEADING_L2', ListLevels: { Item() { return listLevel } } }
+    const previous = {
+        Range: {
+            Text: '（二）上一条\r',
+            Start: 0,
+            ListFormat: { ListString: '（二）', ListType: 1, ListValue: 2 }
+        },
+        OutlineLevel: 3
+    }
+    const paragraph = {
+        Range: {
+            Text: '新标题\r',
+            Start: 20,
+            End: 24,
+            Font: {},
+            ListFormat: {
+                ListString: '',
+                ListType: 0,
+                ListValue: 0,
+                RemoveNumbers() { },
+                ApplyListTemplate(tpl, continueList) {
+                    applied.push({ template: tpl.Name, continueList: continueList, startAt: listLevel.StartAt })
+                }
+            }
+        },
+        Format: {},
+        OutlineLevel: 10,
+        Alignment: 0,
+        Previous() { return previous }
+    }
+    const doc = {
+        ListTemplates: { Count: 1, Item() { return template } },
+        Range() { return { Delete() { } } }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title2: { name: '楷体', size: 16, bold: false, italic: false } },
+            getDocument() { return doc },
+            getApp() { return { StatusBar: '' } },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.applyToRange({ Paragraphs: { Count: 1, Item() { return paragraph } } }, 2)
+
+    assert.deepEqual(applied, [{ template: 'XKL_GW_HEADING_L2', continueList: false, startAt: 3 }])
+    assert.equal(listLevel.StartAt, 1)
 })
 
 test('标题编号修正：统一手工编号并跳过自动编号', () => {
@@ -1121,7 +1266,7 @@ test('标题升级降级：混选自动编号与手工编号按各自级别调�
     assert.equal(listLevel.NumberFormat, '%1.')
     assert.equal(applied.length, 1)
     assert.equal(applied[0].template.Name, 'XKL_GW_HEADING_L3')
-    assert.equal(applied[0].continueList, true)
+    assert.equal(applied[0].continueList, false)
 })
 
 test('标题升级降级：到达最高或最低级别时统一提示', () => {

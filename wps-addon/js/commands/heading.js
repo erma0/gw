@@ -183,6 +183,62 @@
         } catch (e) { }
     }
 
+    function readListValue(paragraph) {
+        try {
+            const value = Number(paragraph.Range.ListFormat.ListValue)
+            return value > 0 ? value : 0
+        } catch (e) {
+            return 0
+        }
+    }
+
+    // WPS 的 ApplyListTemplate 不认 ContinuePreviousList，单段套用都会新建列表从 1 开始；
+    // 续号改为先找前一个同级自动编号段落，再用模板 StartAt 指定本段起始序号
+    function findPreviousNumberedValue(paragraph, level) {
+        let current = paragraph
+        for (let guard = 0; guard < 100000; guard++) {
+            let previous = null
+            try { previous = current.Previous(1) } catch (e) { break }
+            if (!previous) break
+            if (hasAutoNumber(previous) && currentLevel(previous) === level) {
+                const value = readListValue(previous)
+                if (value > 0) return value
+            }
+            current = previous
+        }
+        return 0
+    }
+
+    function applyNumberRun(doc, template, items, run, startNumber) {
+        const first = items[run.start]
+        const last = items[run.end]
+        let target = null
+        if (run.start === run.end) {
+            target = first.Range
+        } else {
+            try {
+                target = doc.Range(first.Range.Start, last.Range.End)
+            } catch (e) {
+                target = null
+            }
+        }
+        if (!target) target = first.Range
+        let listLevel = null
+        let previousStart = 1
+        try {
+            listLevel = template.ListLevels.Item(1)
+            previousStart = Number(listLevel.StartAt) || 1
+            if (startNumber > 1) listLevel.StartAt = startNumber
+        } catch (e) { listLevel = null }
+        try {
+            target.ListFormat.ApplyListTemplate(template, false)
+        } finally {
+            if (listLevel && startNumber > 1) {
+                try { listLevel.StartAt = previousStart } catch (e) { }
+            }
+        }
+    }
+
     function applyToRange(range, level, options) {
         if (!LEVEL_SPECS[level]) return
         const opts = options || {}
@@ -201,20 +257,61 @@
 
         const template = getHeadingTemplate(doc, level)
         if (opts.restart) applyTemplateProps(template, level, true)
-        const continuePrevious = opts.restart !== true
-
-        // WPS 对跨段 Range 套用列表模板只对第一段生效，逐段套用才能按顺序编号；
-        // 已带目标层级自动编号的段落保留原编号，后面的段落接着它继续
+        const restart = opts.restart === true
+        const keep = []
         for (let i = 0; i < items.length; i++) {
-            const paragraph = items[i]
-            const keepNumber = !opts.restart && hasAutoNumber(paragraph) && currentLevel(paragraph) === level
-            if (!keepNumber) {
-                if (hasAutoNumber(paragraph)) {
-                    try { paragraph.Range.ListFormat.RemoveNumbers(1) } catch (e) { }
+            keep.push(!restart && hasAutoNumber(items[i]) && currentLevel(items[i]) === level)
+        }
+        // 旧版本逐段套用会留下每段都从 1 开始的断号列表；连续保留段序号不能递增时重排整组
+        let groupStart = 0
+        while (groupStart < items.length) {
+            if (!keep[groupStart]) { groupStart++; continue }
+            let groupEnd = groupStart
+            while (groupEnd + 1 < items.length && keep[groupEnd + 1]) groupEnd++
+            if (groupEnd > groupStart) {
+                let previous = readListValue(items[groupStart])
+                let continuous = previous > 0
+                for (let k = groupStart + 1; k <= groupEnd; k++) {
+                    const value = readListValue(items[k])
+                    if (value !== previous + 1) {
+                        continuous = false
+                        break
+                    }
+                    previous = value
                 }
-                paragraph.Range.ListFormat.ApplyListTemplate(template, continuePrevious)
+                if (!continuous) {
+                    for (let k = groupStart; k <= groupEnd; k++) keep[k] = false
+                }
             }
-            applyParagraphFormat(paragraph, level)
+            groupStart = groupEnd + 1
+        }
+
+        for (let i = 0; i < items.length; i++) {
+            if (keep[i] || !hasAutoNumber(items[i])) continue
+            try { items[i].Range.ListFormat.RemoveNumbers(1) } catch (e) { }
+        }
+
+        // 连续未编号段一次套用整段 Range，WPS 才会按顺序连续编号；
+        // 已带目标层级自动编号的段落保留原编号，后续段落接着它的序号继续
+        let previousValue = restart ? 0 : findPreviousNumberedValue(items[0], level)
+        let i = 0
+        while (i < items.length) {
+            if (keep[i]) {
+                previousValue = readListValue(items[i])
+                i++
+                continue
+            }
+            let end = i
+            while (end + 1 < items.length && !keep[end + 1]) end++
+            let startNumber = restart ? 1 : previousValue + 1
+            if (startNumber < 1) startNumber = 1
+            applyNumberRun(doc, template, items, { start: i, end: end }, startNumber)
+            previousValue = startNumber + (end - i)
+            i = end + 1
+        }
+
+        for (let k = 0; k < items.length; k++) {
+            applyParagraphFormat(items[k], level)
         }
     }
 
