@@ -43,7 +43,7 @@
                                 <select id="matchType" title="首个段落：按文件标题识别，只匹配首段">
                                     <option value="regex">正则匹配</option>
                                     <option value="firstParagraph">首个段落</option>
-                                    <option value="context">附件上下文</option>
+                                    <option value="context">上下文识别</option>
                                     <option value="image">图片段落</option>
                                     <option value="caption">图注段落</option>
                                     <option value="fallback">正文兜底</option>
@@ -99,6 +99,7 @@
                                 </select>
                             </label>
                             <label class="field"><span class="field-label">首行缩进</span><input id="firstLineIndent" type="number" step="1"></label>
+                            <label class="field"><span class="field-label">右缩进（字符）</span><input id="rightIndent" type="number" step="0.5" min="0" placeholder="不设置"></label>
                             <label class="field"><span class="field-label">段前（磅）</span><input id="spaceBefore" type="number" step="0.5"></label>
                             <label class="field"><span class="field-label">段后（磅）</span><input id="spaceAfter" type="number" step="0.5"></label>
                             <label class="field"><span class="field-label">大纲级别</span>

@@ -58,7 +58,7 @@ test('字体迁移：旧版 Arial 西文改回 Times New Roman', () => {
     })
     assert.equal(settings.get().general.latinFont, 'Times New Roman')
     assert.equal(settings.get().general.numberFont, 'Times New Roman')
-    assert.equal(settings.get().version, 4)
+    assert.equal(settings.get().version, 6)
 })
 
 test('字体迁移：旧版空西文补默认值，自选字体保持不动', () => {
@@ -85,11 +85,13 @@ test('附件迁移：旧版关闭状态升级后恢复默认开启', () => {
         attachmentAutoBlankLine: false
     })
     const settings = loadSettings(null, store)
-    assert.equal(settings.get().version, 4)
+    assert.equal(settings.get().version, 6)
     assert.equal(settings.get().attachmentAutoPageBreak, true)
     assert.equal(settings.get().attachmentAutoBlankLine, true)
     assert.equal(settings.get().templates[0].attachmentAutoPageBreak, true)
     assert.equal(settings.get().templates[0].attachmentAutoBlankLine, true)
+    assert.equal(settings.get().titleAutoBlankLine, true, '新增的文件标题下自动空行按默认开启补齐')
+    assert.equal(settings.get().templates[0].titleAutoBlankLine, true)
 })
 
 test('字体默认值：新安装西文和数字都是 Times New Roman', () => {
@@ -413,8 +415,10 @@ test('汇编设置：全局 compile 与模板自动插入字段默认值', () =>
     })
     assert.equal(settings.attachmentAutoPageBreak, true)
     assert.equal(settings.attachmentAutoBlankLine, true)
+    assert.equal(settings.titleAutoBlankLine, true)
     assert.equal(settings.templates[0].attachmentAutoPageBreak, true)
     assert.equal(settings.templates[0].attachmentAutoBlankLine, true)
+    assert.equal(settings.templates[0].titleAutoBlankLine, true)
 })
 
 test('汇编设置：patch 全局编译字段不影响模板字段，模板快照独立保存自动插入开关', () => {
@@ -425,9 +429,9 @@ test('汇编设置：patch 全局编译字段不影响模板字段，模板快�
     assert.equal(settings.get().compile.autoToc, true)
     assert.equal(settings.get().attachmentAutoPageBreak, true)
 
-    settings.patch({ attachmentAutoPageBreak: true, attachmentAutoBlankLine: true }, { activeTemplateId: firstId })
+    settings.patch({ attachmentAutoPageBreak: true, attachmentAutoBlankLine: true, titleAutoBlankLine: true, signatureAutoBlankLine: true }, { activeTemplateId: firstId })
     const created = settings.createTemplate('方案')
-    settings.patch({ attachmentAutoPageBreak: false, attachmentAutoBlankLine: false }, { activeTemplateId: created.id })
+    settings.patch({ attachmentAutoPageBreak: false, attachmentAutoBlankLine: false, titleAutoBlankLine: false, signatureAutoBlankLine: false }, { activeTemplateId: created.id })
     settings.patch({ activeTemplateId: firstId })
 
     const current = settings.get()
@@ -435,6 +439,8 @@ test('汇编设置：patch 全局编译字段不影响模板字段，模板快�
     assert.equal(current.compile.appendToCurrent, false)
     assert.equal(current.attachmentAutoPageBreak, true)
     assert.equal(current.attachmentAutoBlankLine, true)
+    assert.equal(current.titleAutoBlankLine, true)
     assert.equal(settings.get().templates[1].attachmentAutoPageBreak, false)
     assert.equal(settings.get().templates[1].attachmentAutoBlankLine, false)
+    assert.equal(settings.get().templates[1].titleAutoBlankLine, false)
 })

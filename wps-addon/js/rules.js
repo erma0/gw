@@ -59,6 +59,16 @@
             }
         },
         {
+            id: 'signatureName', name: '落款署名', builtin: true, enabled: true,
+            matchType: 'context', context: 'signatureName', pattern: '', fontRole: 'body',
+            paragraph: { alignment: 2, firstLineIndent: 0, rightIndent: 4, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'signatureDate', name: '成文日期', builtin: true, enabled: true,
+            matchType: 'context', context: 'signatureDate', pattern: '', fontRole: 'body',
+            paragraph: { alignment: 2, firstLineIndent: 0, rightIndent: 4, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
             id: 'body', name: '正文', builtin: true, enabled: true,
             matchType: 'fallback', pattern: '', fontRole: 'body',
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
@@ -262,13 +272,19 @@
             try { paragraph.LeftIndent = left * fontSize } catch (e) { }
             try { paragraph.FirstLineIndent = format.firstLineIndent * fontSize } catch (e) { }
         } else if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
-            typeof format.leftIndent === 'number') {
+            typeof format.leftIndent === 'number' || typeof format.rightIndent === 'number') {
             try {
                 paragraph.CharacterUnitLeftIndent = typeof format.leftIndent === 'number'
                     ? Math.max(0, format.leftIndent)
                     : 0
                 paragraph.LeftIndent = 0
             } catch (e) { }
+            if (typeof format.rightIndent === 'number') {
+                try {
+                    paragraph.CharacterUnitRightIndent = Math.max(0, format.rightIndent)
+                    paragraph.RightIndent = 0
+                } catch (e) { }
+            }
         }
         if (!hanging && typeof format.firstLineIndent === 'number') {
             paragraph.CharacterUnitFirstLineIndent = format.firstLineIndent
@@ -398,6 +414,16 @@
         return !/[。；;，,：:！!？?]$/.test(info.text)
     }
 
+    // 决定、决议等文件标题下常紧跟括注的通过日期，不是正文，不能在其间补空行
+    const TITLE_DATE_NOTE_PATTERN = /\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|[〇零一二三四五六七八九]{4}\s*年\s*[一二三四五六七八九十]{1,3}\s*月\s*[一二三四五六七八九十]{1,3}\s*日/
+    function isTitleDateNote(text) {
+        const value = String(text == null ? '' : text).trim()
+        if (!value || value.length > 80) return false
+        if (value.charAt(0) !== '（' && value.charAt(0) !== '(') return false
+        if (!/[）)]$/.test(value)) return false
+        return TITLE_DATE_NOTE_PATTERN.test(value)
+    }
+
     // 附件区上下文：附件说明在正文末尾，其后才可能出现附件页。
     // 单个附件的标识是“附件”二字，多个附件才是“附件1”“附件2”……
     const ATTACHMENT_NOTE_PATTERN = /^附件\s*[：:]/
@@ -423,6 +449,68 @@
             else width += 0.5
         }
         return width
+    }
+
+    // 落款区：成文日期只认整行日期（阿拉伯数字或汉字数字），前一段须是短、无句末标点的署名候选。
+    // 默认按「加盖印章」公文口径：成文日期右空四字，署名以成文日期为准居中。
+    const SIGNATURE_DATE_PATTERN = /^\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日$|^[〇零一二三四五六七八九]{4}\s*年\s*[一二三四五六七八九十]{1,3}\s*月\s*[一二三四五六七八九十]{1,3}\s*日$/
+    const SIGNATURE_NAME_MAX_LENGTH = 30
+    function isSignatureDateLine(text) {
+        const value = String(text == null ? '' : text).trim()
+        if (!value) return false
+        return SIGNATURE_DATE_PATTERN.test(value)
+    }
+
+    function isSignatureNameCandidate(text) {
+        const value = String(text == null ? '' : text).trim()
+        if (!value || value.length > SIGNATURE_NAME_MAX_LENGTH) return false
+        if (/[。；;：:！!？?，,、]/.test(value)) return false
+        if (isSignatureDateLine(value)) return false
+        if (isTitleDateNote(value)) return false
+        return true
+    }
+
+    function createSignatureTracker() {
+        const state = { prevName: '', prevCandidate: false, nameText: '', dateText: '' }
+        function reset() {
+            state.prevName = ''
+            state.prevCandidate = false
+            state.nameText = ''
+            state.dateText = ''
+        }
+        function observe(rawText) {
+            const text = String(rawText == null ? '' : rawText).trim()
+            if (!text) {
+                state.prevName = ''
+                state.prevCandidate = false
+                return null
+            }
+            if (state.prevCandidate && isSignatureDateLine(text)) {
+                state.nameText = state.prevName
+                state.dateText = text
+                state.prevName = ''
+                state.prevCandidate = false
+                return 'signatureDate'
+            }
+            state.prevName = text
+            state.prevCandidate = isSignatureNameCandidate(text)
+            return null
+        }
+        return { state: state, observe: observe, reset: reset }
+    }
+
+    // 署名以成文日期为准居中：右空字数 = 日期右空字数 + (日期宽度 - 署名宽度) / 2，保底右空二字
+    function withSignatureNameLayout(nameRule, dateRule, nameText, dateText) {
+        const dateFormat = (dateRule && dateRule.paragraph) || {}
+        const configured = Number(dateFormat.rightIndent)
+        const dateRight = Number.isFinite(configured) ? Math.max(0, configured) : 4
+        const delta = (displayWidthChars(String(dateText || '')) - displayWidthChars(String(nameText || ''))) / 2
+        let right = dateRight + delta
+        if (right < 2) right = 2
+        right = Math.round(right * 2) / 2
+        return Object.assign({}, nameRule, {
+            paragraph: Object.assign({}, nameRule && nameRule.paragraph ? nameRule.paragraph : {}, { rightIndent: right })
+        })
     }
 
     function createAttachmentTracker() {
@@ -517,6 +605,24 @@
         return getBlankSpacerRule(rules)
     }
 
+    function hasPageBreakBeforeCom(paragraph) {
+        try {
+            const value = paragraph && paragraph.Format && paragraph.Format.PageBreakBefore
+            return !!(value && value !== 9999999 && value !== 0)
+        } catch (e) {
+            return false
+        }
+    }
+
+    // 段落里有手动分页符或分节符（WPS Range.Text 里都是 \f），下一段会另起一页
+    function hasPageBreakCharCom(paragraph) {
+        try {
+            return String(paragraph.Range.Text || '').indexOf('\f') >= 0
+        } catch (e) {
+            return false
+        }
+    }
+
     function isSafeBlankCom(paragraph) {
         try {
             const raw = String(paragraph.Range.Text || '')
@@ -524,12 +630,7 @@
         } catch (e) {
             return false
         }
-        try {
-            const pageBreakBefore = paragraph.Format && paragraph.Format.PageBreakBefore
-            if (pageBreakBefore && pageBreakBefore !== 9999999 && pageBreakBefore !== 0) return false
-        } catch (e) {
-            return false
-        }
+        if (hasPageBreakBeforeCom(paragraph)) return false
         const names = ['InlineShapes', 'ShapeRange', 'Fields']
         for (let i = 0; i < names.length; i++) {
             try {
@@ -1129,6 +1230,8 @@
         const includeTables = settings.rulesIncludeTables === true
         const attachmentAutoPageBreak = settings.attachmentAutoPageBreak === true
         const attachmentAutoBlankLine = settings.attachmentAutoBlankLine === true
+        const titleAutoBlankLine = settings.titleAutoBlankLine === true
+        const signatureAutoBlankLine = settings.signatureAutoBlankLine === true
         const compile = opts.compile || null
         const boundaries = compile && Array.isArray(compile.boundaries)
             ? compile.boundaries.map(Number).filter(function (n) { return n > 0 }).sort(function (a, b) { return a - b })
@@ -1249,6 +1352,7 @@
             let counts = {}
             let done = 0
             let attachmentTracker = createAttachmentTracker()
+            let signatureTracker = createSignatureTracker()
             const blankRule = getBlankSpacerRule(rules)
             const insertedNodes = []
             const applyStarted = Date.now()
@@ -1286,6 +1390,7 @@
 
                 if (boundaryOrdinal && titleRule) {
                     attachmentTracker = createAttachmentTracker()
+                    signatureTracker = createSignatureTracker()
                     firstContentHandled = false
                     afterImage = false
                     let needsBreak = false
@@ -1352,7 +1457,19 @@
                     continue
                 }
 
-                const contextKind = inTable || image ? null : attachmentTracker.observe(text)
+                if (image || inTable) signatureTracker.reset()
+                const attachmentKind = inTable || image ? null : attachmentTracker.observe(text)
+                const signatureKind = inTable || image ? null : signatureTracker.observe(text)
+                let signatureDateText = ''
+                if (!inTable && !image && text && firstContentHandled && isSignatureNameCandidate(text)) {
+                    // 向后看一段：紧跟整行成文日期的短署名段才按落款署名排版
+                    const nextPara = allParagraphs[i + 1]
+                    if (nextPara && !global.GwDocXml.isInTable(nextPara) && !global.GwDocXml.isImageParagraph(nextPara)) {
+                        const nextText = global.GwDocXml.paragraphText(nextPara).replace(/[\r\u0007]/g, '').trim()
+                        if (isSignatureDateLine(nextText)) signatureDateText = nextText
+                    }
+                }
+                const contextKind = signatureDateText ? 'signatureName' : (signatureKind || attachmentKind)
                 if (!text && !image) {
                     if (contextKind === 'attachmentBlank' && blankRule &&
                         global.GwDocXml.canFormatBlank(paragraph)) {
@@ -1380,7 +1497,36 @@
                 counts[matched.name] = (counts[matched.name] || 0) + 1
 
                 let effectiveRule = matched
-                if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
+                if (contextKind === 'signatureName' && matched.id === 'signatureName' && signatureDateText) {
+                    const dateRule = rules.find(function (rule) {
+                        return rule.matchType === 'context' && rule.context === 'signatureDate'
+                    }) || null
+                    effectiveRule = withSignatureNameLayout(matched, dateRule, info.text, signatureDateText)
+                    if (signatureAutoBlankLine && i > 0) {
+                        const prev = allParagraphs[i - 1]
+                        if (!global.GwDocXml.isInTable(prev) && !global.GwDocXml.isImageParagraph(prev)) {
+                            const prevText = global.GwDocXml.paragraphText(prev).replace(/[\r\u0007]/g, '').trim()
+                            if (!prevText) {
+                                // 已有空段只规范格式，重复排版不再补一段
+                                if (blankRule && global.GwDocXml.canFormatBlank(prev)) {
+                                    if (global.GwDocXml.applyParagraph(prev, blankRule, resolveFont(blankRule),
+                                        false, latinFont, false)) session.dirty = true
+                                }
+                            } else if (!global.GwDocXml.hasPageBreakBefore(paragraph) &&
+                                !global.GwDocXml.hasPageBreak(prev)) {
+                                const blank = global.GwDocXml.insertBlankParagraphBefore(paragraph)
+                                if (blank) {
+                                    if (blankRule) {
+                                        global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
+                                            false, latinFont, false)
+                                    }
+                                    insertedNodes.push(blank)
+                                    session.dirty = true
+                                }
+                            }
+                        }
+                    }
+                } else if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
                     effectiveRule = withAttachmentNoteLayout(matched, attachmentTracker, info.text, false)
                 } else if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
                     effectiveRule = withAttachmentNoteLayout(matched, attachmentTracker, info.text, true)
@@ -1399,6 +1545,30 @@
                         }
                         insertedNodes.push(blank)
                         session.dirty = true
+                    }
+                } else if (matched.id === 'title' && titleAutoBlankLine) {
+                    const next = allParagraphs[i + 1]
+                    if (next && !global.GwDocXml.isInTable(next)) {
+                        const nextText = global.GwDocXml.paragraphText(next).replace(/[\r\u0007]/g, '').trim()
+                        const nextImage = global.GwDocXml.isImageParagraph(next)
+                        if (!nextText && !nextImage) {
+                            // 已有空段只规范格式，重复排版不再补一段
+                            if (blankRule && global.GwDocXml.canFormatBlank(next)) {
+                                if (global.GwDocXml.applyParagraph(next, blankRule, resolveFont(blankRule),
+                                    false, latinFont, false)) session.dirty = true
+                            }
+                        } else if (!nextImage && !global.GwDocXml.hasPageBreakBefore(next) &&
+                            !global.GwDocXml.hasPageBreak(paragraph) && !isTitleDateNote(nextText)) {
+                            const blank = global.GwDocXml.insertBlankParagraphBefore(next)
+                            if (blank) {
+                                if (blankRule) {
+                                    global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
+                                        false, latinFont, false)
+                                }
+                                insertedNodes.push(blank)
+                                session.dirty = true
+                            }
+                        }
                     }
                 }
 
@@ -1547,6 +1717,8 @@
         const includeTables = settings.rulesIncludeTables === true
         const attachmentAutoPageBreak = settings.attachmentAutoPageBreak === true
         const attachmentAutoBlankLine = settings.attachmentAutoBlankLine === true
+        const titleAutoBlankLine = settings.titleAutoBlankLine === true
+        const signatureAutoBlankLine = settings.signatureAutoBlankLine === true
         const managedUndo = opts.undo === false
         const changeTracker = opts.changeTracker || null
         const compile = opts.compile || null
@@ -1574,6 +1746,7 @@
         let firstContentHandled = false
         let afterImage = false
         let attachmentTracker = selectionOnly ? null : createAttachmentTracker()
+        let signatureTracker = selectionOnly ? null : createSignatureTracker()
         const blankRule = getBlankSpacerRule(rules)
         let lastProgressAt = 0
         let progressDone = 0
@@ -1712,6 +1885,7 @@
 
                     if (boundaryOrdinal && titleRule) {
                         attachmentTracker = selectionOnly ? null : createAttachmentTracker()
+                        signatureTracker = selectionOnly ? null : createSignatureTracker()
                         firstContentHandled = false
                         afterImage = false
                         for (const key in seenBySection) delete seenBySection[key]
@@ -1770,9 +1944,31 @@
                     }
 
                     info.afterImage = afterImage
-                    const contextKind = attachmentTracker && !inTable && !image
+                    if (image || inTable) {
+                        if (signatureTracker) signatureTracker.reset()
+                    }
+                    const attachmentKind = attachmentTracker && !inTable && !image
                         ? attachmentTracker.observe(info.text)
                         : null
+                    const signatureKind = signatureTracker && !inTable && !image
+                        ? signatureTracker.observe(info.text)
+                        : null
+                    let signatureDateText = ''
+                    if (signatureTracker && !inTable && !image && info.text && firstContentHandled &&
+                        isSignatureNameCandidate(info.text)) {
+                        // 向后看一段：紧跟整行成文日期的短署名段才按落款署名排版
+                        let next = null
+                        try { next = paragraphs.Item(i + 1) } catch (e) { next = null }
+                        if (next) {
+                            let nextInTable = false
+                            try { nextInTable = !!next.Range.Information(api.ENUM.informationInTable) } catch (e) { }
+                            if (!nextInTable) {
+                                const nextInfo = getParagraphInfo(next)
+                                if (!nextInfo.image && isSignatureDateLine(nextInfo.text)) signatureDateText = nextInfo.text
+                            }
+                        }
+                    }
+                    const contextKind = signatureDateText ? 'signatureName' : (signatureKind || attachmentKind)
                     if (!info.text && !image) {
                         if (contextKind === 'attachmentBlank' && blankRule &&
                             isSafeBlankCom(paragraph)) {
@@ -1797,7 +1993,42 @@
                     counts[matched.name] = (counts[matched.name] || 0) + 1
 
                     let effective = matched
-                    if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
+                    if (contextKind === 'signatureName' && matched.id === 'signatureName' && signatureDateText) {
+                        const dateRule = rules.find(function (rule) {
+                            return rule.matchType === 'context' && rule.context === 'signatureDate'
+                        }) || null
+                        effective = withSignatureNameLayout(matched, dateRule, info.text, signatureDateText)
+                        if (signatureAutoBlankLine && !selectionOnly && i > 1) {
+                            let prev = null
+                            try { prev = paragraphs.Item(i - 1) } catch (e) { prev = null }
+                            let prevInTable = false
+                            if (prev) {
+                                try { prevInTable = !!prev.Range.Information(api.ENUM.informationInTable) } catch (e) { }
+                            }
+                            if (prev && !prevInTable) {
+                                const prevInfo = getParagraphInfo(prev)
+                                if (!prevInfo.text && !prevInfo.image) {
+                                    // 已有空段只规范格式，重复排版不再补一段
+                                    if (blankRule && isSafeBlankCom(prev)) applyRule(blankRule, prev)
+                                } else if (!prevInfo.image && !hasPageBreakBeforeCom(paragraph) &&
+                                    !hasPageBreakCharCom(prev)) {
+                                    let inserted = false
+                                    try {
+                                        prev.Range.InsertParagraphAfter()
+                                        inserted = true
+                                    } catch (e) { }
+                                    if (inserted) {
+                                        total += 1
+                                        comInserted += 1
+                                        i += 1
+                                        paragraph = paragraphs.Item(i)
+                                        const blankParagraph = paragraphs.Item(i - 1)
+                                        if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (contextKind === 'attachmentNote' && matched.id === 'attachmentNote') {
                         effective = withAttachmentNoteLayout(matched, attachmentTracker, info.text, false)
                     } else if (contextKind === 'attachmentNoteItem' && matched.id === 'attachmentNote') {
                         effective = withAttachmentNoteLayout(matched, attachmentTracker, info.text, true)
@@ -1820,6 +2051,34 @@
                             paragraph = paragraphs.Item(i)
                             const blankParagraph = paragraphs.Item(i - 1)
                             if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
+                        }
+                    } else if (matched.id === 'title' && titleAutoBlankLine && !selectionOnly && i < total) {
+                        let next = null
+                        try { next = paragraphs.Item(i + 1) } catch (e) { next = null }
+                        let nextInTable = false
+                        if (next) {
+                            try { nextInTable = !!next.Range.Information(api.ENUM.informationInTable) } catch (e) { }
+                        }
+                        if (next && !nextInTable) {
+                            const nextInfo = getParagraphInfo(next)
+                            if (!nextInfo.text && !nextInfo.image) {
+                                // 已有空段只规范格式，重复排版不再补一段
+                                if (blankRule && isSafeBlankCom(next)) applyRule(blankRule, next)
+                            } else if (!nextInfo.image && !hasPageBreakBeforeCom(next) &&
+                                !hasPageBreakCharCom(paragraph) && !isTitleDateNote(nextInfo.text)) {
+                                let inserted = false
+                                try {
+                                    paragraph.Range.InsertParagraphAfter()
+                                    inserted = true
+                                } catch (e) { }
+                                if (inserted) {
+                                    total += 1
+                                    comInserted += 1
+                                    i += 1
+                                    const blankParagraph = paragraphs.Item(i)
+                                    if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
+                                }
+                            }
                         }
                     }
                     markChanged()
@@ -1978,6 +2237,11 @@
         isHeadingMatch: isHeadingMatch,
         isTitleCandidate: isTitleCandidate,
         isCaptionCandidate: isCaptionCandidate,
+        isTitleDateNote: isTitleDateNote,
+        createSignatureTracker: createSignatureTracker,
+        isSignatureDateLine: isSignatureDateLine,
+        isSignatureNameCandidate: isSignatureNameCandidate,
+        withSignatureNameLayout: withSignatureNameLayout,
         createAttachmentTracker: createAttachmentTracker,
         detectRule: detectRule,
         isWholeDocument: isWholeDocument

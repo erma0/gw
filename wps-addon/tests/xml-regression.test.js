@@ -1483,6 +1483,134 @@ test('汇编 XML：表格内空段不能作为篇间空段复用', () => {
     assert.equal(xml.canFormatCompileBlank(list[0]), false)
 })
 
+function titleBlankSettings(extra) {
+    return Object.assign({
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 }
+        },
+        rules: [], rulesVersion: 4, rulesIncludeTables: false, rulesAutoNumber: false,
+        titleAutoBlankLine: true,
+        signatureAutoBlankLine: true,
+        general: { latinFont: 'Times New Roman' }
+    }, extra || {})
+}
+
+test('一键排版 XML：文件标题下缺空行时自动补一个空段', async () => {
+    const raw = documentXml(p('关于印发安全生产责任清单的通知') + p('正文内容。'))
+    const lines = ['关于印发安全生产责任清单的通知', '正文内容。']
+    const afterLines = ['关于印发安全生产责任清单的通知', '', '正文内容。']
+    const loaded = compileXmlSandbox(raw, lines, afterLines, titleBlankSettings())
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = loaded.getInserted()
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 3, '标题下补一个空段')
+    assert.match(paragraphs[0], /w:eastAsia="方正小标宋简体"/)
+    assert.match(paragraphs[1], /w:eastAsia="仿宋"/, '空段按正文格式规范')
+    assert.match(paragraphs[1], /w:firstLineChars="0"/, '空段不首行缩进')
+    assert.match(paragraphs[1], /w:jc w:val="both"/)
+    assert.match(paragraphs[2], /w:firstLineChars="200"/, '正文仍按正文缩进')
+})
+
+test('一键排版 XML：标题下已有空段只规范不重复补，括注日期不补', async () => {
+    const reuseRaw = documentXml(p('关于印发安全生产责任清单的通知') + '<w:p/>' + p('正文内容。'))
+    const reuseLines = ['关于印发安全生产责任清单的通知', '', '正文内容。']
+    const reuse = compileXmlSandbox(reuseRaw, reuseLines, reuseLines, titleBlankSettings())
+    const result = await reuse.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = reuse.getInserted()
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 3, '已有空段不重复补')
+    assert.match(paragraphs[1], /w:eastAsia="仿宋"/, '空段按正文格式规范')
+    assert.match(paragraphs[1], /w:firstLineChars="0"/)
+    assert.match(paragraphs[2], /w:firstLineChars="200"/)
+
+    const datedRaw = documentXml(
+        p('关于表彰先进集体的决定') + p('（2026年12月23日XX会议通过）') + p('正文内容。')
+    )
+    const datedLines = ['关于表彰先进集体的决定', '（2026年12月23日XX会议通过）', '正文内容。']
+    const dated = compileXmlSandbox(datedRaw, datedLines, datedLines, titleBlankSettings())
+    const datedResult = await dated.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(datedResult.viaXml, true)
+    const datedOutput = dated.getInserted()
+    assert.equal((datedOutput.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []).length, 3, '括注日期前不补空段')
+    assert.match(datedOutput, /（2026年12月23日XX会议通过）/, '括注日期保持原位')
+})
+
+test('一键排版 XML：未开启文件标题下自动空行时不补空段', async () => {
+    const raw = documentXml(p('关于印发安全生产责任清单的通知') + p('正文内容。'))
+    const lines = ['关于印发安全生产责任清单的通知', '正文内容。']
+    const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({ titleAutoBlankLine: false }))
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = loaded.getInserted()
+    assert.equal((output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []).length, 2, '关闭时不补空段')
+})
+
+test('一键排版 XML：落款按加盖印章口径右对齐（署名居中于成文日期右空四字）', async () => {
+    const raw = documentXml(
+        p('关于印发安全生产责任清单的通知') + p('正文内容。') +
+        p('XX市人民政府办公室') + p('2026年12月23日')
+    )
+    const lines = ['关于印发安全生产责任清单的通知', '正文内容。', 'XX市人民政府办公室', '2026年12月23日']
+    const afterLines = ['关于印发安全生产责任清单的通知', '正文内容。', '', 'XX市人民政府办公室', '2026年12月23日']
+    const loaded = compileXmlSandbox(raw, lines, afterLines, titleBlankSettings({ titleAutoBlankLine: false }))
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = loaded.getInserted()
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 5, '落款前缺空行时补一个空段')
+    assert.match(paragraphs[1], /w:firstLineChars="200"/, '正文不受影响')
+    assert.match(paragraphs[2], /w:eastAsia="仿宋"/, '空段按正文格式规范')
+    assert.match(paragraphs[2], /w:firstLineChars="0"/, '空段不首行缩进')
+    assert.match(paragraphs[3], /w:jc w:val="right"/, '署名右对齐')
+    assert.match(paragraphs[3], /w:rightChars="300"/, '署名右空 3 字符')
+    assert.match(paragraphs[3], /w:firstLineChars="0"/)
+    assert.match(paragraphs[3], /w:eastAsia="仿宋"/)
+    assert.match(paragraphs[4], /w:jc w:val="right"/, '成文日期右对齐')
+    assert.match(paragraphs[4], /w:rightChars="400"/, '成文日期右空四字')
+    assert.match(paragraphs[4], /w:firstLineChars="0"/)
+
+    const second = compileXmlSandbox(output, afterLines, afterLines, titleBlankSettings({ titleAutoBlankLine: false }))
+    const result2 = await second.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result2.viaXml, true)
+    assert.equal(result2.skipped, true, '二次排版零变化跳过写回')
+    assert.equal(second.getInserted(), '')
+})
+
+test('一键排版 XML：已有落款空段只规范不重复补，关闭时不补', async () => {
+    const raw = documentXml(
+        p('关于印发安全生产责任清单的通知') + p('正文内容。') +
+        '<w:p/>' + p('XX市人民政府办公室') + p('2026年12月23日')
+    )
+    const lines = ['关于印发安全生产责任清单的通知', '正文内容。', '', 'XX市人民政府办公室', '2026年12月23日']
+    const reuse = compileXmlSandbox(raw, lines, lines, titleBlankSettings({ titleAutoBlankLine: false }))
+    const result = await reuse.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = reuse.getInserted()
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 5, '已有空段不重复补')
+    assert.match(paragraphs[2], /w:eastAsia="仿宋"/, '空段按正文格式规范')
+    assert.match(paragraphs[2], /w:firstLineChars="0"/)
+
+    const offRaw = documentXml(
+        p('关于印发安全生产责任清单的通知') + p('正文内容。') +
+        p('XX市人民政府办公室') + p('2026年12月23日')
+    )
+    const off = compileXmlSandbox(offRaw, lines.slice(0, 2).concat(lines.slice(3)), lines.slice(0, 2).concat(lines.slice(3)),
+        titleBlankSettings({ titleAutoBlankLine: false, signatureAutoBlankLine: false }))
+    const offResult = await off.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(offResult.viaXml, true)
+    const offParagraphs = off.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(offParagraphs.length, 4, '关闭时不补空段')
+    assert.match(offParagraphs[2], /w:jc w:val="right"/, '关闭开关不影响落款识别')
+})
+
 function compileXmlSandbox(raw, lines, afterLines, settings) {
     let inserted = ''
     const doc = {

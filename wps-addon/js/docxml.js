@@ -1378,7 +1378,7 @@
                 }
             }
             if (typeof format.alignment === 'number' || typeof format.firstLineIndent === 'number' ||
-                typeof format.leftIndent === 'number') {
+                typeof format.leftIndent === 'number' || typeof format.rightIndent === 'number') {
                 const ind = upsertChild(pPr, 'ind', 23)
                 const hanging = typeof format.firstLineIndent === 'number' && format.firstLineIndent < 0
                 if (hanging) {
@@ -1402,6 +1402,10 @@
                         removeAttr(ind, 'firstLine')
                         setAttr(ind, 'firstLineChars', String(Math.round(format.firstLineIndent * 100)))
                     }
+                }
+                if (typeof format.rightIndent === 'number') {
+                    setAttr(ind, 'rightChars', String(Math.round(Math.max(0, format.rightIndent) * 100)))
+                    setAttr(ind, 'right', '0')
                 }
             }
             if (typeof format.alignment === 'number') {

@@ -74,6 +74,18 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.caption.paragraph.alignment, 1)
     assert.equal(byId.caption.paragraph.firstLineIndent, 0)
     assert.equal(byId.caption.paragraph.lineSpacingRule, 0)
+
+    assert.equal(byId.signatureName.matchType, 'context')
+    assert.equal(byId.signatureName.context, 'signatureName')
+    assert.equal(byId.signatureName.paragraph.alignment, 2, '落款署名右对齐')
+    assert.equal(byId.signatureName.paragraph.firstLineIndent, 0)
+    assert.equal(byId.signatureName.paragraph.rightIndent, 4, '默认按加盖印章口径右空四字')
+    assert.equal(byId.signatureDate.matchType, 'context')
+    assert.equal(byId.signatureDate.context, 'signatureDate')
+    assert.equal(byId.signatureDate.fontRole, 'body')
+    assert.equal(byId.signatureDate.paragraph.alignment, 2)
+    assert.equal(byId.signatureDate.paragraph.firstLineIndent, 0)
+    assert.equal(byId.signatureDate.paragraph.rightIndent, 4, '成文日期右空四字')
 })
 
 test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
@@ -348,7 +360,7 @@ test('空规则自动补全内置规则', () => {
     const result = rules.getRules()
 
     assert.equal(result.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,body')
+        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
 })
 
 test('旧设置补全附件内置规则并插在正文兜底之前', () => {
@@ -360,7 +372,7 @@ test('旧设置补全附件内置规则并插在正文兜底之前', () => {
     const migrated = rules.getRules()
 
     assert.equal(migrated.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,body')
+        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
     assert.equal(migrated.find(function (rule) { return rule.id === 'attachmentLabel' }).enabled, true)
     assert.equal(state.data.rulesVersion, 4)
 })
@@ -1005,6 +1017,173 @@ test('一键排版：单个附件标识不带序号', async () => {
     assert.equal(paragraphs[5].CharacterUnitFirstLineIndent, 0)
 })
 
+test('一键排版：文件标题下自动补空行，重复排版不重复补', async () => {
+    const first = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '一、总体要求',
+        '正文内容。'
+    ], { titleAutoBlankLine: true })
+
+    assert.equal(first.paragraphs.length, 4, '标题与正文之间补一个空段')
+    assert.equal(first.paragraphs[1].Range.Text.replace(/\r/g, ''), '', '补的是空段')
+    assert.equal(first.paragraphs[1].Alignment, 3)
+    assert.equal(first.paragraphs[1].Range.Font.Name, '仿宋', '空段按正文格式规范行高')
+    assert.equal(first.paragraphs[1].CharacterUnitFirstLineIndent, 0, '空段不首行缩进')
+    assert.equal(first.paragraphs[2].Range.Font.Name, '黑体', '一级标题紧随其后')
+    assert.equal(first.paragraphs[2].CharacterUnitFirstLineIndent, 2)
+    assert.equal(first.paragraphs[3].CharacterUnitFirstLineIndent, 2, '正文仍按正文缩进')
+
+    const second = await runComFullFormat([], { paragraphs: first.paragraphs, titleAutoBlankLine: true })
+    assert.equal(second.paragraphs.length, 4, '重复排版不重复补空行')
+    assert.equal(second.paragraphs[1].Range.Font.Name, '仿宋')
+})
+
+test('一键排版：文件标题下空行跳过括注日期和已有空行', async () => {
+    const dated = await runComFullFormat([
+        '关于表彰先进集体的决定',
+        '（2026年12月23日XX会议通过）',
+        '正文内容。'
+    ], { titleAutoBlankLine: true })
+    assert.equal(dated.paragraphs.length, 3, '标题下紧跟括注日期时不补空行')
+    assert.equal(dated.paragraphs[1].Range.Text.replace(/\r$/, ''), '（2026年12月23日XX会议通过）')
+
+    const existing = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '',
+        '正文内容。'
+    ], { titleAutoBlankLine: true })
+    assert.equal(existing.paragraphs.length, 3, '已有空行不重复补')
+    assert.equal(existing.paragraphs[1].Range.Font.Name, '仿宋')
+    assert.equal(existing.paragraphs[1].Alignment, 3)
+    assert.equal(existing.paragraphs[1].CharacterUnitFirstLineIndent, 0)
+
+    const off = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。'
+    ])
+    assert.equal(off.paragraphs.length, 2, '未开启时不补空行')
+})
+
+test('标题下括注日期识别', () => {
+    const { rules } = loadRules()
+    assert.equal(rules.isTitleDateNote('（2026年12月23日XX会议通过）'), true)
+    assert.equal(rules.isTitleDateNote('(二〇二六年十二月二十三日)'), true)
+    assert.equal(rules.isTitleDateNote('（此件公开发布）'), false)
+    assert.equal(rules.isTitleDateNote('正文提及2026年12月23日。'), false)
+    assert.equal(rules.isTitleDateNote('2026年12月23日'), false)
+})
+
+test('落款识别：短署名紧跟整行日期才成立', () => {
+    const { rules } = loadRules()
+    const tracker = rules.createSignatureTracker()
+    assert.equal(tracker.observe('XX市人民政府办公室'), null)
+    assert.equal(tracker.observe('2026年12月23日'), 'signatureDate')
+    assert.equal(tracker.state.nameText, 'XX市人民政府办公室')
+    assert.equal(tracker.state.dateText, '2026年12月23日')
+
+    const chinese = rules.createSignatureTracker()
+    assert.equal(chinese.observe('XX市人民政府'), null)
+    assert.equal(chinese.observe('二〇二六年十二月二十三日'), 'signatureDate')
+
+    assert.equal(rules.isSignatureDateLine('正文提及2026年12月23日。'), false)
+    assert.equal(rules.isSignatureDateLine('（2026年12月23日XX会议通过）'), false)
+    assert.equal(rules.isSignatureDateLine('2026年12月'), false)
+    assert.equal(rules.isSignatureNameCandidate('XX市应急管理局'), true)
+    assert.equal(rules.isSignatureNameCandidate('特此通知。'), false)
+    assert.equal(rules.isSignatureNameCandidate('联系人：张三'), false)
+
+    const blank = rules.createSignatureTracker()
+    assert.equal(blank.observe('XX市人民政府办公室'), null)
+    assert.equal(blank.observe(''), null)
+    assert.equal(blank.observe('2026年12月23日'), null, '中间隔空段不认落款')
+
+    const notDate = rules.createSignatureTracker()
+    assert.equal(notDate.observe('XX市人民政府办公室'), null)
+    assert.equal(notDate.observe('正文提及2026年12月23日。'), null)
+
+    const nameRule = { paragraph: { alignment: 2, rightIndent: 4 } }
+    const dateRule = { paragraph: { rightIndent: 4 } }
+    const layout = rules.withSignatureNameLayout(nameRule, dateRule, 'XX市人民政府办公室', '2026年12月23日')
+    assert.equal(layout.paragraph.rightIndent, 3, '署名宽 9、日期宽 7，右空 4 + (7-9)/2 = 3')
+    assert.equal(nameRule.paragraph.rightIndent, 4, '不改原规则对象')
+    const longName = rules.withSignatureNameLayout(nameRule, dateRule, 'XX市某某某某某某某某某某工作领导小组', '2026年12月23日')
+    assert.equal(longName.paragraph.rightIndent, 2, '署名过长时保底右空二字')
+})
+
+test('一键排版：落款按加盖印章口径右对齐（署名居中于成文日期）', async () => {
+    const { paragraphs, result } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        '特此通知。',
+        '',
+        'XX市人民政府办公室',
+        '2026年12月23日'
+    ])
+
+    assert.equal(paragraphs[4].Alignment, 2, '落款署名右对齐')
+    assert.equal(paragraphs[4].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[4].CharacterUnitRightIndent, 3, '署名居中于成文日期：右空 3 字')
+    assert.equal(paragraphs[4].Range.Font.Name, '仿宋')
+    assert.equal(paragraphs[5].Alignment, 2, '成文日期右对齐')
+    assert.equal(paragraphs[5].CharacterUnitRightIndent, 4, '成文日期右空四字')
+    assert.equal(paragraphs[5].CharacterUnitFirstLineIndent, 0)
+    assert.equal(paragraphs[1].Alignment, 3, '正文仍两端对齐')
+    assert.equal(paragraphs[1].CharacterUnitFirstLineIndent, 2)
+    assert.match(result.summary, /落款署名 1/)
+    assert.match(result.summary, /成文日期 1/)
+
+    const second = await runComFullFormat([], { paragraphs: paragraphs })
+    assert.equal(second.paragraphs.length, 6, '重复排版不新增段落')
+    assert.equal(second.paragraphs[4].Alignment, 2)
+    assert.equal(second.paragraphs[4].CharacterUnitRightIndent, 3)
+    assert.equal(second.paragraphs[5].CharacterUnitRightIndent, 4)
+    assert.match(second.result.summary, /落款署名 1/)
+})
+
+test('一键排版：落款前缺空行时自动补一个空段，重复排版不重复补', async () => {
+    const first = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        'XX市人民政府办公室',
+        '2026年12月23日'
+    ], { signatureAutoBlankLine: true })
+
+    assert.equal(first.paragraphs.length, 5, '正文与落款之间补一个空段')
+    assert.equal(first.paragraphs[2].Range.Text.replace(/\r/g, ''), '', '补的是空段')
+    assert.equal(first.paragraphs[2].Range.Font.Name, '仿宋', '空段按正文格式规范行高')
+    assert.equal(first.paragraphs[2].Alignment, 3)
+    assert.equal(first.paragraphs[2].CharacterUnitFirstLineIndent, 0, '空段不首行缩进')
+    assert.equal(first.paragraphs[3].Alignment, 2, '署名右对齐不受影响')
+    assert.equal(first.paragraphs[3].CharacterUnitRightIndent, 3)
+    assert.equal(first.paragraphs[4].CharacterUnitRightIndent, 4, '成文日期右空四字')
+    assert.match(first.result.summary, /落款署名 1/)
+
+    const second = await runComFullFormat([], { paragraphs: first.paragraphs, signatureAutoBlankLine: true })
+    assert.equal(second.paragraphs.length, 5, '重复排版不重复补空行')
+    assert.equal(second.paragraphs[2].Range.Font.Name, '仿宋')
+
+    const off = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '正文内容。',
+        'XX市人民政府办公室',
+        '2026年12月23日'
+    ])
+    assert.equal(off.paragraphs.length, 4, '未开启时不补空行')
+    assert.equal(off.paragraphs[2].Alignment, 2, '落款识别不受开关影响')
+})
+
+test('一键排版：正文内日期与带标点的短行不误判为落款', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于印发安全生产责任清单的通知',
+        '请于2026年12月23日前报送材料。',
+        '2026年12月23日'
+    ])
+
+    assert.equal(paragraphs[2].Alignment, 3, '前一段不是署名候选，不按成文日期右对齐')
+    assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2)
+    assert.equal(paragraphs[1].Alignment, 3)
+})
+
 async function runComFullFormat(texts, options) {
     const opts = options || {}
     const paragraphs = opts.paragraphs || texts.map(makeRuleParagraph)
@@ -1039,7 +1218,9 @@ async function runComFullFormat(texts, options) {
         rulesIncludeTables: false,
         rulesAutoNumber: opts.rulesAutoNumber !== false,
         attachmentAutoPageBreak: opts.attachmentAutoPageBreak !== false,
-        attachmentAutoBlankLine: opts.attachmentAutoBlankLine !== false
+        attachmentAutoBlankLine: opts.attachmentAutoBlankLine !== false,
+        titleAutoBlankLine: opts.titleAutoBlankLine === true,
+        signatureAutoBlankLine: opts.signatureAutoBlankLine === true
     }
     const selection = {
         Characters: { Count: 0 },

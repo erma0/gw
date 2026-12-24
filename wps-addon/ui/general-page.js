@@ -58,6 +58,8 @@
         $('compileAutoBlankLine').checked = compile.autoBlankLine === true
         $('attachmentAutoPageBreak').checked = settings.attachmentAutoPageBreak === true
         $('attachmentAutoBlankLine').checked = settings.attachmentAutoBlankLine === true
+        $('titleAutoBlankLine').checked = settings.titleAutoBlankLine === true
+        $('signatureAutoBlankLine').checked = settings.signatureAutoBlankLine === true
         showError('')
     }
 
@@ -88,7 +90,9 @@
                 },
                 rulesIncludeTables: $('rulesIncludeTables').checked,
                 attachmentAutoPageBreak: $('attachmentAutoPageBreak').checked,
-                attachmentAutoBlankLine: $('attachmentAutoBlankLine').checked
+                attachmentAutoBlankLine: $('attachmentAutoBlankLine').checked,
+                titleAutoBlankLine: $('titleAutoBlankLine').checked,
+                signatureAutoBlankLine: $('signatureAutoBlankLine').checked
             }, { activeTemplateId: activeTemplateId })
         } catch (e) {
             if (e && e.code === 'template-changed') {

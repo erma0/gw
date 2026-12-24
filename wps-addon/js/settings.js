@@ -1,7 +1,7 @@
 (function (global) {
     const KEY = 'xkl-gw-settings-v1'
     const REV_KEY = KEY + ':rev'
-    const SETTINGS_VERSION = 4
+    const SETTINGS_VERSION = 6
     const DEFAULT_TEMPLATE_ID = 'tpl-gongwen'
     const DEFAULT_TEMPLATE_NAME = '公文'
 
@@ -105,6 +105,8 @@
         rulesIncludeTables: false,
         attachmentAutoPageBreak: true,
         attachmentAutoBlankLine: true,
+        titleAutoBlankLine: true,
+        signatureAutoBlankLine: true,
         templates: [],
         activeTemplateId: '',
         replaceRules: BUILTIN_REPLACE_RULES.slice(),
@@ -172,6 +174,8 @@
             rulesIncludeTables: data.rulesIncludeTables === true,
             attachmentAutoPageBreak: data.attachmentAutoPageBreak !== false,
             attachmentAutoBlankLine: data.attachmentAutoBlankLine !== false,
+            titleAutoBlankLine: data.titleAutoBlankLine !== false,
+            signatureAutoBlankLine: data.signatureAutoBlankLine !== false,
             latinFont: pickText(data.latinFont, pickText(general.latinFont, DEFAULTS.general.latinFont)),
             numberFont: pickText(data.numberFont, pickText(general.numberFont, DEFAULTS.general.numberFont))
         }
@@ -194,6 +198,8 @@
         settings.rulesIncludeTables = template.rulesIncludeTables
         settings.attachmentAutoPageBreak = template.attachmentAutoPageBreak !== false
         settings.attachmentAutoBlankLine = template.attachmentAutoBlankLine !== false
+        settings.titleAutoBlankLine = template.titleAutoBlankLine !== false
+        settings.signatureAutoBlankLine = template.signatureAutoBlankLine !== false
         settings.general.latinFont = template.latinFont
         settings.general.numberFont = template.numberFont
     }
@@ -208,6 +214,8 @@
         template.rulesIncludeTables = settings.rulesIncludeTables === true
         template.attachmentAutoPageBreak = settings.attachmentAutoPageBreak !== false
         template.attachmentAutoBlankLine = settings.attachmentAutoBlankLine !== false
+        template.titleAutoBlankLine = settings.titleAutoBlankLine !== false
+        template.signatureAutoBlankLine = settings.signatureAutoBlankLine !== false
         template.latinFont = pickText(general.latinFont, DEFAULTS.general.latinFont)
         template.numberFont = pickText(general.numberFont, DEFAULTS.general.numberFont)
     }
@@ -295,6 +303,28 @@
             parsed.attachmentAutoPageBreak = true
             parsed.attachmentAutoBlankLine = true
             version = 4
+            changed = true
+        }
+        // v5：文件标题下自动空行新增为模板字段，旧模板按默认开启补齐
+        if (version < 5) {
+            if (Array.isArray(parsed.templates)) {
+                parsed.templates.forEach(function (template) {
+                    if (!template || typeof template !== 'object') return
+                    template.titleAutoBlankLine = template.titleAutoBlankLine !== false
+                })
+            }
+            version = 5
+            changed = true
+        }
+        // v6：落款前自动空行新增为模板字段，旧模板按默认开启补齐
+        if (version < 6) {
+            if (Array.isArray(parsed.templates)) {
+                parsed.templates.forEach(function (template) {
+                    if (!template || typeof template !== 'object') return
+                    template.signatureAutoBlankLine = template.signatureAutoBlankLine !== false
+                })
+            }
+            version = 6
             changed = true
         }
         if (changed) parsed.version = version

@@ -46,7 +46,7 @@ npm run verify    # check + test + build
 | `js/settings.js` | 唯一设置入口，localStorage；`patch()` 按字段合并保存 |
 | `js/text.js` | 公共文本判断：中文语境与歧义标点（引号字体修复与 XML 快路径共用） |
 | `js/docxml.js` | XML 快路径：直接读写 `document.xml`，带结构校验和回退 |
-| `js/rules.js` | 规则化自动排版、默认规则、附件区上下文与图片/图注识别、规则编辑、汇编分段上下文（显式边界/跳过区/自动分页空行/标题编号按篇重启） |
+| `js/rules.js` | 规则化自动排版、默认规则、附件区与落款区上下文、图片/图注识别、文件标题下自动补空行、规则编辑、汇编分段上下文（显式边界/跳过区/自动分页空行/标题编号按篇重启） |
 | `js/compile.js` | 汇编纯逻辑 `GwCompileCore`：大纲/层级识别、旧版汇编稿与一键排版保护检测、受控目录区、XML/COM 段落元数据收集 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
 | `js/commands/compile.js` | 汇编命令层 `GwCompile`：侧栏生命周期、文件读取与合并、手动设标题、汇编排版、目录生成/刷新与收尾 |
@@ -103,6 +103,7 @@ npm run verify    # check + test + build
 - 标题同时兼容自动编号（多级列表）和手工编号；文件标题居中，一至四级标题首行缩进 2 字符。
 - 图片与图注由内置规则 `image` / `caption` 处理：仅含嵌入图片（`w:drawing` 或 VML，排除文本框）的段落居中、无缩进、单倍行距并覆盖节级固定行距，且不占文件标题位；紧跟图片且以“图+编号”开头的短段落为图注，居中、无缩进、单倍行距，字体角色 `caption`。图文混排和未紧跟图片的“图1……”按正文。XML 路径用 `isImageParagraph`，COM 路径用 `Range.InlineShapes.Count`，两条路径共用 `detectRule`。
 - 附件区由 `context` 规则 + `createAttachmentTracker` 按顺序判定，COM/XML 共用，选区不启用。只认 `附件：` 后的独立标识段（单个“附件”，多个“附件1”“附件2”），标识后首个非空段为附件标题；多行数字续行不能被三级标题正则抢走。附件说明与续行用悬挂缩进且不改文字，宽度按全角 1 列、半角数字 0.5、半角句点 0.25 估算。注意 WPS 对 `leftChars + hangingChars` 换算与标准 OOXML 不一致：XML 按字号折算 twips 写 `w:left`/`w:hanging`，COM 直接用磅值设 `LeftIndent`/`FirstLineIndent`。标识前无分页时补 `pageBreakBefore`（不插分页符段）；标识与标题间缺空行时补一个空段（XML 用 `insertBlankParagraphBefore` 并把新段排除出文本校验、按插入数修正自动编号索引），已有空行只规范行高，含分页/分节/图片/域的空段不动。
+- 落款区由 `context` 规则 `signatureName` / `signatureDate` + `createSignatureTracker` 判定，COM/XML 共用，选区不启用。只认「短署名段紧跟整行成文日期」（阿拉伯或汉字数字，日期要整行匹配）；中间隔空段、带标点的短行、正文句中的日期都不算。默认按加盖印章口径：成文日期右对齐、`rightIndent` 4 字符，署名在其上一行、右缩进按日期与署名宽度差居中计算（保底 2 字符）。`rightIndent` 在 XML 写 `w:ind` 的 `rightChars`/`right`，COM 设 `CharacterUnitRightIndent`/`RightIndent`。署名靠后看一段判定：短署名段紧跟整行成文日期时，当轮直接按署名规则排版，无需回溯（重复排版可零变化跳过）。`signatureAutoBlankLine`（默认开启）控制落款前自动空行：署名命中且前一段为空段时只规范格式，否则在署名段前补一个空段（XML 用 `insertBlankParagraphBefore` 并记入 `insertedNodes`，COM 在上段 `InsertParagraphAfter` 后前移索引），署名段段前分页或上段含分页符时不补。
 - 上游 C# 逻辑按功能翻译，保持行为一致，除非明确要改进。
 - 涉及 XML 快路径时必须保留写回前结构校验和失败回退（文档超过 20MB 自动回退 COM）；新增场景同步补 `tests/xml-regression.test.js`。
 - 测试按模块归并到 `tests/` 现有文件，重复场景合并去重，不保留 `*-fix.test.js` 之类的临时文件。

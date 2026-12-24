@@ -86,6 +86,7 @@
         $('fontItalic').checked = !!font.italic
         $('alignment').value = String(paragraph.alignment === undefined ? 0 : paragraph.alignment)
         $('firstLineIndent').value = paragraph.firstLineIndent === undefined ? 0 : paragraph.firstLineIndent
+        $('rightIndent').value = paragraph.rightIndent === undefined ? '' : paragraph.rightIndent
         $('spaceBefore').value = paragraph.spaceBefore === undefined ? 0 : paragraph.spaceBefore
         $('spaceAfter').value = paragraph.spaceAfter === undefined ? 0 : paragraph.spaceAfter
         $('outlineLevel').value = String(paragraph.outlineLevel === undefined ? 10 : paragraph.outlineLevel)
@@ -138,6 +139,8 @@
         const pattern = $('pattern').value
         const fontSize = GwFontSize.ptOf($('fontSize').value)
         const firstLineIndent = Number($('firstLineIndent').value)
+        const rightIndentText = $('rightIndent').value.trim()
+        const rightIndent = rightIndentText === '' ? null : Number(rightIndentText)
         const spaceBefore = Number($('spaceBefore').value)
         const spaceAfter = Number($('spaceAfter').value)
         const lineSpacing = $('lineSpacing').value === '' ? null : Number($('lineSpacing').value)
@@ -149,6 +152,9 @@
         }
         if (!Number.isFinite(firstLineIndent) || firstLineIndent < 0 || firstLineIndent > 20) {
             return fail('首行缩进必须是 0-20 字符')
+        }
+        if (rightIndent !== null && (!Number.isFinite(rightIndent) || rightIndent < 0 || rightIndent > 20)) {
+            return fail('右缩进必须是 0-20 字符，留空表示不设置')
         }
         if (!Number.isFinite(spaceBefore) || spaceBefore < 0 || spaceBefore > 200) {
             return fail('段前必须是 0-200 磅')
@@ -195,6 +201,7 @@
             spaceAfter: spaceAfter,
             outlineLevel: Number($('outlineLevel').value)
         }
+        if (rightIndent !== null) rule.paragraph.rightIndent = rightIndent
         if (lineSpacingRule !== null) {
             rule.paragraph.lineSpacingRule = lineSpacingRule
             if (lineSpacing !== null) rule.paragraph.lineSpacing = lineSpacing
@@ -277,7 +284,7 @@
         fillForm()
     }
 
-    document.querySelectorAll('#ruleName,#ruleEnabled,#ruleAutoNumber,#pattern,#fontName,#fontSize,#fontBold,#fontItalic,#alignment,#firstLineIndent,#spaceBefore,#spaceAfter,#outlineLevel,#lineSpacing,#lineSpacingRule').forEach(function (element) {
+    document.querySelectorAll('#ruleName,#ruleEnabled,#ruleAutoNumber,#pattern,#fontName,#fontSize,#fontBold,#fontItalic,#alignment,#firstLineIndent,#rightIndent,#spaceBefore,#spaceAfter,#outlineLevel,#lineSpacing,#lineSpacingRule').forEach(function (element) {
         element.addEventListener('input', function () { dirty = true; readForm(); updateControlState() })
         element.addEventListener('change', function () { dirty = true; readForm(); updateControlState() })
     })
