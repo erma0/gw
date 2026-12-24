@@ -1470,20 +1470,38 @@ test('标点英转中：只有不可转换的 1. 编号时不回退 Find', () =>
     assert.ok(messages.some(function (message) { return /未发现/.test(message) }))
 })
 
-test('帮助入口：使用说明指向 GitHub README', () => {
+test('帮助入口：使用说明、反馈与关于指向对应页面', () => {
     const urls = []
     const sandbox = createSandbox({
         GwApi: {
             openUrl(url) { urls.push(url) }
         }
     })
+    loadScript(sandbox, 'js/update.js')
     loadScript(sandbox, 'js/commands/quick.js')
 
     sandbox.GwQuick.openHelp()
     sandbox.GwQuick.openFeedback()
+    sandbox.GwQuick.openAbout()
 
     assert.equal(urls[0], 'https://github.com/erma0/gw#readme')
     assert.equal(urls[1], 'https://github.com/erma0/gw/issues')
+    assert.equal(urls[2], 'https://erma0.github.io/gw/')
+})
+
+test('常规设置：打开窗口时传入当前版本号', () => {
+    const dialogs = []
+    const sandbox = createSandbox({
+        GwApi: {
+            showDialog(path) { dialogs.push(path) }
+        }
+    })
+    loadScript(sandbox, 'js/update.js')
+    loadScript(sandbox, 'js/commands/layout.js')
+
+    sandbox.GwLayout.openGeneralSettings()
+
+    assert.equal(dialogs[0], '/ui/general.html?v=' + encodeURIComponent(sandbox.GwUpdate.version))
 })
 
 test('删除空行：分页符、软换行和制表符单独成段时不删除', () => {

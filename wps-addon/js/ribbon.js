@@ -69,6 +69,7 @@
         btnHelp: 'circle-help',
         btnCheckUpdate: 'rotate-ccw',
         btnFeedback: 'message-square',
+        btnAbout: 'info',
         mnuFontPreset: 'replace',
         mnuNumberConvert: 'replace',
         mnuInsertFile: 'file-plus',
@@ -198,7 +199,8 @@
         btnSpeak: function () { global.GwQuick.speakSelection() },
         btnCheckUpdate: function () { global.GwUpdate.check({ manual: true }) },
         btnHelp: function () { global.GwQuick.openHelp() },
-        btnFeedback: function () { global.GwQuick.openFeedback() }
+        btnFeedback: function () { global.GwQuick.openFeedback() },
+        btnAbout: function () { global.GwQuick.openAbout() }
     }
 
     const CLEAN_ACTIONS = {

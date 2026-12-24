@@ -10,7 +10,9 @@
     }
 
     function openGeneralSettings() {
-        api.showDialog('/ui/general.html', '常规设置', 460, 430)
+        const version = global.GwUpdate && global.GwUpdate.version
+        const query = version ? '?v=' + encodeURIComponent(version) : ''
+        api.showDialog('/ui/general.html' + query, '常规设置', 460, 430)
     }
 
     function openTemplates() {

@@ -4,6 +4,10 @@
     const activeTemplateId = settings.activeTemplateId
     let dirty = false
 
+    // 版本号由打开窗口的一方通过 ?v= 传入，避免在页面里再写一份
+    const version = new URLSearchParams(location.search).get('v')
+    if (version) $('version').textContent = '版本 v' + version
+
     function showError(message) {
         $('error').textContent = message || ''
     }

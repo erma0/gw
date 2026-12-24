@@ -3,6 +3,8 @@
     const REPO = 'gw'
     const API_URL = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/releases/latest'
     const RELEASES_URL = 'https://github.com/' + OWNER + '/' + REPO + '/releases'
+    // 安装网页：能识别本机已装版本，「离线版」可直接更新，兼顾安装与版本信息
+    const PAGE_URL = 'https://erma0.github.io/gw/'
     // 与 package.json 的 version 保持一致，测试会做校验。
     const CURRENT_VERSION = '1.3.1'
     const CHECK_KEY = 'gwUpdateCheck:v1'
@@ -225,7 +227,7 @@
     function promptUpdate(info) {
         let message = '发现新版本 ' + info.version + '（当前 ' + CURRENT_VERSION + '）。'
         if (info.notes) message += '\n\n更新内容：\n' + info.notes
-        message += '\n\n是否打开 GitHub 下载页面？'
+        message += '\n\n是否打开网页安装页？'
         let open = false
         try {
             open = global.confirm(message)
@@ -234,7 +236,7 @@
         markSkipped(info.version)
         if (!open) return
         const api = global.GwApi
-        if (api && typeof api.openUrl === 'function') api.openUrl(info.url || RELEASES_URL)
+        if (api && typeof api.openUrl === 'function') api.openUrl(PAGE_URL)
     }
 
     function friendlyError(error) {
@@ -340,7 +342,7 @@
                 error: message,
                 retryAt: failedAt + RETRY_INTERVAL
             })
-            if (manual) global.alert('检查更新失败：' + friendlyError(error))
+            if (manual) global.alert('检查更新失败（当前 ' + CURRENT_VERSION + '）：' + friendlyError(error))
             return { state: 'error', error: message }
         })
     }
@@ -362,6 +364,7 @@
         repo: OWNER + '/' + REPO,
         apiUrl: API_URL,
         releasesUrl: RELEASES_URL,
+        pageUrl: PAGE_URL,
         compareVersions: compareVersions,
         check: check,
         schedule: schedule

@@ -197,14 +197,16 @@
 
                 <group id="grpOptions" label="选项">
                     <separator id="sepGroup9" />
-                    <menu id="mnuOptions" label="选项" size="large" getImage="GetImage" screentip="设置、朗读与使用说明" supertip="常规设置、朗读、选中当前页、GitHub 使用说明和问题反馈。" >
-                        <button id="btnGeneralSettings" label="常规设置" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置。" />
+                    <menu id="mnuOptions" label="选项" size="large" getImage="GetImage" screentip="设置、朗读与项目信息" supertip="常规设置、朗读、选中当前页、检查更新、使用说明、问题反馈与项目主页。" >
+                        <button id="btnGeneralSettings" label="常规设置" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置，窗口底部显示当前版本。" />
                         <menuSeparator id="sepOptions1" />
                         <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" screentip="朗读所选文字或全文" supertip="再次点击可停止。" />
                         <button id="btnSelectPage" label="选中当前页" getImage="GetImage" onAction="OnAction" screentip="选中当前页内容" supertip="便于对整页执行格式或清理操作。" />
-                        <button id="btnCheckUpdate" label="检查更新" getImage="GetImage" onAction="OnAction" screentip="检查 GitHub 上的新版本" supertip="读取最新 Release；有新版本时打开下载页面。" />
+                        <menuSeparator id="sepOptions2" />
+                        <button id="btnCheckUpdate" label="检查更新" getImage="GetImage" onAction="OnAction" screentip="检查 GitHub 上的新版本" supertip="读取最新 Release；有新版本时打开网页安装页。" />
                         <button id="btnHelp" label="帮助" getImage="GetImage" onAction="OnAction" screentip="打开 GitHub 使用说明" supertip="在 GitHub 查看 README 使用说明。" />
                         <button id="btnFeedback" label="反馈" getImage="GetImage" onAction="OnAction" screentip="提交问题或建议" supertip="打开 GitHub Issues 页面。" />
+                        <button id="btnAbout" label="关于" getImage="GetImage" onAction="OnAction" screentip="版本与项目信息" supertip="打开项目主页：版本、更新方式、安装与常见问题。" />
                     </menu>
                 </group>
             </tab>

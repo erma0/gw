@@ -204,7 +204,7 @@ test('功能区：常规设置与辅助工具合并为单个选项菜单', () =>
     assert.ok(!xml.includes('grpHelp'), '不再保留单独的辅助组')
     assert.ok(!xml.includes('grpSettings'), '不再保留单独的设置组')
     assert.ok(!xml.includes('mnuHelp'), '辅助工具菜单并入选项菜单')
-    const order = ['btnGeneralSettings', 'btnSpeak', 'btnSelectPage', 'btnCheckUpdate', 'btnHelp', 'btnFeedback']
+    const order = ['btnGeneralSettings', 'btnSpeak', 'btnSelectPage', 'btnCheckUpdate', 'btnHelp', 'btnFeedback', 'btnAbout']
     order.forEach(function (id) {
         assert.match(menu, new RegExp('id="' + id + '"'), '选项菜单缺少 ' + id)
     })
@@ -213,8 +213,15 @@ test('功能区：常规设置与辅助工具合并为单个选项菜单', () =>
     assert.ok(menu.indexOf('id="btnGeneralSettings"') < menu.indexOf('id="sepOptions1"'),
         '常规设置应位于分隔线之前')
     assert.ok(menu.indexOf('id="sepOptions1"') < menu.indexOf('id="btnSpeak"'),
-        '辅助工具应位于分隔线之后')
+        '文档内动作应位于第二条分隔线之后')
+    assert.ok(menu.indexOf('id="btnSelectPage"') < menu.indexOf('id="sepOptions2"'),
+        '分隔线应位于选中当前页之后')
+    assert.ok(menu.indexOf('id="sepOptions2"') < menu.indexOf('id="btnCheckUpdate"'),
+        '网页入口应位于第二条分隔线之后')
+    assert.ok(menu.indexOf('id="btnFeedback"') < menu.indexOf('id="btnAbout"'),
+        '关于应位于最后')
     assert.match(menu, /id="btnHelp"[^>]*label="帮助"/)
+    assert.match(menu, /id="btnAbout"[^>]*label="关于"/)
 })
 
 test('功能区：排版组三行小按钮位于一键排版左侧', () => {

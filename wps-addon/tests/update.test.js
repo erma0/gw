@@ -68,6 +68,7 @@ test('检查更新：内置版本与 package.json 一致', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
     assert.equal(sandbox.GwUpdate.version, pkg.version)
     assert.equal(sandbox.GwUpdate.repo, 'erma0/gw')
+    assert.equal(sandbox.GwUpdate.pageUrl, 'https://erma0.github.io/gw/')
 })
 
 test('检查更新：版本比较支持 v 前缀、缺位和预发布版本', () => {
@@ -115,7 +116,7 @@ test('检查更新：常规设置关闭后不安排自动检查', () => {
     assert.deepEqual(timers, [])
 })
 
-test('检查更新：发现新版后提示并打开 Release 页面', async () => {
+test('检查更新：发现新版后提示并打开网页安装页', async () => {
     const { sandbox, storage, confirms, opened } = createUpdateSandbox({
         release: {
             tag_name: 'v2.0.1',
@@ -130,7 +131,8 @@ test('检查更新：发现新版后提示并打开 Release 页面', async () =>
     assert.equal(result.latest, '2.0.1')
     assert.equal(confirms.length, 1)
     assert.match(confirms[0], /发现新版本 2\.0\.1/)
-    assert.deepEqual(opened, ['https://github.com/erma0/gw/releases/tag/v2.0.1'])
+    assert.match(confirms[0], /是否打开网页安装页/)
+    assert.deepEqual(opened, ['https://erma0.github.io/gw/'])
     assert.match(storage.getItem('gwUpdateSkip:v1'), /2\.0\.1/)
     assert.match(storage.getItem('gwUpdateCheck:v1'), /2\.0\.1/)
 })
@@ -246,6 +248,7 @@ test('检查更新：手动检查已是最新版本时展示本次更新内容',
 })
 
 test('检查更新：没有 Release 时给出可理解的提示', async () => {
+    const current = require(path.join(ROOT, 'package.json')).version
     const { sandbox, alerts } = createUpdateSandbox({ status: 404 })
 
     const result = await sandbox.GwUpdate.check({ manual: true })
@@ -253,6 +256,7 @@ test('检查更新：没有 Release 时给出可理解的提示', async () => {
     assert.equal(result.state, 'error')
     assert.equal(alerts.length, 1)
     assert.match(alerts[0], /还没有可用的 Release/)
+    assert.match(alerts[0], new RegExp('当前 ' + current.replace(/\./g, '\\.')))
 })
 
 test('检查更新：重启后 localStorage 里的上次检查记录仍然生效', async () => {

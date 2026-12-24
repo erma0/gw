@@ -1114,6 +1114,11 @@ footer .spacer {
     flex: 1;
 }
 
+.version {
+    color: var(--muted);
+    font-size: 12px;
+}
+
 /* 进度 */
 .progress {
     display: none;

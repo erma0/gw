@@ -185,11 +185,17 @@
         api.openUrl('https://github.com/erma0/gw/issues')
     }
 
+    // 项目主页：版本、安装/更新、常见问题与各链接都在这里，地址由更新模块统一维护
+    function openAbout() {
+        if (global.GwUpdate) api.openUrl(global.GwUpdate.pageUrl)
+    }
+
     global.GwQuick = {
         removeTrailingBlankPage: removeTrailingBlankPage,
         removeGhostChars: removeGhostChars,
         speakSelection: speakSelection,
         openHelp: openHelp,
-        openFeedback: openFeedback
+        openFeedback: openFeedback,
+        openAbout: openAbout
     }
 })(window)
