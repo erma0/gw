@@ -963,6 +963,205 @@ test('标题编号：自动编号字体字号跟随标题设置', () => {
     assert.equal(listLevel.Font.Size, 16)
 })
 
+test('标题升级降级：手工编号同步目标级别字体与段落格式', () => {
+    const font = { Name: '', NameFarEast: '', Size: 0, Bold: 0, Italic: 0 }
+    const paragraph = {
+        Range: { Text: '一、工作目标\r', Start: 100, Font: font },
+        Format: {},
+        OutlineLevel: 2,
+        Alignment: 0,
+        CharacterUnitLeftIndent: 2,
+        LeftIndent: 20,
+        CharacterUnitFirstLineIndent: 0
+    }
+    const doc = {
+        Range(start, end) {
+            return {
+                set Text(value) {
+                    const length = end - start
+                    paragraph.Range.Text = value + paragraph.Range.Text.slice(length)
+                }
+            }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: {
+                title1: { name: '黑体', size: 16, bold: false, italic: false },
+                title2: { name: '楷体', size: 16, bold: false, italic: false }
+            },
+            getDocument() { return doc },
+            getApp() { return app },
+            getSelection() { return { Paragraphs: { Count: 1, Item() { return paragraph } } } },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.demote()
+    assert.equal(paragraph.Range.Text, '（一）工作目标\r')
+    assert.equal(font.Name, '楷体')
+    assert.equal(font.Size, 16)
+    assert.equal(paragraph.OutlineLevel, 3)
+    assert.equal(paragraph.Alignment, 3)
+    assert.equal(paragraph.CharacterUnitLeftIndent, 0)
+    assert.equal(paragraph.LeftIndent, 0)
+    assert.equal(paragraph.CharacterUnitFirstLineIndent, 2)
+
+    sandbox.GwHeading.promote()
+    assert.equal(paragraph.Range.Text, '一、工作目标\r')
+    assert.equal(font.Name, '黑体')
+    assert.equal(font.Size, 16)
+    assert.equal(paragraph.OutlineLevel, 2)
+})
+
+test('标题升级降级：混选自动编号与手工编号按各自级别调整', () => {
+    const manualFont = { Name: '', NameFarEast: '', Size: 0, Bold: 0, Italic: 0 }
+    const autoFont = { Name: '', NameFarEast: '', Size: 0, Bold: 0, Italic: 0 }
+    const manualParagraph = {
+        Range: { Text: '一、手工标题\r', Start: 100, Font: manualFont },
+        Format: {},
+        OutlineLevel: 2,
+        Alignment: 0,
+        CharacterUnitLeftIndent: 2,
+        LeftIndent: 20,
+        CharacterUnitFirstLineIndent: 0
+    }
+    const applied = []
+    const listLevel = { Font: {} }
+    const templates = []
+    const autoRange = {
+        Start: 200,
+        Text: '自动标题\r',
+        Font: autoFont,
+        ListFormat: {
+            ListString: '',
+            ListType: 1,
+            RemoveNumbers() { },
+            ApplyListTemplate(template, continueList) {
+                applied.push({ template: template, continueList: continueList })
+            },
+            ListTemplate: null
+        },
+        Paragraphs: null
+    }
+    const autoParagraph = {
+        Range: autoRange,
+        Format: {},
+        OutlineLevel: 3,
+        Alignment: 0,
+        CharacterUnitLeftIndent: 2,
+        LeftIndent: 20,
+        CharacterUnitFirstLineIndent: 0
+    }
+    autoRange.Paragraphs = { Count: 1, Item() { return autoParagraph } }
+    const paragraphs = [manualParagraph, autoParagraph]
+    const doc = {
+        ListTemplates: {
+            Count: 0,
+            Add(keep, name) {
+                const template = { Name: name, ListLevels: { Item() { return listLevel } } }
+                templates.push(template)
+                return template
+            }
+        },
+        Range(start, end) {
+            return {
+                set Text(value) {
+                    const length = end - start
+                    manualParagraph.Range.Text = value + manualParagraph.Range.Text.slice(length)
+                }
+            }
+        }
+    }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: {
+                title1: { name: '黑体', size: 16, bold: false, italic: false },
+                title2: { name: '楷体', size: 16, bold: false, italic: false },
+                title3: { name: '仿宋_GB2312', size: 15, bold: false, italic: false }
+            },
+            getDocument() { return doc },
+            getApp() { return app },
+            getSelection() {
+                return { Paragraphs: { Count: paragraphs.length, Item(index) { return paragraphs[index - 1] } } }
+            },
+            withBulk(name, action) { action() },
+            setRangeFont(font, value) {
+                font.Name = value.name
+                font.NameFarEast = value.name
+                font.Size = value.size
+                font.Bold = value.bold ? 1 : 0
+                font.Italic = value.italic ? 1 : 0
+            }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.demote()
+
+    assert.equal(manualParagraph.Range.Text, '（一）手工标题\r')
+    assert.equal(manualFont.Name, '楷体')
+    assert.equal(manualParagraph.OutlineLevel, 3)
+
+    assert.equal(autoFont.Name, '仿宋_GB2312')
+    assert.equal(autoFont.Size, 15)
+    assert.equal(autoParagraph.OutlineLevel, 4)
+    assert.equal(listLevel.NumberFormat, '%1.')
+    assert.equal(applied.length, 1)
+    assert.equal(applied[0].template.Name, 'XKL_GW_HEADING_L3')
+    assert.equal(applied[0].continueList, true)
+})
+
+test('标题升级降级：到达最高或最低级别时统一提示', () => {
+    const levelOne = {
+        Range: { Text: '一、标题\r', Start: 100 },
+        Format: {},
+        OutlineLevel: 2
+    }
+    const levelFour = {
+        Range: {
+            Text: '标题\r',
+            Start: 200,
+            ListFormat: { ListString: '', ListType: 1, RemoveNumbers() { } }
+        },
+        Format: {},
+        OutlineLevel: 5
+    }
+    const selection = { Paragraphs: { Count: 1, Item() { return levelOne } } }
+    const app = { StatusBar: '' }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { trailingNone: 2 },
+            FONTS: { title1: { name: '黑体', size: 16 }, title4: { name: '仿宋', size: 16 } },
+            getDocument() { return {} },
+            getApp() { return app },
+            getSelection() { return selection },
+            withBulk(name, action) { action() }
+        }
+    })
+    loadScript(sandbox, 'js/commands/heading.js')
+
+    sandbox.GwHeading.promote()
+    assert.equal(app.StatusBar, '当前已是1级标题')
+
+    app.StatusBar = ''
+    selection.Paragraphs = { Count: 1, Item() { return levelFour } }
+    sandbox.GwHeading.demote()
+    assert.equal(app.StatusBar, '当前已是4级标题')
+})
+
 test('编号互转：圆圈编号转回括号编号', () => {
     const texts = ['①测试', '第⑳项', '没有编号', '（1）已有']
     const paragraphs = texts.map(function (text, index) {

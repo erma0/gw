@@ -43,8 +43,8 @@
                     <button id="btnH2" label="二级标题" getImage="GetImage" onAction="OnAction" screentip="二级标题（（一））" supertip="套用二级标题格式并自动编号。" />
                     <button id="btnH3" label="三级标题" getImage="GetImage" onAction="OnAction" screentip="三级标题（1.）" supertip="套用三级标题格式并自动编号。" />
                     <button id="btnH4" label="四级标题" getImage="GetImage" onAction="OnAction" screentip="四级标题（（1））" supertip="套用四级标题格式并自动编号。" />
-                    <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" screentip="标题级别升一级" supertip="自动编号按大纲级别调整，手工编号按文字规则调整。" />
-                    <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" screentip="标题级别降一级" supertip="自动编号按大纲级别调整，手工编号按文字规则调整。" />
+                    <button id="btnPromote" label="升级" getImage="GetImage" onAction="OnAction" screentip="标题级别升一级" supertip="自动编号按大纲级别调整，手工编号按文字规则调整；都会同步套用目标级别的字体和段落格式。" />
+                    <button id="btnDemote" label="降级" getImage="GetImage" onAction="OnAction" screentip="标题级别降一级" supertip="自动编号按大纲级别调整，手工编号按文字规则调整；都会同步套用目标级别的字体和段落格式。" />
                     <button id="btnNumToText" label="编号转文字" getImage="GetImage" onAction="OnAction" screentip="将自动编号转为文字" supertip="转换后无法再自动编号。" />
                     <menu id="mnuNumberConvert" label="编号互转" getImage="GetImage" screentip="括号编号与圆圈编号互转" supertip="两种编号形式互相转换，有选区时只处理选区，否则处理全文。" >
                         <button id="quick.bracketToCircle" label="括号编号 → 圆圈编号" onAction="OnAction" screentip="（1）转为①" supertip="将（1）、(1)、[1]、【1】等转为带圈编号，仅支持 1-20。" />

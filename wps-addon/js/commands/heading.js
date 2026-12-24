@@ -238,22 +238,54 @@
         return 0
     }
 
-    function changeLevel(delta) {
-        const selection = api.getSelection()
-        const first = selection.Paragraphs.Item(1)
-        const base = currentLevel(first)
+    function changeSelectionLevel(delta) {
+        const paragraphs = api.getSelection().Paragraphs
+        const count = paragraphs.Count || 0
+        const plan = []
+        let boundary = 0
 
-        if (!base) {
-            api.notify('当前段落不是标题，无法调整级别')
+        for (let i = 1; i <= count; i++) {
+            const paragraph = paragraphs.Item(i)
+            if (hasAutoNumber(paragraph)) {
+                const base = currentLevel(paragraph)
+                if (!base) continue
+                const target = Math.max(1, Math.min(4, base + delta))
+                if (target === base) {
+                    if (!boundary) boundary = base
+                    continue
+                }
+                plan.push({ type: 'auto', paragraph: paragraph, target: target })
+                continue
+            }
+            const info = parseManual(paragraph.Range.Text)
+            if (!info) continue
+            const target = Math.max(1, Math.min(4, info.level + delta))
+            if (target === info.level) {
+                if (!boundary) boundary = info.level
+                continue
+            }
+            plan.push({ type: 'manual', paragraph: paragraph, info: info, target: target })
+        }
+
+        if (!plan.length) {
+            if (boundary) api.notify('当前已是' + boundary + '级标题')
+            else api.notify('当前段落不是标题，无法调整级别')
             return
         }
 
-        const target = Math.max(1, Math.min(4, base + delta))
-        if (target === base) {
-            api.notify('当前已是' + base + '级标题')
-            return
-        }
-        setLevel(target)
+        api.withBulk('调整标题级别', function () {
+            for (let i = 0; i < plan.length; i++) {
+                const item = plan[i]
+                if (item.type === 'manual') {
+                    const number = convertNumberForLevel(item.info.number, item.target)
+                    const next = MANUAL_PATTERNS[item.target - 1].format(item.info.space, number)
+                    replaceParagraphPrefix(item.paragraph, item.info.length, next)
+                    applyParagraphFormat(item.paragraph, item.target)
+                } else {
+                    applyToRange(item.paragraph.Range, item.target)
+                }
+            }
+        })
     }
 
     function parseManual(text) {
@@ -384,29 +416,6 @@
         return targetLevel <= 2 ? numberToChinese(value) : String(value)
     }
 
-    function changeManualLevel(delta) {
-        const paragraphs = api.getSelection().Paragraphs
-        let changed = 0
-
-        api.withBulk('调整标题编号', function () {
-            for (let i = paragraphs.Count; i >= 1; i--) {
-                const paragraph = paragraphs.Item(i)
-                if (hasAutoNumber(paragraph)) continue
-                const info = parseManual(paragraph.Range.Text)
-                if (!info) continue
-
-                const target = Math.max(1, Math.min(4, info.level + delta))
-                if (target === info.level) continue
-                const number = convertNumberForLevel(info.number, target)
-                const next = MANUAL_PATTERNS[target - 1].format(info.space, number)
-                replaceParagraphPrefix(paragraph, info.length, next)
-                changed++
-            }
-        })
-
-        if (!changed) api.notify('未找到可调整的手工标题编号')
-    }
-
     function normalizeManualNumber(text) {
         let match = text.match(/^([ \t\u3000]*)([一二三四五六七八九十百零〇两]+)[．.。，,][ \t\u3000]*/)
         if (match) return { length: match[0].length, text: match[1] + match[2] + '、' }
@@ -487,21 +496,11 @@
     }
 
     function promote() {
-        const first = api.getSelection().Paragraphs.Item(1)
-        if (!hasAutoNumber(first) && parseManual(first.Range.Text)) {
-            changeManualLevel(-1)
-            return
-        }
-        changeLevel(-1)
+        changeSelectionLevel(-1)
     }
 
     function demote() {
-        const first = api.getSelection().Paragraphs.Item(1)
-        if (!hasAutoNumber(first) && parseManual(first.Range.Text)) {
-            changeManualLevel(1)
-            return
-        }
-        changeLevel(1)
+        changeSelectionLevel(1)
     }
 
     global.GwHeading = {
