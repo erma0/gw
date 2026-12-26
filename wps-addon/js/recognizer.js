@@ -1,7 +1,7 @@
 (function (global) {
     // 结构化标题识别器：纯逻辑，不操作 WPS。
     // 输入统一的 ParagraphModel[]（见 js/paragraph.js）与当前规则，输出 RecognitionResult：
-    // { start, leadingHeaderLines, titleLines, subTitleLines, headingBlockEnd, barriers, hasMainTitle, overrides }
+    // { start, leadingHeaderLines, titleLines, subTitleLines, addresseeLines, headingBlockEnd, barriers, hasMainTitle, overrides }
     // XML 与 COM 两条排版循环消费同一份识别结果，各自应用格式。
     const TITLE_MAX_LENGTH = 60
     const TITLE_MAX_LINES = 5
@@ -19,6 +19,12 @@
     const END_PUNCT = /[。；;，,、：:！!？?]$/
     const SENTENCE_END = /[。！？!?]/
     const ADDRESSEE = /^[^。！？；;：:]{1,30}[：:]$/
+    // 主送机关：标题下空一行、左顶格、回行顶格，最后一个机关名称后标全角冒号。
+    // 形如「各单位：」「各市、县人民政府，市直各部门：」，整段没有句号，冒号前是称谓不是句子。
+    const ADDRESSEE_MAX_LENGTH = 120
+    const ADDRESSEE_WORD = /(?:各|全体|所有|有关|相关|各级|单位|部门|公司|集团|机关|政府|党委|党组|支部|委员会|中心|学校|学院|大学|医院|协会|学会|工会|团委|车间|班组|办公室|指挥部|领导小组|局|厅|部|委|办|处|科|室|所|站|队|院|校|厂|社)/
+    const ADDRESSEE_STOP = /^(?:现将|现就|现对|现把|现予|特此|根据|按照|依据|为了|为深|为进|为做|为切|经研究|经决定|兹|今)|如下|下述|以下/
+    const ADDRESSEE_SALUTE = /^(?:同志们|各位领导|各位来宾|各位同志|各位代表|各位嘉宾)[：:]?$/
     const DOC_NUMBER = /^[\u4e00-\u9fa5A-Za-z0-9×X〔〕\[\]［］()（）【】\s]{0,16}[〔\[［(（【]\s*[0-9０-９X×]{2,4}\s*[〕\]］)）】]\s*第?\s*[0-9０-９X×]{0,4}\s*号$/
     const STOP_LINE = /^(?:各|全|本|我|该|有关|相关|各级|全体|所有)(?:单位|部门|区县|市县|乡镇|街道|地区|方面|级|位|单位|同志|人员)|^(?:同志们|各位领导|各位来宾|各位同志)[：:]?$|^现将|^当前|^为了|^根据|^按照|^经研究/
     // 序号式三级标题（一是/二是…）的虚词表：第三字是虚词时不当标题
@@ -126,6 +132,29 @@
 
     function isDateLine(text) {
         return DATE_LINE.test(String(text == null ? '' : text).trim())
+    }
+
+    function isAddresseeText(text) {
+        const value = String(text == null ? '' : text).trim()
+        if (!value || value.length > ADDRESSEE_MAX_LENGTH) return false
+        if (!/[：:]$/.test(value)) return false
+        const body = value.replace(/[：:]+$/, '').trim()
+        if (body.length < 2) return false
+        if (SENTENCE_END.test(body)) return false
+        if (ADDRESSEE_STOP.test(body)) return false
+        if (ADDRESSEE_SALUTE.test(value)) return false
+        if (ORG_HAS_VERB.test(body)) return false
+        if (isTitleDateNote(value)) return false
+        if (isHeadingText(body)) return false
+        if (ATTACHMENT_NOTE.test(value) || ATTACHMENT_LABEL.test(value)) return false
+        return ADDRESSEE_WORD.test(body)
+    }
+
+    function isAddresseeModel(model, options) {
+        if (!model) return false
+        if (model.inTable || model.image || model.inTextBox || model.field || model.revision) return false
+        if (model.pageBreak || model.pageBreakBefore) return false
+        return isAddresseeText(model.text, options)
     }
 
     function isOrgNameText(text, options) {
@@ -279,7 +308,7 @@
             return rule && rule.enabled !== false && rule.id === 'title3Seq'
         })
         if (!partialRule && !seqRule) return
-        const blocked = new Set((result.titleLines || []).concat(result.subTitleLines || []))
+        const blocked = new Set((result.titleLines || []).concat(result.subTitleLines || []).concat(result.addresseeLines || []))
         let seqActive = false
         for (let i = 0; i < list.length; i++) {
             const model = list[i]
@@ -424,6 +453,7 @@
             leadingHeaderLines: [],
             titleLines: [],
             subTitleLines: [],
+            addresseeLines: [],
             headingBlockEnd: null,
             barriers: [],
             hasMainTitle: false,
@@ -498,13 +528,16 @@
         }
 
         const subLines = []
+        const addresseeLines = []
         let scan = cursor + 1
         let blankSkips = 0
         while (scan < list.length && isEmpty(list[scan]) && blankSkips < 3) { scan++; blankSkips++ }
-        while (subRule && scan < list.length) {
+        while (scan < list.length) {
             const model = list[scan]
             if (isEmpty(model)) break
             if (model.pageBreak || model.pageBreakBefore) break
+            if (isAddresseeModel(model, opts)) { addresseeLines.push(scan); break }
+            if (!subRule) break
             if (isBarrierModel(model, opts)) { result.barriers.push(scan); break }
             const text = String(model.text || '').trim()
             if (isTitleDateNote(text)) { result.barriers.push(scan); break }
@@ -520,6 +553,7 @@
         result.hasMainTitle = true
         result.titleLines = titleLines
         result.subTitleLines = subLines
+        result.addresseeLines = addresseeLines
         result.headingBlockEnd = subLines.length ? subLines[subLines.length - 1] : titleLines[titleLines.length - 1]
         titleLines.forEach(function (index, position) {
             result.overrides[index] = {
@@ -545,6 +579,7 @@
         isTitleCandidate: isTitleCandidate,
         isTitleContinuation: isTitleContinuation,
         isSubTitleCandidate: isSubTitleCandidate,
+        isAddresseeText: isAddresseeText,
         isLeadingHeaderLine: isLeadingHeaderLine,
         isDocNumberLine: isDocNumberLine,
         isDateLine: isDateLine,

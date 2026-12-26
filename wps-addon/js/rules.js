@@ -13,6 +13,11 @@
             paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
         },
         {
+            id: 'addressee', name: '主送机关', builtin: true, enabled: true,
+            matchType: 'recognizer', pattern: '', fontRole: 'body',
+            paragraph: { alignment: 3, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
             id: 'title1', name: '一级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[一二三四五六七八九十百零〇两]+、', fontRole: 'title1',
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }

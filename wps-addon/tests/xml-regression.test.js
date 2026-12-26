@@ -1842,6 +1842,42 @@ test('一键排版 XML：结构化识别处理前导行、多行标题与副标�
     assert.match(paragraphs[6], /w:firstLineChars="200"/)
 })
 
+test('一键排版 XML：主送机关顶格不缩进，标题下空行留在标题之后', async () => {
+    const raw = documentXml(
+        p('关于做好安全生产工作的通知') +
+        '<w:p/>' +
+        p('各单位：') +
+        p('现将有关事项通知如下。')
+    )
+    const lines = ['关于做好安全生产工作的通知', '', '各单位：', '现将有关事项通知如下。']
+    const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings())
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const paragraphs = (loaded.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [])
+    assert.equal(paragraphs.length, 4)
+    assert.match(paragraphs[0], /w:eastAsia="方正小标宋简体"/)
+    assert.match(paragraphs[1], /w:firstLineChars="0"/, '标题下空行不缩进')
+    assert.match(paragraphs[2], /w:eastAsia="仿宋"/)
+    assert.match(paragraphs[2], /w:firstLineChars="0"/, '主送机关顶格')
+    assert.match(paragraphs[2], /w:outlineLvl w:val="9"/, '主送机关不占大纲')
+    assert.match(paragraphs[3], /w:firstLineChars="200"/, '正文仍首行缩进')
+
+    const missingRaw = documentXml(
+        p('关于做好安全生产工作的通知') +
+        p('各单位：') +
+        p('现将有关事项通知如下。')
+    )
+    const missingLines = ['关于做好安全生产工作的通知', '各单位：', '现将有关事项通知如下。']
+    const missingAfter = ['关于做好安全生产工作的通知', '', '各单位：', '现将有关事项通知如下。']
+    const missing = compileXmlSandbox(missingRaw, missingLines, missingAfter, titleBlankSettings())
+    const missingResult = await missing.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(missingResult.viaXml, true)
+    const inserted = (missing.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [])
+    assert.equal(inserted.length, 4, '标题下空行补在主送机关之前')
+    assert.match(inserted[1], /w:firstLineChars="0"/)
+    assert.match(inserted[2], /w:firstLineChars="0"/, '补空行后主送机关仍顶格')
+})
+
 test('区间字体：按原始文本 offset 拆分 run 并设置字体，重复施加幂等', () => {
     const raw = documentXml('<w:p><w:r><w:t>一是提高认识，二是狠抓落实。</w:t></w:r></w:p>')
     const { xml, session } = loadDoc(raw)

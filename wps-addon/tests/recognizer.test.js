@@ -349,3 +349,64 @@ test('识别：副标题正则的量词、顿号和分号保留到实际匹配',
     const result = load().recognize(models(['关于加强管理的通知', '2026年、修订稿', '正文。']), { rules: RULES, org })
     assert.deepEqual(arr(result.subTitleLines), [1])
 })
+
+test('识别：主送机关紧跟标题块、整行无句号且以冒号收尾', () => {
+    const rec = load()
+    const unit = rec.recognize(models([
+        '关于做好安全生产工作的通知',
+        '',
+        '各单位：',
+        '现将有关事项通知如下。'
+    ]), { rules: RULES })
+    assert.deepEqual(arr(unit.addresseeLines), [2])
+    assert.deepEqual(arr(unit.barriers), [])
+    assert.equal(unit.headingBlockEnd, 0, '主送机关不并入标题块')
+
+    const many = rec.recognize(models([
+        '关于做好安全生产工作的通知',
+        '各市、县人民政府，市直各部门：',
+        '正文内容。'
+    ]), { rules: RULES })
+    assert.deepEqual(arr(many.addresseeLines), [1])
+
+    const withSub = rec.recognize(models([
+        '关于做好安全生产工作的通知',
+        '（征求意见稿）',
+        '各单位：',
+        '正文内容。'
+    ]), { rules: RULES })
+    assert.deepEqual(arr(withSub.subTitleLines), [1])
+    assert.deepEqual(arr(withSub.addresseeLines), [2])
+
+    const disabled = RULES.map(function (rule) {
+        return rule.id === 'subTitle' ? Object.assign({}, rule, { enabled: false }) : rule
+    })
+    const noSub = rec.recognize(models([
+        '关于做好安全生产工作的通知',
+        '各单位：',
+        '正文内容。'
+    ]), { rules: disabled })
+    assert.deepEqual(arr(noSub.addresseeLines), [1], '副标题规则关闭时仍识别主送机关')
+})
+
+test('识别：主送机关不误认引出语、句子、称呼和标题', () => {
+    const rec = load()
+    for (const text of [
+        '现将有关事项通知如下：', '各单位：请抓好落实。', '各单位要认真落实：', '同志们：',
+        '一、总体要求：', '附件：1.人员名单', '（2026年12月23日）', '联系电话：', '会议决定：'
+    ]) {
+        assert.equal(rec.isAddresseeText(text), false, text)
+    }
+    assert.equal(rec.isAddresseeText('各单位：'), true)
+    assert.equal(rec.isAddresseeText('XX公司：'), true)
+    assert.equal(rec.isAddresseeText('市应急管理局：'), true)
+    assert.equal(rec.isAddresseeText('各科室、直属单位：'), true)
+
+    const two = rec.recognize(models([
+        '关于做好安全生产工作的通知',
+        '各单位：',
+        '正文内容。'
+    ]), { rules: RULES })
+    assert.deepEqual(arr(two.addresseeLines), [1])
+    assert.deepEqual(arr(two.barriers), [], '主送机关不再算屏障')
+})

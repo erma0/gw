@@ -90,6 +90,11 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.title3Seq.enabled, true)
     assert.equal(byId.headingPartial.matchType, 'recognizer')
     assert.equal(byId.headingPartial.enabled, true, '段首式标题按产品决定默认开启')
+    assert.equal(byId.addressee.matchType, 'recognizer')
+    assert.equal(byId.addressee.fontRole, 'body')
+    assert.equal(byId.addressee.paragraph.alignment, 3)
+    assert.equal(byId.addressee.paragraph.firstLineIndent, 0, '主送机关顶格不缩进')
+    assert.equal(byId.addressee.paragraph.outlineLevel, 10)
 })
 
 test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
@@ -364,7 +369,7 @@ test('空规则自动补全内置规则', () => {
     const result = rules.getRules()
 
     assert.equal(result.map(function (rule) { return rule.id }).join(','),
-        'title,subTitle,title1,title2,title3,title4,title3Seq,headingPartial,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
+        'title,subTitle,addressee,title1,title2,title3,title4,title3Seq,headingPartial,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
 })
 
 test('旧设置补全附件内置规则并插在正文兜底之前', () => {
@@ -376,7 +381,7 @@ test('旧设置补全附件内置规则并插在正文兜底之前', () => {
     const migrated = rules.getRules()
 
     assert.equal(migrated.map(function (rule) { return rule.id }).join(','),
-        'title,subTitle,title1,title2,title3,title4,title3Seq,headingPartial,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
+        'title,subTitle,addressee,title1,title2,title3,title4,title3Seq,headingPartial,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
     assert.equal(migrated.find(function (rule) { return rule.id === 'attachmentLabel' }).enabled, true)
     assert.equal(state.data.rulesVersion, 6)
 })
@@ -1194,6 +1199,18 @@ test('一键排版：正文内日期与带标点的短行不误判为落款', as
     ])
     assert.equal(titleDate.paragraphs[1].Alignment, 3, '文件标题后的整行日期不按成文日期排版')
     assert.equal(titleDate.paragraphs[1].CharacterUnitFirstLineIndent, 2)
+})
+
+test('一键排版：主送机关按顶格三号仿宋排版，不首行缩进', async () => {
+    const { paragraphs } = await runComFullFormat([
+        '关于做好安全生产工作的通知',
+        '各单位：',
+        '现将有关事项通知如下。'
+    ])
+    assert.equal(paragraphs[1].Range.Font.Name, '仿宋')
+    assert.equal(paragraphs[1].Alignment, 3)
+    assert.equal(paragraphs[1].CharacterUnitFirstLineIndent, 0, '主送机关顶格')
+    assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2, '正文仍首行缩进')
 })
 
 async function runComFullFormat(texts, options) {

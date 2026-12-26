@@ -35,6 +35,7 @@
 
         const titleRule = opts.titleRule || findTitleRule(rules) || findTitleRule(allRules)
         const subRule = findRule(rules, 'subTitle') || findRule(allRules, 'subTitle')
+        const addresseeRule = findRule(rules, 'addressee') || findRule(allRules, 'addressee')
 
         const titleIndexes = recognition.titleLines || []
         titleIndexes.forEach(function (index, position) {
@@ -68,6 +69,24 @@
                 ruleId: rule.id,
                 rule: Object.assign({}, rule, { paragraph: paragraph }),
                 font: { role: rule.fontRole || 'subTitle' },
+                paragraph: paragraph,
+                outlineLevel: 10,
+                rangeFonts: [],
+                insertBefore: null,
+                skipReason: ''
+            }
+        })
+
+        ;(recognition.addresseeLines || []).forEach(function (index) {
+            const rule = addresseeRule
+            if (!rule) return
+            const paragraph = Object.assign({}, rule.paragraph || {}, { outlineLevel: 10 })
+            const model = models[index]
+            result.byIndex[index] = {
+                paragraphId: model && model.ref ? model.ref : String(index),
+                ruleId: rule.id,
+                rule: Object.assign({}, rule, { paragraph: paragraph }),
+                font: { role: rule.fontRole || 'body' },
                 paragraph: paragraph,
                 outlineLevel: 10,
                 rangeFonts: [],
