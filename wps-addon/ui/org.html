@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>单位信息</title>
+    <link rel="stylesheet" href="base.css">
+</head>
+<body>
+    <div class="app">
+        <main class="content narrow">
+            <section class="panel active">
+                <div class="section">
+                    <div class="section-title">发文机关</div>
+                    <div class="form-grid single">
+                        <label class="field"><span class="field-label">单位配置</span>
+                            <select id="profileSelect" title="多套单位配置可分别保存，红头、文号、版记与识别词表使用当前选中的配置"></select>
+                        </label>
+                    </div>
+                    <div class="check-row">
+                        <button id="profileAdd" type="button" class="ghost" title="复制当前配置新建一套单位配置">新建</button>
+                        <button id="profileRename" type="button" class="ghost" title="重命名当前单位配置">重命名</button>
+                        <button id="profileRemove" type="button" class="ghost" title="删除当前单位配置（至少保留一套）">删除</button>
+                    </div>
+                    <div class="form-grid single">
+                        <label class="field"><span class="field-label">机关全称</span><input id="name" maxlength="80" title="用于红头与识别；为空时红头保留原占位文字"></label>
+                        <label class="field"><span class="field-label">规范简称</span><input id="shortName" maxlength="80" title="全称为空时用于红头，也用于整行识别"></label>
+                        <label class="field"><span class="field-label">机关代字</span><input id="code" maxlength="20" title="文号中的机关代字，例如 ×应急"></label>
+                        <label class="field"><span class="field-label">机关标志字样</span>
+                            <input id="mark" maxlength="8" list="markOptions" placeholder="文件" title="常用“文件/函”，也可自定义短文本；选“无”则只显示机关名">
+                            <datalist id="markOptions">
+                                <option value="文件"></option>
+                                <option value="函"></option>
+                                <option value="请示"></option>
+                                <option value="报告"></option>
+                                <option value="无"></option>
+                            </datalist>
+                        </label>
+                        <label class="field"><span class="field-label">联合发文机关</span><textarea id="joint" rows="3" placeholder="一行一个，可多行" title="联合发文机关按行填入版头表格；超过两行会提示确认"></textarea></label>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">发文字号</div>
+                    <div class="form-grid">
+                        <label class="field"><span class="field-label">年份</span><input id="year" maxlength="4" placeholder="20××" title="不填则保留占位；勾选使用当前日期并确认预览后才写入当年"></label>
+                        <label class="field"><span class="field-label">顺序号</span><input id="seq" maxlength="6" placeholder="×" title="为空时保留 ×，不拼出看似正式的完整文号"></label>
+                    </div>
+                    <div class="check-row">
+                        <label class="check" title="勾选后插入红头或填版记前先预览，确认后才写入年份和印发日期"><input id="useCurrentDate" type="checkbox">使用当前日期</label>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">版记</div>
+                    <div class="form-grid single">
+                        <label class="field"><span class="field-label">抄送机关</span><textarea id="cc" rows="2" placeholder="一行一个或顿号分隔" title="用“填版记”按钮预览后写入抄送行"></textarea></label>
+                        <label class="field"><span class="field-label">印发机关</span><input id="printer" maxlength="80" title="用“填版记”按钮预览后写入印发行"></label>
+                        <label class="field"><span class="field-label">印发日期</span><input id="issueDate" maxlength="20" placeholder="不填则留空" title="不自动取当天；手动填写，或勾选使用当前日期并确认预览"></label>
+                        <label class="field"><span class="field-label">尾页标注</span><input id="tailNote" maxlength="60" placeholder="（此页无正文）" title="适用于版记页或需标注“此页无正文”的尾页；留空保持兼容文案"></label>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">识别词表</div>
+                    <div class="form-grid">
+                        <label class="field"><span class="field-label">单位后缀</span><textarea id="wordsOrgSuffix" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
+                        <label class="field"><span class="field-label">职务</span><textarea id="wordsPosition" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
+                        <label class="field"><span class="field-label">文种</span><textarea id="wordsDocType" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
+                        <label class="field span-2"><span class="field-label">副标题自定义词</span><textarea id="wordsSubTitle" rows="2" placeholder="普通词可用顿号分隔，/正则/ 建议单独一行" title="例如 /（20\d{1,2}）年/，正则内部的逗号会保留"></textarea></label>
+                    </div>
+                    <p id="error" class="error" role="alert"></p>
+                </div>
+            </section>
+        </main>
+        <footer>
+            <span class="version"></span>
+            <div class="spacer"></div>
+            <button id="cancel" class="ghost">取消</button>
+            <button id="save" class="primary">保存</button>
+        </footer>
+    </div>
+    <script src="../js/settings.js"></script>
+    <script src="../js/orgprofile.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="dialog.js"></script>
+    <script src="ui-select.js"></script>
+    <script src="org-page.js"></script>
+</body>
+</html>

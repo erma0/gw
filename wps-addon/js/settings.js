@@ -1,7 +1,7 @@
 (function (global) {
     const KEY = 'xkl-gw-settings-v1'
     const REV_KEY = KEY + ':rev'
-    const SETTINGS_VERSION = 6
+    const SETTINGS_VERSION = 7
     const DEFAULT_TEMPLATE_ID = 'tpl-gongwen'
     const DEFAULT_TEMPLATE_NAME = '公文'
 
@@ -82,6 +82,29 @@
                 reasoning: 'off'
             }
         },
+        // 单位信息是文档身份，全局共用、不进多模板快照（与 seal、proofread 同类）
+        orgProfiles: [],
+        activeOrgProfileId: '',
+        org: {
+            name: '',
+            shortName: '',
+            code: '',
+            mark: '文件',
+            joint: [],
+            year: '',
+            seq: '',
+            issueDate: '',
+            printer: '',
+            cc: '',
+            tailNote: '',
+            useCurrentDate: false,
+            words: {
+                orgSuffix: '',
+                position: '',
+                docType: '',
+                subTitle: ''
+            }
+        },
         seal: {
             path: '',
             mode: 'embed',
@@ -115,6 +138,92 @@
 
     let cache = null
     let cacheRev = null
+    const ORG_KEYS = Object.keys(DEFAULTS.org)
+
+    function newOrgProfileId() {
+        return 'org-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    }
+
+    function orgFieldsFrom(source) {
+        const out = {}
+        ORG_KEYS.forEach(function (key) {
+            out[key] = clone(source && source[key] !== undefined ? source[key] : DEFAULTS.org[key])
+        })
+        return out
+    }
+
+    function normalizeOrgProfile(profile) {
+        const data = profile && typeof profile === 'object' && !Array.isArray(profile) ? profile : {}
+        const fields = normalizeByType(DEFAULTS.org, data)
+        return Object.assign({
+            id: pickText(data.id, '') || newOrgProfileId(),
+            profileName: pickText(data.profileName, '').trim() || pickText(data.name, '').trim() || '默认单位'
+        }, fields)
+    }
+
+    function uniqueOrgName(list, base) {
+        const name = String(base == null ? '' : base).trim() || '新单位'
+        let candidate = name
+        let index = 2
+        while (list.some(function (item) { return item.profileName === candidate })) {
+            candidate = name + ' ' + index
+            index++
+        }
+        return candidate
+    }
+
+    function findOrgProfile(list, id) {
+        if (!Array.isArray(list)) return null
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === id) return list[i]
+        }
+        return null
+    }
+
+    // 读取时：确保至少一套单位配置，并把活动配置回填到平铺的 settings.org
+    function syncOrgProfiles(data) {
+        let changed = false
+        const source = Array.isArray(data.orgProfiles) ? data.orgProfiles : []
+        let profiles = source
+            .filter(function (item) { return item && typeof item === 'object' && !Array.isArray(item) })
+            .map(normalizeOrgProfile)
+        if (profiles.length !== source.length) changed = true
+        for (let i = 0; i < profiles.length; i++) {
+            if (!source[i] || source[i].id !== profiles[i].id) changed = true
+        }
+        if (!profiles.length) {
+            const fields = orgFieldsFrom(data.org)
+            profiles = [Object.assign({ id: 'org-default', profileName: fields.name || '默认单位' }, fields)]
+            changed = true
+        }
+        let active = findOrgProfile(profiles, data.activeOrgProfileId)
+        if (!active) {
+            active = profiles[0]
+            data.activeOrgProfileId = active.id
+            changed = true
+        }
+        data.orgProfiles = profiles
+        data.org = orgFieldsFrom(active)
+        return changed
+    }
+
+    // 写入时：把当前平铺 org 同步回活动配置
+    function syncOrgProfilesForSave(data) {
+        let profiles = Array.isArray(data.orgProfiles) ? data.orgProfiles.map(normalizeOrgProfile) : []
+        let active = findOrgProfile(profiles, data.activeOrgProfileId)
+        if (!active) {
+            active = profiles[0]
+            if (!active) {
+                const fields = orgFieldsFrom(data.org)
+                active = Object.assign({ id: 'org-default', profileName: fields.name || '默认单位' }, fields)
+                profiles = [active]
+            }
+            data.activeOrgProfileId = active.id
+        }
+        Object.assign(active, orgFieldsFrom(data.org))
+        data.orgProfiles = profiles
+        data.org = orgFieldsFrom(active)
+    }
 
     function clone(value) {
         return JSON.parse(JSON.stringify(value))
@@ -327,12 +436,23 @@
             version = 6
             changed = true
         }
+        // v7：单位信息升级为多套配置 orgProfiles + activeOrgProfileId，旧平铺 org 迁移为默认配置
+        if (version < 7) {
+            if (!Array.isArray(parsed.orgProfiles) || !parsed.orgProfiles.length) {
+                const fields = orgFieldsFrom(parsed.org)
+                parsed.orgProfiles = [Object.assign({ id: 'org-default', profileName: fields.name || '默认单位' }, fields)]
+                parsed.activeOrgProfileId = 'org-default'
+            }
+            version = 7
+            changed = true
+        }
         if (changed) parsed.version = version
         return changed
     }
 
     function freshSettings() {
         const data = normalizeByType(DEFAULTS, {})
+        syncOrgProfiles(data)
         applyActiveTemplate(data)
         return data
     }
@@ -362,7 +482,8 @@
             const data = normalizeByType(DEFAULTS, parsed)
             if (data.page) delete data.page.pageNumberStart
             if (data.general) delete data.general.dpi
-            if (applyActiveTemplate(data) || migrated) {
+            const orgChanged = syncOrgProfiles(data)
+            if (applyActiveTemplate(data) || migrated || orgChanged) {
                 try { localStorage.setItem(KEY, JSON.stringify(data)) } catch (e) { }
             }
             return data
@@ -385,6 +506,7 @@
     function save(settings) {
         const data = normalizeByType(DEFAULTS, settings || {})
         syncActiveTemplate(data)
+        syncOrgProfilesForSave(data)
         cache = data
         localStorage.setItem(KEY, JSON.stringify(cache))
         cacheRev = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8)
@@ -419,11 +541,17 @@
             throw err
         }
         const previousActive = data.activeTemplateId
+        const previousProfile = data.activeOrgProfileId
         mergePatch(data, changes)
         if (data.activeTemplateId !== previousActive) {
             const active = findTemplate(data.templates, data.activeTemplateId)
             if (active) applyTemplate(data, active)
             else data.activeTemplateId = previousActive
+        }
+        if (data.activeOrgProfileId !== previousProfile) {
+            const profile = findOrgProfile(data.orgProfiles, data.activeOrgProfileId)
+            if (profile) data.org = orgFieldsFrom(profile)
+            else data.activeOrgProfileId = previousProfile
         }
         return save(data)
     }
@@ -503,6 +631,70 @@
         return true
     }
 
+    // 多套单位配置：与模板无关，全局共用
+    function getOrgProfiles() {
+        const settings = get()
+        return (settings.orgProfiles || []).map(function (item) {
+            return { id: item.id, name: item.profileName }
+        })
+    }
+
+    function getActiveOrgProfileId() {
+        return get().activeOrgProfileId
+    }
+
+    function switchOrgProfile(id) {
+        const data = load()
+        const target = findOrgProfile(data.orgProfiles, id)
+        if (!target) return false
+        if (data.activeOrgProfileId === id) return true
+        data.activeOrgProfileId = id
+        data.org = orgFieldsFrom(target)
+        save(data)
+        return true
+    }
+
+    function createOrgProfile(name) {
+        const data = load()
+        const base = findOrgProfile(data.orgProfiles, data.activeOrgProfileId) || data.orgProfiles[0]
+        const profile = Object.assign({
+            id: newOrgProfileId(),
+            profileName: uniqueOrgName(data.orgProfiles, name)
+        }, orgFieldsFrom(base))
+        data.orgProfiles.push(profile)
+        data.activeOrgProfileId = profile.id
+        data.org = orgFieldsFrom(profile)
+        save(data)
+        return { id: profile.id, name: profile.profileName }
+    }
+
+    function renameOrgProfile(id, name) {
+        const data = load()
+        const target = findOrgProfile(data.orgProfiles, id)
+        const next = String(name == null ? '' : name).trim()
+        if (!target || !next) return false
+        if (data.orgProfiles.some(function (item) { return item.id !== id && item.profileName === next })) return false
+        target.profileName = next
+        save(data)
+        return true
+    }
+
+    function removeOrgProfile(id) {
+        const data = load()
+        if (!Array.isArray(data.orgProfiles) || data.orgProfiles.length <= 1) return false
+        const index = data.orgProfiles.findIndex(function (item) { return item.id === id })
+        if (index < 0) return false
+        const removingActive = data.orgProfiles[index].id === data.activeOrgProfileId
+        data.orgProfiles.splice(index, 1)
+        if (removingActive) {
+            const next = data.orgProfiles[0]
+            data.activeOrgProfileId = next.id
+            data.org = orgFieldsFrom(next)
+        }
+        save(data)
+        return true
+    }
+
     if (typeof global.addEventListener === 'function') {
         global.addEventListener('storage', function (event) {
             if (!event || event.key === null || event.key === KEY) cache = null
@@ -522,7 +714,13 @@
         switchTemplate: switchTemplate,
         createTemplate: createTemplate,
         renameTemplate: renameTemplate,
-        removeTemplate: removeTemplate
+        removeTemplate: removeTemplate,
+        getOrgProfiles: getOrgProfiles,
+        getActiveOrgProfileId: getActiveOrgProfileId,
+        switchOrgProfile: switchOrgProfile,
+        createOrgProfile: createOrgProfile,
+        renameOrgProfile: renameOrgProfile,
+        removeOrgProfile: removeOrgProfile
     }
 
     global.GwSettings = api

@@ -27,6 +27,9 @@ function createSandbox(overrides) {
 }
 
 function loadScript(sandbox, relativePath) {
+    if (relativePath === 'js/commands/insert.js' && !sandbox.GwOrg) {
+        loadScript(sandbox, 'js/orgprofile.js')
+    }
     const file = path.join(ROOT, relativePath)
     vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: file })
     return sandbox

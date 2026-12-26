@@ -6,6 +6,7 @@ document.write("<script type='text/javascript' src='js/platform.js'></script>");
 document.write("<script type='text/javascript' src='js/api.js'></script>");
 document.write("<script type='text/javascript' src='js/update.js'></script>");
 document.write("<script type='text/javascript' src='js/text.js'></script>");
+document.write("<script type='text/javascript' src='js/orgprofile.js'></script>");
 document.write("<script type='text/javascript' src='js/docxml.js'></script>");
 document.write("<script type='text/javascript' src='js/rules.js'></script>");
 document.write("<script type='text/javascript' src='js/compile.js'></script>");

@@ -1,6 +1,36 @@
 (function (global) {
     const api = global.GwApi
     const CIRCLED_NUMBERS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+    const PLACEHOLDERS = {
+        redHeader: '请在此输入发文单位的名称',
+        redHeaderMulti: '此处输入单位名称\r多个发文机关请回车',
+        mark: '文件',
+        docNumber: '××××〔20××〕×号',
+        tailNote: '（此页无正文）'
+    }
+
+    function settingsOrg() {
+        try {
+            const settings = api.getSettings() || {}
+            return settings.org || {}
+        } catch (e) {
+            return {}
+        }
+    }
+
+    // 单位信息未配置时逐字回到现有占位（单测只加载 insert.js 时同样兼容）
+    function resolveOrg(part, options) {
+        if (global.GwOrg && typeof global.GwOrg.resolve === 'function') {
+            return global.GwOrg.resolve(part, settingsOrg(), options || {})
+        }
+        return { text: PLACEHOLDERS[part] || '', placeholder: true, lines: [] }
+    }
+
+    function previewInsert(parts) {
+        const lines = parts.filter(function (line) { return !!line })
+        if (!lines.length) return true
+        return confirm('将插入：\n' + lines.join('\n') + '\n\n确认插入？')
+    }
 
     function tryBracketXml(name, planner) {
         const xml = global.GwDocXml
@@ -505,7 +535,7 @@
         selection.Font.Size = bodyFont.size
         selection.Font.Bold = 0
         selection.Font.Color = 0
-        selection.TypeText('××××〔20××〕×号')
+        selection.TypeText(resolveOrg('docNumber', { now: new Date() }).text || PLACEHOLDERS.docNumber)
         const border = paragraph.Format.Borders.Item(-3)
         border.LineStyle = api.ENUM.lineStyleSingle
         border.LineWidth = api.ENUM.lineWidth225pt
@@ -525,22 +555,36 @@
         }
     }
 
-    // 选中文字直接套用：单行取第一行，联合最多取两行
-    function takeSelectedLines(selection, max) {
+    // 选中文字直接套用：单行取第一行，联合取全部行（max 为 0 时不限行数）
+    function takeSelectedLines(selection, max, remove) {
         if (!api.hasSelection(selection)) return []
         const text = (selection.Text || '').replace(/\u0007/g, '').trim()
         if (!text) return []
         const lines = text.split(/[\r\n|]/).map(function (line) { return line.trim() }).filter(Boolean)
         if (!lines.length) return []
-        selection.Delete()
-        return lines.slice(0, max)
+        if (remove !== false) selection.Delete()
+        return max > 0 ? lines.slice(0, max) : lines
     }
 
     function insertRedHeaderSingle() {
+        const selection = api.getSelection()
+        // 先读取选区做预览，确认后才删除原文，取消预览不能破坏选区内容。
+        const picked = takeSelectedLines(selection, 1, false)
+        const redHeader = resolveOrg('redHeader')
+        const docNumber = api.getSettings().general.redHeaderNumber === false
+            ? null : resolveOrg('docNumber', { now: new Date() })
+        const docNumberPreview = !!docNumber && (!docNumber.placeholder || settingsOrg().useCurrentDate === true)
+        let headerText = picked[0]
+        if (!headerText) {
+            headerText = redHeader.text || PLACEHOLDERS.redHeader
+        }
+        const needPreview = docNumberPreview || (!picked[0] && !redHeader.placeholder)
+        if (needPreview && !previewInsert([
+            '发文机关：' + headerText,
+            docNumberPreview ? '发文字号：' + docNumber.text : ''
+        ])) return
         api.withBulk('插入单行发文机关', function () {
-            const selection = api.getSelection()
-            const lines = takeSelectedLines(selection, 1)
-
+            if (picked.length) selection.Delete()
             insertHeaderBlankLines(selection)
 
             const width = textColumnWidth(selection)
@@ -567,7 +611,7 @@
             safe(function () { frame.MarginRight = 0 })
             safe(function () { frame.MarginTop = 0 })
             safe(function () { frame.MarginBottom = 0 })
-            frame.TextRange.Text = lines[0] || '请在此输入发文单位的名称'
+            frame.TextRange.Text = headerText
             styleHeaderText(frame.TextRange, width)
 
             appendHeaderBlankLinesTight(selection, 3)
@@ -576,38 +620,60 @@
     }
 
     function insertRedHeaderMulti() {
+        const selection = api.getSelection()
+        // 先读取选区做预览，确认后才删除原文，取消预览不能破坏选区内容。
+        const picked = takeSelectedLines(selection, 0, false)
+        const resolved = resolveOrg('redHeaderMulti')
+        const markResolved = resolveOrg('mark')
+        const markText = markResolved.placeholder ? PLACEHOLDERS.mark : markResolved.text
+        let lines = picked
+        const docNumber = api.getSettings().general.redHeaderNumber === false
+            ? null : resolveOrg('docNumber', { now: new Date() })
+        const docNumberPreview = !!docNumber && (!docNumber.placeholder || settingsOrg().useCurrentDate === true)
+        let needPreview = docNumberPreview || !markText
+        if (!lines.length) {
+            lines = resolved.lines && resolved.lines.length ? resolved.lines.slice() : []
+            if (lines.length) needPreview = true
+        }
+        if (lines.length > 2 && !confirm('联合发文机关共 ' + lines.length + ' 行，超过版头两行容量，可能超出高度。\n是否继续？')) return
+        if (needPreview && !previewInsert([
+            '联合发文机关：' + (lines.length ? lines.join('、') : (resolved.text || PLACEHOLDERS.redHeaderMulti)),
+            '机关标志：' + (markText || '无'),
+            docNumberPreview ? '发文字号：' + docNumber.text : ''
+        ])) return
         api.withBulk('插入联合发文机关', function () {
-            const selection = api.getSelection()
-            const lines = takeSelectedLines(selection, 2)
-
+            if (picked.length) selection.Delete()
             insertHeaderBlankLines(selection)
 
             const doc = api.getDocument()
             const width = textColumnWidth(selection)
-            const agencyWidth = width - HEADER_DOCUMENT_COLUMN
-            const table = doc.Tables.Add(selection.Range, 1, 2)
+            const agencyWidth = markText ? width - HEADER_DOCUMENT_COLUMN : width
+            const table = doc.Tables.Add(selection.Range, 1, markText ? 2 : 1)
             table.Rows.Alignment = api.ENUM.alignCenter
             table.Rows.HeightRule = 1
             table.Rows.Height = HEADER_ROW_HEIGHT
             table.Columns.Item(1).Width = agencyWidth
-            table.Columns.Item(2).Width = HEADER_DOCUMENT_COLUMN
+            if (markText) table.Columns.Item(2).Width = HEADER_DOCUMENT_COLUMN
             table.Borders.OutsideLineStyle = api.ENUM.lineStyleNone
             table.Borders.InsideLineStyle = api.ENUM.lineStyleNone
             safe(function () { table.LeftPadding = 0 })
             safe(function () { table.RightPadding = 0 })
 
             const agency = table.Cell(1, 1)
-            agency.Range.Text = (lines[0] || '此处输入单位名称') + '\r' + (lines[1] || '多个发文机关请回车')
+            agency.Range.Text = lines.length ? lines.join('\r')
+                : (resolved.text || PLACEHOLDERS.redHeaderMulti)
             agency.VerticalAlignment = 1
             // 原版两个单元格都是白色底纹
             safe(function () { agency.Shading.BackgroundPatternColor = 0xFFFFFF })
             styleHeaderText(agency.Range, agencyWidth)
 
-            const mark = table.Cell(1, 2)
-            mark.Range.Text = '文件'
-            mark.VerticalAlignment = 1
-            safe(function () { mark.Shading.BackgroundPatternColor = 0xFFFFFF })
-            styleHeaderText(mark.Range, 0, HEADER_MARK_SIZE)
+            if (markText) {
+                const mark = table.Cell(1, 2)
+                mark.Range.Text = markText
+                mark.VerticalAlignment = 1
+                safe(function () { mark.Shading.BackgroundPatternColor = 0xFFFFFF })
+                styleHeaderText(mark.Range, 0, HEADER_MARK_SIZE)
+            }
 
             // 表格后原版另有 3 个空段；同样插在原段落之前，段落格式留在原处
             const end = table.Range.End
@@ -753,7 +819,8 @@
             const selection = api.getSelection()
             selection.InsertBreak(api.ENUM.pageBreak)
             api.setFont(api.FONTS.body)
-            selection.TypeText('（此页无正文）\r')
+            selection.TypeText(resolveOrg('tailNote').text || PLACEHOLDERS.tailNote)
+            selection.TypeText('\r')
             selection.ParagraphFormat.Alignment = api.ENUM.alignCenter
             selection.ParagraphFormat.CharacterUnitFirstLineIndent = 0
 
@@ -771,6 +838,59 @@
         })
     }
 
+    // 版记默认插入空表；配置抄送/印发机关后，用这个独立入口先预览再填充
+    function currentTable() {
+        const selection = api.getSelection()
+        try {
+            if (selection.Tables && Number(selection.Tables.Count) > 0) return selection.Tables.Item(1)
+        } catch (e) { }
+        try {
+            if (selection.Information(api.ENUM.informationInTable)) return selection.Range.Tables.Item(1)
+        } catch (e) { }
+        return null
+    }
+
+    function fillFootTable() {
+        const table = currentTable()
+        if (!table) {
+            api.notify('请将光标放在版记表格内再填充')
+            return
+        }
+        const cc = resolveOrg('ccLine')
+        const printer = resolveOrg('printerLine', { now: new Date() })
+        const ccText = cc.placeholder ? '' : cc.text
+        const printerText = printer.placeholder ? '' : printer.text
+        if (!ccText && !printerText) {
+            api.notify('请先在「单位信息」中填写抄送机关或印发机关')
+            return
+        }
+        const rows = Number(table.Rows.Count)
+        if ((rows !== 1 && rows !== 2) || Number(table.Columns.Count) !== 1) {
+            api.notify('请将光标放在一列的单行或双行版记表格内')
+            return
+        }
+        const entries = []
+        let warning = ''
+        if (ccText) entries.push({ row: 1, text: ccText })
+        if (printerText && rows === 1 && ccText) {
+            warning = '\n\n单行版记只填抄送行，印发行请改用双行版记。'
+        } else if (printerText) {
+            entries.push({ row: rows, text: printerText })
+            if (rows === 1) warning = '\n\n只配置了印发机关，将把单行版记第 1 行作为印发行。'
+        }
+        const preview = entries.map(function (entry) {
+            return '第 ' + entry.row + ' 行：' + entry.text
+        }).join('\n')
+        if (!confirm('将填充版记：\n' + preview + warning + '\n\n确认覆盖以上行的原有内容？')) return
+        api.withBulk('填充版记', function () {
+            entries.forEach(function (entry) {
+                const cell = table.Cell(entry.row, 1)
+                cell.Range.Text = entry.text
+                api.setRangeFont(cell.Range.Font, api.FONTS.foot)
+            })
+        })
+    }
+
     global.GwInsert = {
         insertDate: insertDate,
         insertBracketPair: insertBracketPair,
@@ -785,6 +905,7 @@
         insertExcelFile: insertExcelFile,
         insertSingleFootTable: insertSingleFootTable,
         insertDoubleFootTable: insertDoubleFootTable,
+        fillFootTable: fillFootTable,
         insertText: insertText,
         convertBracketsToCircled: convertBracketsToCircled,
         convertCircledToBrackets: convertCircledToBrackets,

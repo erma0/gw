@@ -169,6 +169,11 @@ function createPartsLoader(options) {
             Item() { return paragraphs[cursor] }
         },
         ParagraphFormat: { Borders: { Item(type) { return border(type) } } },
+        Cells: { VerticalAlignment: null },
+        Tables: {
+            get Count() { return table ? 1 : 0 },
+            Item() { return table }
+        },
         Collapse() { },
         Delete() {
             selectedText = ''
@@ -256,16 +261,24 @@ function createPartsLoader(options) {
             }
         },
         Tables: {
-            Add() {
+            Add(anchor, rows, columns) {
                 const cells = { 1: { Range: createHeaderTextRange(), VerticalAlignment: null }, 2: { Range: createHeaderTextRange(), VerticalAlignment: null } }
                 table = {
-                    Rows: { Alignment: null, HeightRule: null, Height: null },
-                    Columns: { Item(index) { return table.columns[index - 1] } },
+                    Rows: { Count: rows || 1, Alignment: null, HeightRule: null, Height: null },
+                    Columns: { Count: columns, Item(index) { return table.columns[index - 1] } },
                     columns: [{ Width: null }, { Width: null }],
                     Borders: { OutsideLineStyle: null, InsideLineStyle: null, Item() { return {} } },
+                    Select() { },
                     LeftPadding: null,
                     RightPadding: null,
-                    Cell(row, column) { return cells[column] },
+                    Cell(row, column) {
+                        if (row > 1) {
+                            const key = row + '-' + column
+                            if (!cells[key]) cells[key] = { Range: createHeaderTextRange(), VerticalAlignment: null }
+                            return cells[key]
+                        }
+                        return cells[column]
+                    },
                     Range: { End: 999 }
                 }
                 paragraphs.push(newParagraph())
@@ -293,17 +306,27 @@ function createPartsLoader(options) {
             },
             getSelection() { return selection },
             getDocument() { return doc },
+            FONTS: { body: { name: '仿宋', size: 16 }, foot: { name: '仿宋', size: 14 } },
             getSettings() {
                 return {
                     general: { redHeaderNumber: opts.redHeaderNumber === undefined ? true : opts.redHeaderNumber },
+                    org: opts.org,
                     fonts: {
                         title: { name: '方正小标宋简体', size: 22 },
-                        body: { name: '仿宋', size: 16 }
+                        body: { name: '仿宋', size: 16 },
+                        foot: { name: '仿宋', size: 14 }
                     }
                 }
             },
             hasSelection() { return selectedText.length > 0 },
             withBulk(name, action) { return action() },
+            setFont() { },
+            setRangeFont(font, value) {
+                if (font && value) {
+                    font.Name = value.name
+                    font.Size = value.size
+                }
+            },
             notify() { }
         }
     })
@@ -550,5 +573,138 @@ test('公文部件：间隔线只给当前段落加 2.25pt 红色底边线，不
     assert.equal(loaded.borders[-3].LineStyle, 1)
     assert.equal(loaded.borders[-3].LineWidth, 18)
     assert.equal(loaded.borders[-3].Color, 255)
+})
+
+test('单位信息：红头只按配置填充，文号保留占位，不自动生成年份', () => {
+    const loaded = createPartsLoader({
+        org: {
+            name: 'XX市应急管理局',
+            mark: '文件',
+            code: '×应急',
+            year: '',
+            seq: ''
+        }
+    })
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.Text, 'XX市应急管理局文件')
+    const number = loaded.typed.find(function (text) { return text.indexOf('号') >= 0 })
+    assert.equal(number, '×应急〔20××〕×号', '年份与顺序号为空时保留占位')
+})
+
+test('单位信息：联合发文机关按配置多行填入，超过两行先确认', () => {
+    const asked = []
+    const loaded = createPartsLoader({
+        org: {
+            joint: ['XX市应急管理局', 'XX市教育局', 'XX市财政局'],
+            mark: '函'
+        }
+    })
+    loaded.sandbox.confirm = function (message) {
+        asked.push(message)
+        return true
+    }
+    loaded.sandbox.GwInsert.insertRedHeaderMulti()
+    assert.ok(asked.some(function (message) { return message.indexOf('3 行') >= 0 }), '超过两行需要提示')
+    assert.ok(asked.some(function (message) { return message.indexOf('确认插入') >= 0 }), '写入前预览')
+    const table = loaded.getTable()
+    assert.equal(table.Cell(1, 1).Range.Text, 'XX市应急管理局\rXX市教育局\rXX市财政局')
+    assert.equal(table.Cell(1, 2).Range.Text, '函')
+})
+
+test('单位信息：版记默认空表，填版记按配置预览后写入抄送与印发', () => {
+    const asked = []
+    const loaded = createPartsLoader({
+        org: {
+            cc: 'XX市委办公室\nXX市人大常委会办公室',
+            printer: 'XX市人民政府办公室',
+            issueDate: '2026年12月25日'
+        }
+    })
+    loaded.sandbox.confirm = function (message) { asked.push(message); return true }
+    loaded.sandbox.GwInsert.insertDoubleFootTable()
+    assert.equal(loaded.getTable().Cell(1, 1).Range.Text, '', '插入版记默认仍是空表')
+    loaded.sandbox.GwInsert.fillFootTable()
+    assert.ok(asked[0].indexOf('抄送：XX市委办公室、XX市人大常委会办公室。') >= 0)
+    assert.ok(asked[0].indexOf('XX市人民政府办公室 2026年12月25日印发') >= 0)
+    assert.equal(loaded.getTable().Cell(1, 1).Range.Text, '抄送：XX市委办公室、XX市人大常委会办公室。')
+    assert.equal(loaded.getTable().Cell(2, 1).Range.Text, 'XX市人民政府办公室 2026年12月25日印发')
+})
+
+test('单位信息：印发日期不自动取当天，未配置时不写入版记', () => {
+    const asked = []
+    const loaded = createPartsLoader({
+        org: { cc: 'XX市委办公室', printer: 'XX市人民政府办公室', useCurrentDate: false }
+    })
+    loaded.sandbox.confirm = function (message) { asked.push(message); return true }
+    loaded.sandbox.GwInsert.insertDoubleFootTable()
+    loaded.sandbox.GwInsert.fillFootTable()
+    assert.equal(loaded.getTable().Cell(2, 1).Range.Text, 'XX市人民政府办公室印发', '未填写日期时留空')
+
+    const empty = createPartsLoader({ org: {} })
+    let notified = ''
+    empty.sandbox.GwApi.notify = function (message) { notified = message }
+    empty.sandbox.GwInsert.insertDoubleFootTable()
+    empty.sandbox.GwInsert.fillFootTable()
+    assert.equal(empty.getTable().Cell(1, 1).Range.Text, '', '未配置时不写入')
+    assert.match(notified, /单位信息/)
+})
+
+test('单位信息：勾选使用当前日期时先预览确认，取消不写入', () => {
+    const asked = []
+    const loaded = createPartsLoader({
+        org: { name: 'XX市应急管理局', code: '×应急', seq: '5', useCurrentDate: true }
+    })
+    loaded.sandbox.confirm = function (message) { asked.push(message); return false }
+    loaded.sandbox.GwInsert.insertRedHeaderSingle()
+    assert.equal(loaded.shapes.length, 0, '取消预览时不写入')
+    const year = new Date().getFullYear()
+    assert.ok(asked.some(function (message) { return message.indexOf('×应急〔' + year + '〕5号') >= 0 }),
+        '预览包含当年年份与顺序号')
+})
+
+test('单位信息：联合发文机关标志为无时预览明确且不留右侧空栏', () => {
+    const loaded = createPartsLoader({ org: { mark: '无', joint: ['甲单位', '乙单位'] } })
+    let preview = ''
+    loaded.sandbox.confirm = message => { preview = message; return true }
+    loaded.sandbox.GwInsert.insertRedHeaderMulti()
+    assert.match(preview, /机关标志：无/)
+    assert.equal(loaded.getTable().Columns.Count, 1)
+    assert.equal(loaded.getTable().Cell(1, 1).Range.Text, '甲单位\r乙单位')
+})
+
+test('单位信息：单行版记明确预览所用行，取消不改原文，两项均有时提示省略印发', () => {
+    for (const cc of ['', '甲单位']) {
+        const loaded = createPartsLoader({ org: { cc, printer: '乙办公室' } })
+        loaded.sandbox.GwInsert.insertSingleFootTable()
+        const cell = loaded.getTable().Cell(1, 1)
+        cell.Range.Text = '原文'
+        let preview = ''
+        loaded.sandbox.confirm = message => { preview = message; return false }
+        loaded.sandbox.GwInsert.fillFootTable()
+        assert.equal(cell.Range.Text, '原文')
+        assert.match(preview, cc ? /单行版记只填抄送行/ : /第 1 行作为印发行/)
+        loaded.sandbox.confirm = () => true
+        loaded.sandbox.GwInsert.fillFootTable()
+        assert.equal(cell.Range.Text, cc ? '抄送：甲单位。' : '乙办公室印发')
+    }
+})
+
+test('填版记：仅配置印发时双行版记保留抄送，非版记结构拒绝写入', () => {
+    const loaded = createPartsLoader({ org: { printer: '甲办公室' } })
+    loaded.sandbox.GwInsert.insertDoubleFootTable()
+    const table = loaded.getTable()
+    table.Cell(1, 1).Range.Text = '保留'
+    let preview = ''
+    loaded.sandbox.confirm = message => { preview = message; return true }
+    loaded.sandbox.GwInsert.fillFootTable()
+    assert.match(preview, /第 2 行：甲办公室印发/)
+    assert.equal(table.Cell(1, 1).Range.Text, '保留')
+    assert.equal(table.Cell(2, 1).Range.Text, '甲办公室印发')
+    table.Columns.Count = 2
+    table.Cell(2, 1).Range.Text = '原内容'
+    loaded.sandbox.GwApi.notify = message => { assert.match(message, /一列/) }
+    loaded.sandbox.confirm = () => assert.fail('不应提示写入其他表格')
+    loaded.sandbox.GwInsert.fillFootTable()
+    assert.equal(table.Cell(2, 1).Range.Text, '原内容')
 })
 

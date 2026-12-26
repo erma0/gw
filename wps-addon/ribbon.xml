@@ -108,8 +108,11 @@
                         <menuSeparator id="sepGongwen2" />
                         <button id="btnProcessTail" label="尾页无正文" getImage="GetImage" onAction="OnAction" screentip="补空白页并标注“此页无正文”" supertip="当前页数为奇数时执行。" />
                         <menuSeparator id="sepGongwen3" />
-                        <button id="btnFootSingle" label="版记（单行）" getImage="GetImage" onAction="OnAction" screentip="插入单行版记" supertip="单行表格，上下边线。" />
-                        <button id="btnFootDouble" label="版记（双行）" getImage="GetImage" onAction="OnAction" screentip="插入双行版记" supertip="两行表格，上下边线和中间横线。" />
+                        <button id="btnFootSingle" label="版记（单行）" getImage="GetImage" onAction="OnAction" screentip="插入单行版记" supertip="单行表格，上下边线；默认只建空表。" />
+                        <button id="btnFootDouble" label="版记（双行）" getImage="GetImage" onAction="OnAction" screentip="插入双行版记" supertip="两行表格，上下边线和中间横线；默认只建空表。" />
+                        <button id="btnFillFootTable" label="填版记" getImage="GetImage" onAction="OnAction" screentip="按单位信息填充版记" supertip="预览并确认写入行。双行分别填抄送和印发，单行优先填抄送，只配置印发时可用作印发行。" />
+                        <menuSeparator id="sepGongwen4" />
+                        <button id="btnOrgSettings" label="单位信息…" getImage="GetImage" onAction="OnAction" screentip="设置发文机关、文号、版记与识别词表" supertip="红头、文号、版记和识别共用这里的内容；默认不生成正式年份和印发日期。" />
                     </menu>
                     <menu id="mnuSymbols" label="符号" getImage="GetImage" screentip="插入常用公文符号" supertip="插入六角括号、选择框或特殊符号。" >
                         <button id="btnBracket" label="〔〕 六角括号" onAction="OnAction" screentip="插入六角括号〔〕" supertip="光标停在括号内。" />

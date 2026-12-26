@@ -58,7 +58,7 @@ test('字体迁移：旧版 Arial 西文改回 Times New Roman', () => {
     })
     assert.equal(settings.get().general.latinFont, 'Times New Roman')
     assert.equal(settings.get().general.numberFont, 'Times New Roman')
-    assert.equal(settings.get().version, 6)
+    assert.equal(settings.get().version, 7)
 })
 
 test('字体迁移：旧版空西文补默认值，自选字体保持不动', () => {
@@ -85,7 +85,7 @@ test('附件迁移：旧版关闭状态升级后恢复默认开启', () => {
         attachmentAutoBlankLine: false
     })
     const settings = loadSettings(null, store)
-    assert.equal(settings.get().version, 6)
+    assert.equal(settings.get().version, 7)
     assert.equal(settings.get().attachmentAutoPageBreak, true)
     assert.equal(settings.get().attachmentAutoBlankLine, true)
     assert.equal(settings.get().templates[0].attachmentAutoPageBreak, true)
@@ -443,4 +443,83 @@ test('汇编设置：patch 全局编译字段不影响模板字段，模板快�
     assert.equal(settings.get().templates[1].attachmentAutoPageBreak, false)
     assert.equal(settings.get().templates[1].attachmentAutoBlankLine, false)
     assert.equal(settings.get().templates[1].titleAutoBlankLine, false)
+})
+
+test('单位信息：org 默认值完整、patch 合并、旧配置自动补齐且不随模板切换', () => {
+    const settings = loadSettings(null)
+    const org = settings.get().org
+    assert.equal(org.name, '')
+    assert.equal(org.mark, '文件')
+    assert.deepEqual(Array.from(org.joint), [])
+    assert.equal(org.useCurrentDate, false)
+    assert.equal(org.words.subTitle, '')
+
+    settings.patch({ org: { name: 'XX市应急管理局', joint: ['XX市教育局', 'XX市财政局'], words: { subTitle: '讨论稿' } } })
+    settings.patch({ org: { code: '×应急', words: { position: '局长' } } })
+    const merged = settings.get().org
+    assert.equal(merged.name, 'XX市应急管理局')
+    assert.equal(merged.code, '×应急')
+    assert.deepEqual(Array.from(merged.joint), ['XX市教育局', 'XX市财政局'])
+    assert.equal(merged.words.subTitle, '讨论稿')
+    assert.equal(merged.words.position, '局长')
+    assert.equal(merged.words.orgSuffix, '', '子键缺省由默认值补齐')
+
+    const old = loadSettings({ version: 5, fonts: {}, rules: [] })
+    assert.equal(old.get().org.mark, '文件', '旧配置自动补 org 默认')
+
+    const templates = loadSettings(null)
+    const created = templates.createTemplate('方案')
+    templates.patch({ org: { name: 'XX市教育局' } })
+    templates.switchTemplate(templates.get().templates[0].id)
+    assert.equal(templates.get().org.name, 'XX市教育局', '切换模板后 org 保留')
+    assert.equal(templates.get().templates.find(function (t) { return t.id === created.id }).org, undefined,
+        'org 不进模板快照')
+})
+
+test('多单位配置：默认一套、新建复制、切换、重命名与删除', () => {
+    const settings = loadSettings(null)
+    const initial = settings.getOrgProfiles()
+    assert.equal(initial.length, 1)
+    assert.equal(initial[0].name, '默认单位')
+    assert.equal(settings.getActiveOrgProfileId(), initial[0].id)
+
+    settings.patch({ org: { name: 'XX市应急管理局', code: '×应急', mark: '文件' } })
+    assert.equal(settings.get().orgProfiles[0].name, 'XX市应急管理局', '保存单位信息写入当前配置')
+    assert.equal(settings.getOrgProfiles()[0].name, '默认单位', '配置名称与机关名称分开保存')
+
+    const second = settings.createOrgProfile('市教育局')
+    assert.equal(settings.getOrgProfiles().length, 2)
+    assert.equal(settings.getActiveOrgProfileId(), second.id)
+    assert.equal(settings.get().org.name, 'XX市应急管理局', '新建配置复制当前内容')
+    settings.patch({ org: { name: 'XX市教育局', code: '×教' } })
+    assert.equal(settings.get().org.name, 'XX市教育局')
+
+    assert.equal(settings.switchOrgProfile(initial[0].id), true)
+    assert.equal(settings.get().org.name, 'XX市应急管理局')
+    assert.equal(settings.get().org.code, '×应急')
+    assert.equal(settings.switchOrgProfile(second.id), true)
+    assert.equal(settings.get().org.name, 'XX市教育局')
+
+    assert.equal(settings.renameOrgProfile(second.id, '市教育局配置'), true)
+    assert.equal(settings.renameOrgProfile(second.id, '默认单位'), false, '不允许重名')
+    assert.equal(settings.getOrgProfiles().find(function (item) { return item.id === second.id }).name, '市教育局配置')
+
+    assert.equal(settings.removeOrgProfile(second.id), true)
+    assert.equal(settings.getOrgProfiles().length, 1)
+    assert.equal(settings.get().org.name, 'XX市应急管理局', '删除当前配置后回退到剩余配置')
+    assert.equal(settings.removeOrgProfile(initial[0].id), false, '至少保留一套')
+})
+
+test('多单位配置：旧版平铺 org 迁移为默认配置，切换模板不影响配置', () => {
+    const settings = loadSettings({ version: 6, org: { name: 'XX市财政局', mark: '函' }, fonts: {}, rules: [] })
+    const profiles = settings.getOrgProfiles()
+    assert.equal(profiles.length, 1)
+    assert.equal(profiles[0].name, 'XX市财政局')
+    assert.equal(settings.get().org.mark, '函')
+    const created = settings.createTemplate('方案')
+    settings.patch({ org: { name: 'XX市审计局' } })
+    settings.switchTemplate(settings.get().templates[0].id)
+    assert.equal(settings.get().org.name, 'XX市审计局', '单位配置不随模板切换')
+    assert.equal(settings.getOrgProfiles().length, 1)
+    assert.equal(settings.get().templates.find(function (t) { return t.id === created.id }).orgProfiles, undefined)
 })

@@ -15,6 +15,10 @@
         api.showDialog('/ui/general.html' + query, '常规设置', 460, 430)
     }
 
+    function openOrgSettings() {
+        api.showDialog('/ui/org.html', '单位信息', 500, 580)
+    }
+
     function openTemplates() {
         api.showDialog('/ui/templates.html', '多模板', 480, 520)
     }
@@ -84,6 +88,7 @@
     global.GwLayout = {
         openSettings: openSettings,
         openGeneralSettings: openGeneralSettings,
+        openOrgSettings: openOrgSettings,
         openTemplates: openTemplates,
         openReplaceSettings: openReplaceSettings,
         applyPageSetup: applyPageSetup,
