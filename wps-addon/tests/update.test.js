@@ -116,6 +116,14 @@ test('检查更新：常规设置关闭后不安排自动检查', () => {
     assert.deepEqual(timers, [])
 })
 
+test('检查更新：Linux 同样打开网页安装页并提示备用离线包', async () => {
+    const { sandbox, confirms, opened } = createUpdateSandbox({ release: { tag_name: 'v2.0.1' } })
+    sandbox.GwPlatform = { detect: () => ({ linux: true }) }
+    await sandbox.GwUpdate.check({ manual: true })
+    assert.match(confirms[0], /实验支持.*Linux 离线包/)
+    assert.deepEqual(opened, [sandbox.GwUpdate.pageUrl])
+})
+
 test('检查更新：发现新版后提示并打开网页安装页', async () => {
     const { sandbox, storage, confirms, opened } = createUpdateSandbox({
         release: {

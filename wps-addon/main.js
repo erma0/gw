@@ -2,6 +2,7 @@ window.GW_MAIN_PAGE = true;
 window.GW_LOAD_STARTED = Date.now();
 
 document.write("<script type='text/javascript' src='js/settings.js'></script>");
+document.write("<script type='text/javascript' src='js/platform.js'></script>");
 document.write("<script type='text/javascript' src='js/api.js'></script>");
 document.write("<script type='text/javascript' src='js/update.js'></script>");
 document.write("<script type='text/javascript' src='js/text.js'></script>");

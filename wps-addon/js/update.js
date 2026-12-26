@@ -224,9 +224,21 @@
         return !!data && data.version === version
     }
 
+    function isLinux() {
+        try {
+            if (global.GwPlatform && typeof global.GwPlatform.detect === 'function') {
+                return global.GwPlatform.detect().linux === true
+            }
+        } catch (e) { }
+        return false
+    }
+
     function promptUpdate(info) {
         let message = '发现新版本 ' + info.version + '（当前 ' + CURRENT_VERSION + '）。'
         if (info.notes) message += '\n\n更新内容：\n' + info.notes
+        if (isLinux()) {
+            message += '\n\nLinux 为实验支持。若网页无法连接 WPS，请在安装页下载 Linux 离线包。'
+        }
         message += '\n\n是否打开网页安装页？'
         let open = false
         try {
@@ -343,6 +355,18 @@
                 retryAt: failedAt + RETRY_INTERVAL
             })
             if (manual) global.alert('检查更新失败（当前 ' + CURRENT_VERSION + '）：' + friendlyError(error))
+            else {
+                try {
+                    if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function') {
+                        global.GwPlatform.recordFailure('update', message)
+                    }
+                } catch (e) { }
+                try {
+                    if (global.GwApi && typeof global.GwApi.notify === 'function') {
+                        global.GwApi.notify('启动检查更新失败：' + friendlyError(error), 3000)
+                    }
+                } catch (e) { }
+            }
             return { state: 'error', error: message }
         })
     }

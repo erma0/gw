@@ -457,18 +457,52 @@
         }
     }
 
+    // 链接打开失败时降级为复制链接，避免 UOS 等缺少 ShellExecute 的环境无任何反馈
+    function copyUrlText(text) {
+        if (global.GwPlatform && typeof global.GwPlatform.copyText === 'function') {
+            return global.GwPlatform.copyText(text)
+        }
+        try {
+            if (global.navigator && global.navigator.clipboard &&
+                typeof global.navigator.clipboard.writeText === 'function') {
+                global.navigator.clipboard.writeText(text)
+                return true
+            }
+        } catch (e) { }
+        return false
+    }
+
     function openUrl(url) {
         const target = String(url || '')
         if (!/^https?:\/\//i.test(target)) {
             try { console.warn('拒绝打开非 http(s) 链接：' + target) } catch (e) { }
             return false
         }
-        try {
-            getApp().OAAssist.ShellExecute(target)
-        } catch (e) {
-            global.open(target)
+        let opened = false
+        if (global.GwPlatform && typeof global.GwPlatform.openUrl === 'function') {
+            const result = global.GwPlatform.openUrl(target)
+            opened = !!(result && result.ok)
+        } else {
+            try {
+                getApp().OAAssist.ShellExecute(target)
+                opened = true
+            } catch (e) {
+                try {
+                    global.open(target)
+                    opened = true
+                } catch (err) { }
+            }
         }
-        return true
+        if (opened) return true
+        if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function') {
+            global.GwPlatform.recordFailure('link', '无法打开链接：' + target)
+        }
+        if (copyUrlText(target)) {
+            notify('无法直接打开浏览器，链接已复制：' + target, 4000)
+            return true
+        }
+        notify('无法打开浏览器，请手动访问：' + target, 4000)
+        return false
     }
 
     function hasSelection(target) {
@@ -768,6 +802,12 @@
         const line = new Date().toISOString() + ' ' + name + ' ' + ms + 'ms' +
             (extra ? ' ' + extra : '')
         try { console.log('[GW Perf] ' + line) } catch (e) { }
+        try {
+            if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function' &&
+                /回退|失败|取消/.test(String(name || ''))) {
+                global.GwPlatform.recordFailure('xml', String(name) + (extra ? ' ' + extra : ''))
+            }
+        } catch (e) { }
         rememberPerfLine(line)
         try {
             const fs = getApp().FileSystem
@@ -966,6 +1006,7 @@
         runTask: runTask,
         flushPendingNotices: flushPendingNotices,
         openUrl: openUrl,
+        copyText: copyUrlText,
         hasSelection: hasSelection,
         applyBaseFonts: applyBaseFonts,
         applyEmbedFonts: applyEmbedFonts,

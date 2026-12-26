@@ -135,6 +135,9 @@
             return true
         } catch (e) {
             api.showError(e, '打开汇编排版')
+            if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function') {
+                global.GwPlatform.recordFailure('compile', '打开汇编排版：' + ((e && e.message) || e))
+            }
             return false
         }
     }
@@ -142,6 +145,9 @@
     function closeDialogMark() { storageRemove(DLG_AT_KEY) }
 
     function normalizePath(path) {
+        if (global.GwPlatform && typeof global.GwPlatform.normalizePath === 'function') {
+            return global.GwPlatform.normalizePath(path)
+        }
         return String(path || '').replace(/\//g, '\\').toLowerCase()
     }
 
@@ -1378,6 +1384,9 @@
             return { ok: true }
         } catch (e) {
             api.showError(e, '设为文件大标题')
+            if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function') {
+                global.GwPlatform.recordFailure('compile', '设为文件大标题：' + ((e && e.message) || e))
+            }
             return { ok: false, message: (e && e.message) || '设置失败' }
         }
     }

@@ -425,7 +425,9 @@
     }
 
     function cleanPathKey(path) {
-        return Compile.normalizePath ? Compile.normalizePath(path) : String(path || '').replace(/\//g, '\\').toLowerCase()
+        if (Compile.normalizePath) return Compile.normalizePath(path)
+        if (window.GwPlatform && typeof window.GwPlatform.normalizePath === 'function') return window.GwPlatform.normalizePath(path)
+        return String(path || '').replace(/\\/g, '/').replace(/\/+$/g, '')
     }
 
     function addFiles(paths) {
