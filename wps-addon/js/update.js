@@ -6,7 +6,7 @@
     // 安装网页：能识别本机已装版本，「离线版」可直接更新，兼顾安装与版本信息
     const PAGE_URL = 'https://erma0.github.io/gw/'
     // 与 package.json 的 version 保持一致，测试会做校验。
-    const CURRENT_VERSION = '1.3.2'
+    const CURRENT_VERSION = '1.4.0'
     const CHECK_KEY = 'gwUpdateCheck:v1'
     const SKIP_KEY = 'gwUpdateSkip:v1'
     const CHECK_INTERVAL = 24 * 60 * 60 * 1000
