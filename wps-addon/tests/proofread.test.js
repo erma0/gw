@@ -896,3 +896,48 @@ test('AI 截断：无法再放大时拆批；单段仍截断给出明确错误',
     assert.equal(singleResult.batches.length, 1)
     assert.equal(singleResult.batches[0].error.kind, 'truncated')
 })
+
+test('校对缓存指纹：全段内容参与哈希，中间段落变化也会失效', () => {
+    const loaded = loadCommands(createFakeDoc(['正文']))
+    const proof = loaded.proof
+    const commands = loaded.commands
+    const make = function (texts) {
+        return texts.map(function (text, index) {
+            return { para: index + 1, text: text, hash: proof.hashText(text) }
+        })
+    }
+    const base = commands.fingerprintOf(make(['第一段', '第二段', '第三段']), 'all')
+    const same = commands.fingerprintOf(make(['第一段', '第二段', '第三段']), 'all')
+    const changed = commands.fingerprintOf(make(['第一段', '第二段改', '第三段']), 'all')
+    const scope = commands.fingerprintOf(make(['第一段', '第二段', '第三段']), 'selection')
+    assert.equal(base, same)
+    assert.notEqual(base, changed, '只改中间段也会改变指纹')
+    assert.notEqual(base, scope, '范围参与指纹')
+})
+
+test('AI 发送确认：未确认不发送，确认文案显示服务商、范围、段落数和字符数', () => {
+    const loaded = loadCommands(createFakeDoc(['正文']))
+    const commands = loaded.commands
+    const messages = []
+    loaded.sandbox.confirm = function (message) {
+        messages.push(message)
+        return true
+    }
+    const provider = { name: '深度求索', model: 'deepseek-chat' }
+    assert.equal(commands.confirmAiSend({
+        provider: provider,
+        scope: '当前校对范围',
+        paragraphs: 3,
+        chars: 120,
+        mode: 'proofread'
+    }), true)
+    const text = messages[0]
+    assert.match(text, /深度求索/)
+    assert.match(text, /当前校对范围/)
+    assert.match(text, /3 段/)
+    assert.match(text, /120 字符/)
+
+    loaded.sandbox.confirm = function () { return false }
+    assert.equal(commands.confirmAiSend({ provider: provider, scope: '对话', paragraphs: 1, chars: 10 }), false,
+        '未确认时不发送')
+})

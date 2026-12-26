@@ -198,11 +198,20 @@
 
     function baseSignature() {
         const settings = readSettings()
+        let rulesVersion = 0
+        let templateId = ''
+        try {
+            const all = GwSettings.get()
+            rulesVersion = Number(all.rulesVersion) || 0
+            templateId = all.activeTemplateId || ''
+        } catch (e) { }
         return Proof.hashText(JSON.stringify({
             base: settings.base,
             includeTables: settings.includeTables,
             disabledRules: settings.disabledRules,
-            whitelist: settings.whitelist
+            whitelist: settings.whitelist,
+            rulesVersion: rulesVersion,
+            templateId: templateId
         }))
     }
 
@@ -2018,19 +2027,24 @@
             setBanner('没有可发送给 AI 的段落。', 'info')
             return
         }
-        if (!ai.noticeAccepted) {
-            const provider = PR.getAiProvider(ai).provider
-            const ok = global.confirm('AI 增强会把当前校对范围的段落文本发送到「' +
-                ((provider && provider.name) || '所选服务商') + '」。\n是否继续？')
-            if (!ok) {
-                state.ai.enabled = false
-                renderAiRow()
-                return
-            }
-            saveProofSettings(function (pr) { pr.ai.noticeAccepted = true })
-        }
         const picked = PR.getAiProvider(ai)
         const provider = picked.provider
+        let sendChars = 0
+        for (let i = 0; i < state.paragraphs.length; i++) {
+            sendChars += String(state.paragraphs[i].text || '').length
+        }
+        if (!PR.confirmAiSend({
+            provider: provider,
+            scope: '当前校对范围',
+            paragraphs: state.paragraphs.length,
+            chars: sendChars,
+            mode: 'proofread'
+        })) {
+            state.ai.enabled = false
+            renderAiRow()
+            return
+        }
+        if (!ai.noticeAccepted) saveProofSettings(function (pr) { pr.ai.noticeAccepted = true })
         const runId = ++state.ai.runId
         const controller = makeAbortController()
         state.ai.abort = controller
@@ -2337,6 +2351,13 @@
         }
         let apiContent = text
         if (selectionText) apiContent += '\n\n【选中内容】\n' + selectionText
+        if (!PR.confirmAiSend({
+            provider: provider,
+            scope: selectionText ? '对话 + 选中内容' : '对话',
+            paragraphs: selectionText ? 2 : 1,
+            chars: apiContent.length,
+            mode: 'chat'
+        })) return
         const userMessage = {
             role: 'user',
             content: text,
@@ -2545,6 +2566,14 @@
             return
         }
         const provider = PR.getAiProvider(ai).provider
+        if (!PR.confirmAiSend({
+            provider: provider,
+            scope: '选中段落',
+            paragraphs: selected.length,
+            chars: chars,
+            mode: 'rewrite',
+            instruction: instruction
+        })) return
         const controller = makeAbortController()
         state.chat.abort = controller
         state.chat.sending = true
@@ -2779,16 +2808,7 @@
             renderAiRow()
             return
         }
-        if (!ai.noticeAccepted) {
-            const provider = PR.getAiProvider(ai).provider
-            const ok = global.confirm('AI 增强会把当前校对范围的段落文本发送到「' +
-                ((provider && provider.name) || '所选服务商') + '」。\n是否继续？')
-            if (!ok) {
-                toggle.checked = false
-                return
-            }
-            saveProofSettings(function (pr) { pr.ai.noticeAccepted = true })
-        }
+        if (!ai.noticeAccepted) saveProofSettings(function (pr) { pr.ai.noticeAccepted = true })
         state.ai.enabled = true
         startAi()
     }

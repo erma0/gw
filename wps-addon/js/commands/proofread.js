@@ -501,12 +501,28 @@
         return 0
     }
 
+    // 缓存指纹：全段内容哈希 + 范围 + 规则版本 + 模板版本 + 提示词版本（AI 配置摘要另见 aiSig）
     function fingerprintOf(paragraphs, scopeMode) {
         const list = paragraphs || []
         const total = list.reduce(function (sum, p) { return sum + (p.text ? p.text.length : 0) }, 0)
-        const first = list.length ? list[0].hash : ''
-        const last = list.length ? list[list.length - 1].hash : ''
-        return [list.length, total, first, last, scopeMode || 'all'].join(':')
+        const hashes = list.map(function (p) {
+            return p.hash || hashTextSafe(p.text || '')
+        })
+        const content = hashTextSafe(hashes.join('\u0001'))
+        let extra = ''
+        try {
+            const settings = global.GwSettings && typeof global.GwSettings.get === 'function'
+                ? global.GwSettings.get() : null
+            if (settings) {
+                const ai = (settings.proofread && settings.proofread.ai) || {}
+                extra = [
+                    Number(settings.rulesVersion) || 0,
+                    settings.activeTemplateId || '',
+                    hashTextSafe(JSON.stringify(ai.prompts || {}))
+                ].join('|')
+            }
+        } catch (e) { extra = '' }
+        return [list.length, total, content, scopeMode || 'all', hashTextSafe(extra)].join(':')
     }
 
     function cacheKeyOf(docKey) {
@@ -567,10 +583,15 @@
 
     function saveSettings(mutator) {
         const settings = global.GwSettings.get()
-        if (!settings.proofread) settings.proofread = {}
-        if (typeof mutator === 'function') mutator(settings.proofread)
-        global.GwSettings.save(settings)
-        return settings.proofread
+        const proofread = settings.proofread ? JSON.parse(JSON.stringify(settings.proofread)) : {}
+        if (typeof mutator === 'function') mutator(proofread)
+        if (typeof global.GwSettings.patch === 'function') {
+            global.GwSettings.patch({ proofread: proofread })
+        } else {
+            settings.proofread = proofread
+            global.GwSettings.save(settings)
+        }
+        return proofread
     }
 
     function renderPrompt(template, fallback, vars) {
@@ -1576,6 +1597,28 @@
         return { ok: true }
     }
 
+    // AI 发送确认：未确认时不发送；确认框显示服务商、范围、段落数与字符数
+    function confirmAiSend(options) {
+        const opts = options || {}
+        const provider = opts.provider || null
+        const name = (provider && (provider.name || provider.model)) || '所选服务商'
+        const model = provider && provider.model && provider.model !== name ? '（' + provider.model + '）' : ''
+        const lines = [
+            '将发送给 AI 服务商：' + name + model,
+            '范围：' + (opts.scope || '当前范围'),
+            '内容：' + (Number(opts.paragraphs) || 0) + ' 段，' + (Number(opts.chars) || 0) + ' 字符'
+        ]
+        if (opts.mode === 'rewrite' && opts.instruction) {
+            lines.push('指令：' + String(opts.instruction).slice(0, 80))
+        }
+        lines.push('确认发送？')
+        try {
+            return !!global.confirm(lines.join('\n'))
+        } catch (e) {
+            return false
+        }
+    }
+
     global.GwProofread = {
         JOB_KEY: JOB_KEY,
         DEFAULT_PROMPTS: DEFAULT_PROMPTS,
@@ -1600,6 +1643,7 @@
         getAiProvider: getAiProvider,
         isAiConfigured: isAiConfigured,
         runAi: runAi,
+        confirmAiSend: confirmAiSend,
         CHAT_CONTEXT_PRESETS: CHAT_CONTEXT_PRESETS,
         normalizeChatContextLevel: normalizeChatContextLevel,
         getChatContextLimits: getChatContextLimits,
