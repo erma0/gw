@@ -3,6 +3,7 @@
     let revision = GwSettings.revision ? GwSettings.revision() : ''
     let org = GwOrg.sanitize((GwSettings.get() || {}).org || {})
     let dirty = false
+    let editMode = ''
 
     function showError(message) {
         $('error').textContent = message || ''
@@ -98,6 +99,7 @@
             return
         }
         dirty = false
+        revision = GwSettings.revision ? GwSettings.revision() : ''
         window.close()
     }
 
@@ -111,32 +113,56 @@
             showError('切换单位配置失败')
             return
         }
+        hideProfileEdit()
         dirty = false
         showError('')
         reloadOrg()
     }
 
-    function addProfile() {
-        if (dirty && !confirm('新建单位配置会丢弃未保存的修改，继续？')) return
-        const name = prompt('单位配置名称：', '')
-        if (name === null) return
-        const created = GwSettings.createOrgProfile(name)
-        dirty = false
-        showError('')
-        reloadProfiles()
-        reloadOrg()
-        if (created) $('profileSelect').value = created.id
+    function hideProfileEdit() {
+        editMode = ''
+        $('profileEditRow').hidden = true
+        $('profileNameInput').value = ''
     }
 
-    function renameProfile() {
-        const activeId = GwSettings.getActiveOrgProfileId()
+    function beginProfileEdit(mode) {
+        if (mode === 'add' && dirty && !confirm('新建单位配置会丢弃未保存的修改，继续？')) return
+        const activeId = GwSettings.getActiveOrgProfileId ? GwSettings.getActiveOrgProfileId() : ''
         const current = (GwSettings.getOrgProfiles() || []).find(function (item) { return item.id === activeId })
-        const name = prompt('重命名单位配置：', current ? current.name : '')
-        if (name === null) return
-        if (!GwSettings.renameOrgProfile(activeId, name)) {
+        editMode = mode
+        const input = $('profileNameInput')
+        input.value = mode === 'rename' && current ? current.name : ''
+        input.placeholder = mode === 'rename' ? '新的配置名称' : '新配置名称'
+        $('profileEditRow').hidden = false
+        showError('')
+        input.focus()
+        input.select()
+    }
+
+    function commitProfileEdit() {
+        if (!editMode) return
+        const input = $('profileNameInput')
+        if (editMode === 'add') {
+            const created = GwSettings.createOrgProfile(input.value)
+            if (!created) {
+                showError('新建单位配置失败')
+                return
+            }
+            hideProfileEdit()
+            dirty = false
+            showError('')
+            reloadProfiles()
+            reloadOrg()
+            $('profileSelect').value = created.id
+            return
+        }
+        const activeId = GwSettings.getActiveOrgProfileId()
+        if (!GwSettings.renameOrgProfile(activeId, input.value)) {
             showError('名称不能为空，也不能与其他配置重名')
             return
         }
+        hideProfileEdit()
+        revision = GwSettings.revision ? GwSettings.revision() : ''
         showError('')
         reloadProfiles()
     }
@@ -153,6 +179,7 @@
             showError('删除失败')
             return
         }
+        hideProfileEdit()
         dirty = false
         showError('')
         reloadProfiles()
@@ -166,15 +193,31 @@
 
     reloadProfiles()
     fill()
-    document.addEventListener('input', function () { dirty = true; showError('') })
+    document.addEventListener('input', function (event) {
+        if (event && event.target && event.target.id === 'profileNameInput') return
+        dirty = true
+        showError('')
+    })
     document.addEventListener('change', function (event) {
-        if (event && event.target && event.target.id === 'profileSelect') return
+        if (event && event.target && (event.target.id === 'profileSelect' || event.target.id === 'profileNameInput')) return
         dirty = true
         showError('')
     })
     $('profileSelect').addEventListener('change', switchProfile)
-    $('profileAdd').addEventListener('click', addProfile)
-    $('profileRename').addEventListener('click', renameProfile)
+    $('profileAdd').addEventListener('click', function () { beginProfileEdit('add') })
+    $('profileRename').addEventListener('click', function () { beginProfileEdit('rename') })
+    $('profileEditOk').addEventListener('click', commitProfileEdit)
+    $('profileEditCancel').addEventListener('click', function () { hideProfileEdit(); showError('') })
+    $('profileNameInput').addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+            event.preventDefault()
+            commitProfileEdit()
+        } else if (event.key === 'Escape') {
+            event.preventDefault()
+            hideProfileEdit()
+            showError('')
+        }
+    })
     $('profileRemove').addEventListener('click', removeProfile)
     $('save').addEventListener('click', save)
     $('cancel').addEventListener('click', cancel)

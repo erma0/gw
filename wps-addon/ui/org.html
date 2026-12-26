@@ -4,6 +4,10 @@
     <meta charset="utf-8">
     <title>单位信息</title>
     <link rel="stylesheet" href="base.css">
+    <style>
+        #profileEditRow { gap: 8px; margin-top: 8px; }
+        #profileEditRow input { flex: 1; min-width: 140px; }
+    </style>
 </head>
 <body>
     <div class="app">
@@ -20,6 +24,11 @@
                         <button id="profileAdd" type="button" class="ghost" title="复制当前配置新建一套单位配置">新建</button>
                         <button id="profileRename" type="button" class="ghost" title="重命名当前单位配置">重命名</button>
                         <button id="profileRemove" type="button" class="ghost" title="删除当前单位配置（至少保留一套）">删除</button>
+                    </div>
+                    <div id="profileEditRow" class="check-row" hidden>
+                        <input id="profileNameInput" type="text" maxlength="40" placeholder="单位配置名称" aria-label="单位配置名称">
+                        <button id="profileEditOk" type="button" class="ghost small">确定</button>
+                        <button id="profileEditCancel" type="button" class="ghost small">取消</button>
                     </div>
                     <div class="form-grid single">
                         <label class="field"><span class="field-label">机关全称</span><input id="name" maxlength="80" title="用于红头与识别；为空时红头保留原占位文字"></label>
