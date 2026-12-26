@@ -1545,7 +1545,8 @@
     function safeCount(doc, name) {
         try {
             const value = doc && doc[name]
-            return value && typeof value.Count === 'number' ? value.Count : 0
+            const count = value && value.Count
+            return typeof count === 'number' ? count : 0
         } catch (e) {
             return 0
         }
@@ -1553,6 +1554,7 @@
 
     function comStructureSnapshot(doc) {
         return {
+            source: 'com',
             comments: safeCount(doc, 'Comments'),
             revisions: safeCount(doc, 'Revisions'),
             fields: safeCount(doc, 'Fields'),
@@ -1567,6 +1569,7 @@
 
     function structureCountsFromNode(node) {
         const counts = {
+            source: 'xml', pict: 0, vmlShapes: 0, vmlImages: 0, objects: 0, formatChanges: 0,
             comments: 0, revisions: 0, fields: 0, inlineShapes: 0, shapes: 0,
             tables: 0, bookmarks: 0, hyperlinks: 0, sections: 0
         }
@@ -1575,6 +1578,13 @@
             const name = localName(all[i])
             if (name === 'commentReference') counts.comments++
             else if (name === 'ins' || name === 'del' || name === 'moveFrom' || name === 'moveTo') counts.revisions++
+            else if (/^(?:rPr|pPr|sectPr|tblPr|tblPrEx|tblGrid|trPr|tcPr|numbering)Change$/.test(name) ||
+                /^(?:cellIns|cellDel|cellMerge)$/.test(name)) counts.formatChanges++
+            else if (name === 'pict') counts.pict++
+            else if (name === 'object') counts.objects++
+            else if (name === 'imagedata') counts.vmlImages++
+            else if (all[i].namespaceURI === 'urn:schemas-microsoft-com:vml' &&
+                /^(?:shape|group|rect|roundrect|line|oval|arc|curve|polyline|image)$/.test(name)) counts.vmlShapes++
             else if (name === 'fldSimple') counts.fields++
             else if (name === 'fldChar') {
                 if (attr(all[i], 'fldCharType') === 'begin') counts.fields++
@@ -1591,8 +1601,8 @@
 
     // 结构快照：大文档上逐个取 9 个 COM 集合的 Count 每次要上百毫秒（写回前后合计 2~4 秒），
     // 直接从 WordOpenXML 文本里数结构标记只需几十毫秒（实测写完再读一次 17~236ms）。
-    // 前后用同一口径比较；拿不到 WordOpenXML（超大文档、老版本）时仍走 COM 计数。
-    function structureSnapshot(doc) {
+    // 仅写入前允许改用 COM。写入后和撤销后必须沿用基线来源，避免比较两种不同口径的计数。
+    function xmlStructureSnapshot(doc) {
         try {
             const raw = String((doc && doc.Content && doc.Content.WordOpenXML) || '')
             if (raw) {
@@ -1604,17 +1614,36 @@
                     const part = findPackagePart(parsed)
                     if (part) node = elementChildren(directChild(part, 'xmlData'))[0] || null
                 }
-                if (node) return structureCountsFromNode(node)
+                if (node && localName(node) === 'document' && directChild(node, 'body')) {
+                    return structureCountsFromNode(node)
+                }
             }
         } catch (e) { }
-        return comStructureSnapshot(doc)
+        return null
+    }
+
+    function structureSnapshot(doc, baseline) {
+        if (baseline && baseline.source === 'com') return comStructureSnapshot(doc)
+        // 宿主刚完成写入时可能暂时读不到 XML，只重试一次，持续失败按校验失败处理。
+        let snapshot = xmlStructureSnapshot(doc)
+        if (!snapshot && baseline) snapshot = xmlStructureSnapshot(doc)
+        if (!snapshot) return baseline ? null : comStructureSnapshot(doc)
+        // 对旧式图形和格式修订补查相关集合，普通文档不做额外 COM 调用。
+        const reference = baseline || snapshot
+        if (reference.pict || reference.vmlShapes || reference.objects) {
+            snapshot.hostShapes = safeCount(doc, 'Shapes')
+            snapshot.hostInlineShapes = safeCount(doc, 'InlineShapes')
+        }
+        if (reference.formatChanges) snapshot.hostRevisions = safeCount(doc, 'Revisions')
+        return snapshot
     }
 
     function sameStructure(before, after, allowRevisionGrowth) {
-        const keys = ['comments', 'revisions', 'fields', 'inlineShapes', 'shapes', 'tables', 'bookmarks', 'hyperlinks', 'sections']
+        if (!before || !after || before.source !== after.source) return false
+        const keys = Object.keys(before)
         for (let i = 0; i < keys.length; i++) {
-            if (keys[i] === 'revisions' && allowRevisionGrowth) {
-                if (after.revisions < before.revisions) return false
+            if (allowRevisionGrowth && ['revisions', 'formatChanges', 'hostRevisions'].indexOf(keys[i]) >= 0) {
+                if (after[keys[i]] < before[keys[i]]) return false
                 continue
             }
             if (before[keys[i]] !== after[keys[i]]) return false
@@ -1656,7 +1685,7 @@
             try {
                 const count = Number(doc.Paragraphs.Count) || 0
                 const text = normalizeText(doc.Content.Text)
-                const structure = structureSnapshot(doc)
+                const structure = structureSnapshot(doc, beforeStructure)
                 if (count !== beforeCount || text !== beforeComText ||
                     !sameStructure(beforeStructure, structure, false)) return false
                 if (formatBefore && !sameFormat(formatBefore, captureFormatSample(doc, formatSample))) return false
@@ -1695,7 +1724,7 @@
     }
 
     // 格式抽样是保护性自检，每个属性读一次都要跨 WPS 桥（几十到上百毫秒），
-    // 只取字体名/中文字体/字号 + 对齐/首行缩进/大纲级别这几个关键字段；
+    // 文字清理也要保护加粗、斜体及段前后间距，复用每个样本的字体和段落格式对象。
     // 超长文档上抽样封顶 3 段（首/中/尾），避免检查比写回本身还慢。
     const FORMAT_SAMPLE_BIG_DOC = 800
     function captureFormatSample(doc, count) {
@@ -1713,15 +1742,17 @@
         for (let i = 0; i < indexes.length; i++) {
             let paragraph = null
             try { paragraph = doc.Paragraphs.Item(indexes[i]) } catch (e) { paragraph = null }
-            const range = paragraph && paragraph.Range ? paragraph.Range : null
+            const range = paragraph && paragraph.Range
             const font = range ? range.Font : null
             const format = (paragraph && (paragraph.Format || (range && range.ParagraphFormat))) || null
             sample.push({
                 index: indexes[i],
-                font: [safeValue(font, 'Name'), safeValue(font, 'NameFarEast'), safeValue(font, 'Size')],
+                font: [safeValue(font, 'Name'), safeValue(font, 'NameFarEast'), safeValue(font, 'Size'),
+                    safeValue(font, 'Bold'), safeValue(font, 'Italic')],
                 paragraph: [
                     safeValue(format, 'Alignment'), safeValue(format, 'FirstLineIndent'),
-                    safeValue(paragraph, 'OutlineLevel') || safeValue(format, 'OutlineLevel')
+                    safeValue(paragraph, 'OutlineLevel') || safeValue(format, 'OutlineLevel'),
+                    safeValue(format, 'SpaceBefore'), safeValue(format, 'SpaceAfter')
                 ]
             })
         }
@@ -1845,8 +1876,9 @@
                 if (api.perfLog) api.perfLog('XML写回文本按段落匹配', 0, 'tables=' + beforeStructure.tables)
             }
             const snapshotAfterStart = Date.now()
-            const afterStructure = structureSnapshot(doc)
+            const afterStructure = structureSnapshot(doc, beforeStructure)
             const snapshotAfterMs = Date.now() - snapshotAfterStart
+            if (!afterStructure) fail('XML 写回后无法读取结构快照')
             if (!sameStructure(beforeStructure, afterStructure, opts.allowTrackChanges === true)) {
                 fail('XML 写回后结构校验不一致',
                     'before=' + JSON.stringify(beforeStructure) + ' after=' + JSON.stringify(afterStructure))

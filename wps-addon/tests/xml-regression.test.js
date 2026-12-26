@@ -650,6 +650,7 @@ function makeDoc(raw, options) {
             Text: settings.text || '',
             InsertXML(xml) {
                 settings.inserts = (settings.inserts || 0) + 1
+                this.WordOpenXML = xml
                 if (settings.insert) settings.insert(doc)
             }
         },
@@ -819,6 +820,71 @@ test('写回：嵌套表格按行末段落逐层计数，与外层表格不重�
         '内层每行、外层行末各占一个占位，空段落不被当成行末')
 })
 
+function writeFixture(doc) {
+    const sandbox = createSandbox({ DOMParser, XMLSerializer, GwApi: { getDocument() { return doc } } })
+    loadScript(sandbox, 'js/text.js')
+    loadScript(sandbox, 'js/docxml.js')
+    const xml = sandbox.GwDocXml
+    const session = xml.open()
+    return options => xml.write(session, undefined, options)
+}
+
+test('写回：模拟宿主丢失旧式图形、对象或格式修订，文本相同仍须撤销', () => {
+    for (const [markup, lost] of [
+        ['<w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape><v:imagedata/></v:shape></w:pict>', '<v:imagedata/>'],
+        ['<w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape/></w:pict>', '<v:shape/>'],
+        ['<w:object/>', '<w:object/>'],
+        ['<w:rPr><w:rPrChange w:id="2"><w:rPr/></w:rPrChange></w:rPr>', '<w:rPrChange w:id="2"><w:rPr/></w:rPrChange>']
+    ]) {
+        const raw = documentXml('<w:p><w:r>' + markup + '<w:t>正文</w:t></w:r></w:p>')
+        const doc = makeDoc(raw, { text: '正文\r', insert(doc) { doc.Content.WordOpenXML = raw.replace(lost, '') } })
+        let undone = false
+        doc.Undo = function () { undone = true; doc.Content.WordOpenXML = raw }
+        assert.throws(() => writeFixture(doc)({ allowTrackChanges: true }), /结构校验不一致/)
+        assert.equal(undone, true, lost)
+    }
+})
+
+test('写回：基线决定统计来源，写后 XML 短暂不可读时重试，持续不可读时禁止静默通过', () => {
+    const raw = documentXml(p('正文'))
+    for (const mode of ['com', 'retry', 'failed']) {
+        let reads = 0
+        let undone = 0
+        const doc = makeDoc(raw, { text: '正文\r' })
+        Object.defineProperty(doc.Content, 'WordOpenXML', {
+            get() {
+                reads++
+                if ((mode === 'com' && reads === 2) || (mode === 'retry' && reads === 3) ||
+                    (mode === 'failed' && reads >= 3 && !undone)) throw Error('暂不可读')
+                return raw
+            },
+            set() {}
+        })
+        doc.Undo = function () { undone++ }
+        const write = writeFixture(doc)
+        if (mode === 'failed') {
+            assert.throws(() => write(), /无法读取结构快照/)
+            assert.equal(undone, 1)
+        } else {
+            assert.equal(write().structure.source, mode === 'com' ? 'com' : 'xml')
+            assert.equal(undone, 0)
+        }
+    }
+})
+
+test('写回：文字清理抽样保护粗斜体和段间距', () => {
+    for (const key of ['Bold', 'Italic', 'SpaceBefore', 'SpaceAfter']) {
+        const props = { [key]: 0 }
+        const doc = makeDoc(documentXml(p('正文')), {
+            paragraphs: [{ Range: { Font: props }, Format: props }],
+            insert() { props[key] = 1 }
+        })
+        doc.Undo = function () { props[key] = 0 }
+        assert.throws(() => writeFixture(doc)({ formatSample: 5 }), /格式抽样不一致/)
+        assert.equal(props[key], 0)
+    }
+})
+
 test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
     const raw = documentXml(p('正文'))
     const font = { Name: '仿宋', NameFarEast: '仿宋', Size: 16, Bold: 0, Italic: 0 }
@@ -879,8 +945,8 @@ test('格式抽样：普通文档 5 段，超过 800 段的大文档封顶首/�
 
     const small = sandbox.GwDocXml.captureFormatSample(makeDoc(20), 5)
     assert.equal(small.length, 5, '普通文档仍抽 5 段')
-    assert.deepEqual(Array.from(small[0].font), ['仿宋', '仿宋', 16])
-    assert.deepEqual(Array.from(small[0].paragraph), [3, 2, 10])
+    assert.deepEqual(Array.from(small[0].font), ['仿宋', '仿宋', 16, 0, 0])
+    assert.deepEqual(Array.from(small[0].paragraph), [3, 2, 10, 0, 0])
 
     const big = sandbox.GwDocXml.captureFormatSample(makeDoc(1000), 5)
     assert.deepEqual(Array.from(big, function (item) { return item.index }), [1, 501, 1000])
@@ -1369,6 +1435,7 @@ test('附件排版：XML 快路径自动补分页与标题前空行', async () =
             Text: initialLines.join('\n'),
             InsertXML(xml) {
                 inserted = xml
+                doc.Content.WordOpenXML = xml
                 doc.Content.Text = afterLines.join('\n')
                 doc.Paragraphs.Count = afterLines.length
             }
