@@ -49,6 +49,7 @@
         } else if (mode === 'unprotect') {
             if (!isProtected(doc)) throw new Error('文档未受保护')
             doc.Unprotect(value)
+            if (isProtected(doc)) throw new Error('密码不正确，无法取消文档保护')
             message = '已取消文档保护'
         } else if (mode === 'open' || mode === 'write') {
             checkPath(mode)
