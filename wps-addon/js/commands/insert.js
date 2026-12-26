@@ -119,10 +119,13 @@
     function insertIntervalLine() {
         api.withBulk('插入间隔线', function () {
             // 原版直接给当前段落加 2.25pt 红色底边线，不新增段落
-            const border = api.getSelection().Range.ParagraphFormat.Borders.Item(-3)
+            const borders = api.getSelection().Range.ParagraphFormat.Borders
+            const border = borders.Item(-3)
             border.LineStyle = api.ENUM.lineStyleSingle
             border.LineWidth = api.ENUM.lineWidth225pt
             border.Color = api.ENUM.colorRed
+            // 国标：红色分隔线在发文字号下 4mm；WPS 默认间距只有约 2mm
+            safe(function () { borders.DistanceFromBottom = 6 })
         })
     }
 
@@ -410,15 +413,20 @@
     const HEADER_MARK_SIZE = 20
     const HEADER_ROW_HEIGHT = 96.3         // 1926 twips
     const TEXT_COLUMN_FALLBACK = 442.2     // 取不到页面设置时按国标版心 156mm
+    const A4_PAGE_WIDTH = 595.3            // 210mm
+    const A4_PAGE_HEIGHT = 841.9           // 297mm
     const LETTER_LINE_WIDTH = 481.9        // 6120000 EMU，170mm
     const LETTER_LINE_GAP = 2.6            // 33101 EMU，粗细线间距
+    const LETTER_BOTTOM_MARGIN = 56.7      // 20mm，国标：函线下沿距下页边 20mm
+    const LETTER_TEXT_GAP = 11.34          // 4mm，国标：发文机关标志下 4mm
+    const SIMPLE_HEADER_LINE_SPACING = 42  // 36pt 红字留出下伸空间，红线约在字下 4mm
+    const SIMPLE_HEADER_BORDER_GAP = 4     // 磅，配合固定行距 42pt 约 4mm
     const BIND_LINE_LEFT = 14.2            // 180340 EMU，5mm
     const BIND_LINE_TOP = 198.45           // 2520315 EMU，70mm
     const BIND_LINE_BOTTOM = 609.42        // 7739586 EMU，215mm
     const BIND_LINE_LENGTH = 28.35         // 360000 EMU，10mm
     const REL_H_MARGIN = 0
     const REL_H_PAGE = 1
-    const REL_H_COLUMN = 2
     const REL_V_PAGE = 1
     const REL_V_PARAGRAPH = 2
     const REL_V_LINE = 3
@@ -437,6 +445,24 @@
             return width > 100 && width < 1000 ? width : TEXT_COLUMN_FALLBACK
         } catch (e) {
             return TEXT_COLUMN_FALLBACK
+        }
+    }
+
+    function pageWidthOf(selection) {
+        try {
+            const width = Number(selection.PageSetup.PageWidth)
+            return width > 100 && width < 1000 ? width : A4_PAGE_WIDTH
+        } catch (e) {
+            return A4_PAGE_WIDTH
+        }
+    }
+
+    function pageHeightOf(selection) {
+        try {
+            const height = Number(selection.PageSetup.PageHeight)
+            return height > 100 && height < 1000 ? height : A4_PAGE_HEIGHT
+        } catch (e) {
+            return A4_PAGE_HEIGHT
         }
     }
 
@@ -540,6 +566,7 @@
         border.LineStyle = api.ENUM.lineStyleSingle
         border.LineWidth = api.ENUM.lineWidth225pt
         border.Color = api.ENUM.colorRed
+        safe(function () { paragraph.Format.Borders.DistanceFromBottom = 6 })
         // 正文直接用下面那一段（插入前光标所在的原段落），不再多插一个空段：
         // 原段落有内容就原样保留，是空段才补上正文的行距。
         const nextStart = paragraph.Range.End
@@ -619,6 +646,74 @@
         })
     }
 
+    // 简洁版红头：只有居中单位名称（可带“文件”）和一条 2.25pt 红色底边线，
+    // 不生成原版版头的多行空段和发文字号。直接在当前段落之前插入一个新段，
+    // 正文段落及格式不动；红线挂在段落底边，自动跟版心等宽。
+    function estimateLineWidth(text, size) {
+        let units = 0
+        for (let i = 0; i < text.length; i++) {
+            units += text.charCodeAt(i) > 255 ? 1 : 0.55
+        }
+        return units * size
+    }
+
+    function insertSimpleRedHeader() {
+        const selection = api.getSelection()
+        const picked = takeSelectedLines(selection, 1, false)
+        const redHeader = resolveOrg('redHeader')
+        const text = picked[0] || redHeader.text || PLACEHOLDERS.redHeader
+        if (!picked[0] && !redHeader.placeholder && !previewInsert([
+            '发文机关：' + text,
+            '版式：居中红字 + 红色分隔线（无空行、无文号）'
+        ])) return
+
+        api.withBulk('插入简洁版红头', function () {
+            const doc = api.getDocument()
+            if (picked.length) selection.Delete()
+            const start = api.getSelection().Start
+            doc.Range(start, start).InsertParagraphBefore()
+            doc.Range(start, start).Select()
+
+            const active = api.getSelection()
+            active.TypeText(text)
+            const paragraph = active.Paragraphs.Item(1)
+            paragraph.Alignment = api.ENUM.alignCenter
+            paragraph.LineSpacingRule = api.ENUM.lineSpaceExactly
+            paragraph.LineSpacing = SIMPLE_HEADER_LINE_SPACING
+            paragraph.SpaceBefore = 0
+            paragraph.SpaceAfter = 0
+            safe(function () { paragraph.CharacterUnitFirstLineIndent = 0 })
+            safe(function () { paragraph.CharacterUnitLeftIndent = 0 })
+            safe(function () { paragraph.CharacterUnitRightIndent = 0 })
+            safe(function () { paragraph.FirstLineIndent = 0 })
+            safe(function () { paragraph.LeftIndent = 0 })
+            safe(function () { paragraph.RightIndent = 0 })
+
+            const titleFont = api.getSettings().fonts.title
+            const range = paragraph.Range
+            range.Font.Name = titleFont.name
+            range.Font.NameFarEast = titleFont.name
+            range.Font.Size = 36
+            range.Font.Bold = 0
+            range.Font.Color = api.ENUM.colorRed
+            const columnWidth = textColumnWidth(active)
+            if (estimateLineWidth(text, 36) > columnWidth - 4) {
+                safe(function () { range.FitTextWidth = Math.floor(columnWidth) })
+            }
+
+            const borders = paragraph.Format.Borders
+            const border = borders.Item(-3)
+            border.LineStyle = api.ENUM.lineStyleSingle
+            border.LineWidth = api.ENUM.lineWidth225pt
+            border.Color = api.ENUM.colorRed
+            safe(function () { borders.DistanceFromBottom = SIMPLE_HEADER_BORDER_GAP })
+
+            // 光标落到原正文段落，后续继续输入不会粘在红头上
+            const nextStart = paragraph.Range.End
+            if (nextStart < doc.Content.End) doc.Range(nextStart, nextStart).Select()
+        })
+    }
+
     function insertRedHeaderMulti() {
         const selection = api.getSelection()
         // 先读取选区做预览，确认后才删除原文，取消预览不能破坏选区内容。
@@ -692,6 +787,9 @@
         const selection = api.getSelection()
         const shapes = api.getDocument().Shapes
         const line = shapes.AddLine(0, 0, width, height, selection.Range)
+        // WPS 的 AddLine 会把坐标取整到整磅（170mm 存成 481pt），建完再写一次小数尺寸
+        if (width) safe(function () { line.Width = width })
+        if (height) safe(function () { line.Height = height })
         try { line.RelativeHorizontalPosition = hPos } catch (e) { }
         try { line.RelativeVerticalPosition = vPos } catch (e) { }
         try { line.Left = left } catch (e) { }
@@ -735,17 +833,10 @@
         return group
     }
 
-    // 浮动线条依附的段落：原版是样式 a5/a6/a7 的空段，单倍行距、16pt、两端对齐
+    // 浮动线条直接挂在光标所在段落上，不再新建空段或改写段落格式：
+    // 原版构建基块插入正文时也不增加段落数，插装订线/函线不应把正文顶位。
     function shapeAnchorParagraph(selection) {
-        selection.TypeText('\r')
-        const paragraph = selection.Paragraphs.Item(1)
-        paragraph.LineSpacingRule = 0
-        paragraph.Alignment = api.ENUM.alignJustify
-        paragraph.SpaceBefore = 0
-        paragraph.SpaceAfter = 0
-        safe(function () { paragraph.CharacterUnitFirstLineIndent = 0 })
-        safe(function () { paragraph.Range.Font.Size = 16 })
-        return paragraph
+        return selection.Paragraphs.Item(1)
     }
 
     function insertBindLine() {
@@ -766,26 +857,56 @@
         })
     }
 
+    function paragraphLineHeight(paragraph, fontSize) {
+        // 有下一段时用两段顶部差，能覆盖自动行距、文档网格和多行段落
+        try {
+            const next = paragraph.Next(1)
+            if (next && next.Range) {
+                const top = Number(paragraph.Range.Information(6))
+                const nextTop = Number(next.Range.Information(6))
+                if (top > 0 && nextTop > top && nextTop - top < 400) return nextTop - top
+            }
+        } catch (e) { }
+        const rule = Number(paragraph.LineSpacingRule)
+        const spacing = Number(paragraph.LineSpacing)
+        if (rule === api.ENUM.lineSpaceExactly && spacing > 0) return spacing
+        return fontSize * 1.3
+    }
+
+    // 上沿函线距“当前段落文字底部”约 4mm（国标信函：发文机关标志下 4mm）。
+    // 段落行高里含字下留白，按字号扣掉约 0.2 个字高的下沉量，避免目测偏高。
+    function topLetterLineOffset(paragraph) {
+        const fontSize = Number(paragraph.Range.Font.Size) || 16
+        const height = paragraphLineHeight(paragraph, fontSize)
+        const offset = Math.max(0, height - fontSize * 0.2 + LETTER_TEXT_GAP)
+        return Math.round(offset * 1000) / 1000
+    }
+
     function insertLetterLine(isTop) {
         const name = isTop ? '插入函线（上沿）' : '插入函线（下沿）'
         api.withBulk(name, function () {
             const selection = api.getSelection()
             if (api.hasSelection(selection)) selection.Collapse(api.ENUM.collapseEnd)
-            shapeAnchorParagraph(selection)
+            const paragraph = shapeAnchorParagraph(selection)
             const red = api.ENUM.colorRed
+            const pageWidth = pageWidthOf(selection)
+            // 国标信函：双线长 170mm、水平居中；原版按左边距 28mm 算出的 -22.65pt
+            // 在左右各 32mm 的窄版心模板上会和下沿错开 4mm。
+            const left = Math.round((pageWidth - LETTER_LINE_WIDTH) / 2 * 1000) / 1000
             const lines = []
             try {
-                // 原版：170mm 宽红线，粗 2pt、细 0.75pt，间距 2.6pt
+                // 170mm 宽红线，粗 2pt、细 0.75pt，间距 2.6pt
                 if (isTop) {
-                    // 上沿锚定栏与段落，水平 -22.65pt、垂直 94.15pt，粗线在上
-                    lines.push(addShapeLine(-22.65, 94.15, LETTER_LINE_WIDTH, 0, 2, red, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
-                    lines.push(addShapeLine(-22.65, 94.15 + LETTER_LINE_GAP, LETTER_LINE_WIDTH, 0, 0.75, red, 1, REL_H_COLUMN, REL_V_PARAGRAPH))
-                    groupShapeLines(lines)
+                    const top = topLetterLineOffset(paragraph)
+                    lines.push(addShapeLine(left, top, LETTER_LINE_WIDTH, 0, 2, red, 1, REL_H_PAGE, REL_V_PARAGRAPH))
+                    lines.push(addShapeLine(left, top + LETTER_LINE_GAP, LETTER_LINE_WIDTH, 0, 0.75, red, 1, REL_H_PAGE, REL_V_PARAGRAPH))
+                    anchorShapeGroup(groupShapeLines(lines), REL_H_PAGE, REL_V_PARAGRAPH, left, top)
                 } else {
-                    // 下沿锚定页面，水平 56.7pt、垂直 765.45pt；原版组合翻转后细线在上
-                    lines.push(addShapeLine(56.7, 765.45, LETTER_LINE_WIDTH, 0, 0.75, red, 1, REL_H_PAGE, REL_V_PAGE))
-                    lines.push(addShapeLine(56.7, 765.45 + LETTER_LINE_GAP, LETTER_LINE_WIDTH, 0, 2, red, 1, REL_H_PAGE, REL_V_PAGE))
-                    anchorShapeGroup(groupShapeLines(lines), REL_H_PAGE, REL_V_PAGE, 56.7, 765.45)
+                    // 国标：下沿距下页边 20mm；组合高度 2.6pt，按组顶算要再减掉组高
+                    const top = Math.round((pageHeightOf(selection) - LETTER_BOTTOM_MARGIN - LETTER_LINE_GAP) * 1000) / 1000
+                    lines.push(addShapeLine(left, top, LETTER_LINE_WIDTH, 0, 0.75, red, 1, REL_H_PAGE, REL_V_PAGE))
+                    lines.push(addShapeLine(left, top + LETTER_LINE_GAP, LETTER_LINE_WIDTH, 0, 2, red, 1, REL_H_PAGE, REL_V_PAGE))
+                    anchorShapeGroup(groupShapeLines(lines), REL_H_PAGE, REL_V_PAGE, left, top)
                 }
             } catch (e) {
                 deleteShapeLines(lines)
@@ -910,6 +1031,7 @@
         convertBracketsToCircled: convertBracketsToCircled,
         convertCircledToBrackets: convertCircledToBrackets,
         insertRedHeaderSingle: insertRedHeaderSingle,
+        insertSimpleRedHeader: insertSimpleRedHeader,
         insertRedHeaderMulti: insertRedHeaderMulti,
         insertTopLetterLine: insertTopLetterLine,
         insertBottomLetterLine: insertBottomLetterLine,

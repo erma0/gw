@@ -275,6 +275,7 @@ test('功能区：插入组用插入文件、公文部件、符号、页码四�
     assert.match(insert, /id="btnPdfImport"[^>]*label="插入 PDF"/)
     assert.match(insert, /id="btnExcelImport"[^>]*label="插入 Excel"/)
     assert.match(insert, /id="mnuGongwenParts"[^>]*label="公文部件"/)
+    assert.match(insert, /id="btnSimpleRedHeader"/)
     assert.match(insert, /id="btnIntervalLine"/)
     assert.match(insert, /id="btnBindLine"/)
     assert.match(insert, /id="mnuSymbols"[^>]*label="符号"/)
