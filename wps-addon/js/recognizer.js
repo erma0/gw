@@ -22,9 +22,10 @@
     // 主送机关：标题下空一行、左顶格、回行顶格，最后一个机关名称后标全角冒号。
     // 形如「各单位：」「各市、县人民政府，市直各部门：」，整段没有句号，冒号前是称谓不是句子。
     const ADDRESSEE_MAX_LENGTH = 120
-    const ADDRESSEE_WORD = /(?:各|全体|所有|有关|相关|各级|单位|部门|公司|集团|机关|政府|党委|党组|支部|委员会|中心|学校|学院|大学|医院|协会|学会|工会|团委|车间|班组|办公室|指挥部|领导小组|局|厅|部|委|办|处|科|室|所|站|队|院|校|厂|社)/
+    const ADDRESSEE_SUFFIX = /(?:单位|部门|机关|支部|党总支|党工委|协会|学会|工会|团委|车间|班组|科室|处室|企业|机构|街道|社区|开发区|管委会|工作组|委员会|分公司|分行|银行|工厂|报社)$/
+    const ADDRESSEE_REGION = /^(?:各级?|有关|相关|所有|全市各|全省各)?(?:省|自治区|直辖市|市|州|地|区|县|旗|乡|镇|村|乡镇|区县|市县|地区|盟|街道办事处)$/
     const ADDRESSEE_STOP = /^(?:现将|现就|现对|现把|现予|特此|根据|按照|依据|为了|为深|为进|为做|为切|经研究|经决定|兹|今)|如下|下述|以下/
-    const ADDRESSEE_SALUTE = /^(?:同志们|各位领导|各位来宾|各位同志|各位代表|各位嘉宾)[：:]?$/
+    const ADDRESSEE_SALUTE = /^(?:同志们|各位|尊敬的|亲爱的|全体同志|全体同事)/
     const DOC_NUMBER = /^[\u4e00-\u9fa5A-Za-z0-9×X〔〕\[\]［］()（）【】\s]{0,16}[〔\[［(（【]\s*[0-9０-９X×]{2,4}\s*[〕\]］)）】]\s*第?\s*[0-9０-９X×]{0,4}\s*号$/
     const STOP_LINE = /^(?:各|全|本|我|该|有关|相关|各级|全体|所有)(?:单位|部门|区县|市县|乡镇|街道|地区|方面|级|位|单位|同志|人员)|^(?:同志们|各位领导|各位来宾|各位同志)[：:]?$|^现将|^当前|^为了|^根据|^按照|^经研究/
     // 序号式三级标题（一是/二是…）的虚词表：第三字是虚词时不当标题
@@ -134,20 +135,32 @@
         return DATE_LINE.test(String(text == null ? '' : text).trim())
     }
 
-    function isAddresseeText(text) {
+    function isRecipient(part, options) {
+        const name = part.trim()
+        if (!name || ADDRESSEE_SALUTE.test(name) || isHeadingText(name)) return false
+        if (orgMatchesUnit(name, orgOf(options))) return true
+        if (ADDRESSEE_STOP.test(name) || /^(?:请|要求|建议|通知|报送|转发)|(?:应当|务必|负责|如下|落实|要求|请各)/.test(name)) return false
+        if (ADDRESSEE_REGION.test(name)) return true
+        if (ORG_MULTI_SUFFIX.test(name) || ADDRESSEE_SUFFIX.test(name) || endsWithCustomWord(name, options, 'orgSuffix')) return true
+        // 单字机关后缀只接在具体名称或集合称谓之后，避免“全部”“干部”等泛词。
+        return (ORG_SINGLE_SUFFIX.test(name) || /[厂社]$/.test(name)) &&
+            (name.length >= 3 || /^(?:各|省|市|区|县)/.test(name))
+    }
+
+    function isAddresseeText(text, options) {
         const value = String(text == null ? '' : text).trim()
         if (!value || value.length > ADDRESSEE_MAX_LENGTH) return false
         if (!/[：:]$/.test(value)) return false
-        const body = value.replace(/[：:]+$/, '').trim()
+        const body = value.slice(0, -1).trim()
         if (body.length < 2) return false
         if (SENTENCE_END.test(body)) return false
-        if (ADDRESSEE_STOP.test(body)) return false
-        if (ADDRESSEE_SALUTE.test(value)) return false
-        if (ORG_HAS_VERB.test(body)) return false
+        if (/[：:；;\r\n]/.test(body)) return false
         if (isTitleDateNote(value)) return false
         if (isHeadingText(body)) return false
         if (ATTACHMENT_NOTE.test(value) || ATTACHMENT_LABEL.test(value)) return false
-        return ADDRESSEE_WORD.test(body)
+        // “各市（州）、县（市、区）人民政府”中括号内的顿号不分隔主送对象。
+        const recipients = body.replace(/[（(][省市县区乡镇州旗盟村、，,\s]+[）)]/g, '')
+        return recipients.split(/[、，,]/).every(function (part) { return isRecipient(part, options) })
     }
 
     function endsHeadingScan(model) {
