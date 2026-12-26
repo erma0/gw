@@ -1551,7 +1551,7 @@
         }
     }
 
-    function structureSnapshot(doc) {
+    function comStructureSnapshot(doc) {
         return {
             comments: safeCount(doc, 'Comments'),
             revisions: safeCount(doc, 'Revisions'),
@@ -1563,6 +1563,51 @@
             hyperlinks: safeCount(doc, 'Hyperlinks'),
             sections: safeCount(doc, 'Sections')
         }
+    }
+
+    function structureCountsFromNode(node) {
+        const counts = {
+            comments: 0, revisions: 0, fields: 0, inlineShapes: 0, shapes: 0,
+            tables: 0, bookmarks: 0, hyperlinks: 0, sections: 0
+        }
+        const all = node.getElementsByTagName ? node.getElementsByTagName('*') : []
+        for (let i = 0; i < all.length; i++) {
+            const name = localName(all[i])
+            if (name === 'commentReference') counts.comments++
+            else if (name === 'ins' || name === 'del' || name === 'moveFrom' || name === 'moveTo') counts.revisions++
+            else if (name === 'fldSimple') counts.fields++
+            else if (name === 'fldChar') {
+                if (attr(all[i], 'fldCharType') === 'begin') counts.fields++
+            }
+            else if (name === 'inline') counts.inlineShapes++
+            else if (name === 'anchor') counts.shapes++
+            else if (name === 'tbl') counts.tables++
+            else if (name === 'bookmarkStart') counts.bookmarks++
+            else if (name === 'hyperlink') counts.hyperlinks++
+            else if (name === 'sectPr') counts.sections++
+        }
+        return counts
+    }
+
+    // 结构快照：大文档上逐个取 9 个 COM 集合的 Count 每次要上百毫秒（写回前后合计 2~4 秒），
+    // 直接从 WordOpenXML 文本里数结构标记只需几十毫秒（实测写完再读一次 17~236ms）。
+    // 前后用同一口径比较；拿不到 WordOpenXML（超大文档、老版本）时仍走 COM 计数。
+    function structureSnapshot(doc) {
+        try {
+            const raw = String((doc && doc.Content && doc.Content.WordOpenXML) || '')
+            if (raw) {
+                const parsed = parseXml(raw)
+                let node = null
+                if (localName(parsed.documentElement) === 'document') {
+                    node = parsed.documentElement
+                } else {
+                    const part = findPackagePart(parsed)
+                    if (part) node = elementChildren(directChild(part, 'xmlData'))[0] || null
+                }
+                if (node) return structureCountsFromNode(node)
+            }
+        } catch (e) { }
+        return comStructureSnapshot(doc)
     }
 
     function sameStructure(before, after, allowRevisionGrowth) {
@@ -1649,11 +1694,16 @@
         }
     }
 
+    // 格式抽样是保护性自检，每个属性读一次都要跨 WPS 桥（几十到上百毫秒），
+    // 只取字体名/中文字体/字号 + 对齐/首行缩进/大纲级别这几个关键字段；
+    // 超长文档上抽样封顶 3 段（首/中/尾），避免检查比写回本身还慢。
+    const FORMAT_SAMPLE_BIG_DOC = 800
     function captureFormatSample(doc, count) {
         let total = 0
         try { total = Number(doc.Paragraphs.Count) || 0 } catch (e) { return [] }
         if (!total) return []
-        const size = Math.max(1, Math.min(Number(count) || 8, total))
+        let size = Math.max(1, Math.min(Number(count) || 8, total))
+        if (total > FORMAT_SAMPLE_BIG_DOC) size = Math.min(size, 3)
         const indexes = []
         for (let i = 0; i < size; i++) {
             const index = size === 1 ? 1 : 1 + Math.round(i * (total - 1) / (size - 1))
@@ -1663,17 +1713,14 @@
         for (let i = 0; i < indexes.length; i++) {
             let paragraph = null
             try { paragraph = doc.Paragraphs.Item(indexes[i]) } catch (e) { paragraph = null }
-            const font = paragraph && paragraph.Range ? paragraph.Range.Font : null
-            const format = (paragraph && (paragraph.Format || (paragraph.Range && paragraph.Range.ParagraphFormat))) || null
+            const range = paragraph && paragraph.Range ? paragraph.Range : null
+            const font = range ? range.Font : null
+            const format = (paragraph && (paragraph.Format || (range && range.ParagraphFormat))) || null
             sample.push({
                 index: indexes[i],
-                font: [
-                    safeValue(font, 'Name'), safeValue(font, 'NameFarEast'), safeValue(font, 'Size'),
-                    safeValue(font, 'Bold'), safeValue(font, 'Italic')
-                ],
+                font: [safeValue(font, 'Name'), safeValue(font, 'NameFarEast'), safeValue(font, 'Size')],
                 paragraph: [
-                    safeValue(format, 'Alignment'), safeValue(format, 'SpaceBefore'),
-                    safeValue(format, 'SpaceAfter'), safeValue(format, 'FirstLineIndent'),
+                    safeValue(format, 'Alignment'), safeValue(format, 'FirstLineIndent'),
                     safeValue(paragraph, 'OutlineLevel') || safeValue(format, 'OutlineLevel')
                 ]
             })
@@ -1690,6 +1737,10 @@
     function trailingParagraphEmpty(paragraph) {
         if (!paragraph || !paragraph.Range) return false
         const range = paragraph.Range
+        const raw = String(range.Text || '')
+        // 先看文字（一次读取）：有正文就不是空段，省下后面 5 次集合计数（大文档上每次上百毫秒）
+        if (/[\f\v]/.test(raw)) return false
+        if (raw.replace(/[\s\r\u0007\u3000]/g, '')) return false
         const counts = [
             function () { return Number(range.InlineShapes.Count) || 0 },
             function () { return Number(range.ShapeRange.Count) || 0 },
@@ -1702,10 +1753,6 @@
             try { count = counts[i]() } catch (e) { continue }
             if (count > 0) return false
         }
-        const raw = String(range.Text || '')
-        // \f 是分节符、\v 是手动换行/分页类标记，都不能当空白删掉
-        if (/[\f\v]/.test(raw)) return false
-        if (raw.replace(/[\s\r\u0007\u3000]/g, '')) return false
         try { if (range.Information(12)) return false } catch (e) { }
         return true
     }
@@ -1876,6 +1923,7 @@
         complexFieldTypes: complexFieldTypes,
         effectiveOutlineLevel: effectiveOutlineLevel,
         getStyleInfo: getStyleInfo,
+        captureFormatSample: captureFormatSample,
         paragraphAlignment: paragraphAlignment,
         paragraphFirstLineIndent: paragraphFirstLineIndent,
         paragraphFontInfo: paragraphFontInfo,

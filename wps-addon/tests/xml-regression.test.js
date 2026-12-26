@@ -859,6 +859,33 @@ test('写回：格式抽样不一致且撤销无效时抛 fatal', () => {
     assert.match(error.message, /撤销未能恢复原文档/)
 })
 
+test('格式抽样：普通文档 5 段，超过 800 段的大文档封顶首/中/尾 3 段', () => {
+    const sandbox = createSandbox({})
+    loadScript(sandbox, 'js/docxml.js')
+    function makeParagraph() {
+        return {
+            Format: { Alignment: 3, SpaceBefore: 0, SpaceAfter: 0, FirstLineIndent: 2 },
+            Range: {
+                Font: { Name: '仿宋', NameFarEast: '仿宋', Size: 16, Bold: 0, Italic: 0 }
+            },
+            OutlineLevel: 10
+        }
+    }
+    function makeDoc(total) {
+        const paragraphs = []
+        for (let i = 0; i < total; i++) paragraphs.push(makeParagraph())
+        return { Paragraphs: { Count: total, Item(index) { return paragraphs[index - 1] } } }
+    }
+
+    const small = sandbox.GwDocXml.captureFormatSample(makeDoc(20), 5)
+    assert.equal(small.length, 5, '普通文档仍抽 5 段')
+    assert.deepEqual(Array.from(small[0].font), ['仿宋', '仿宋', 16])
+    assert.deepEqual(Array.from(small[0].paragraph), [3, 2, 10])
+
+    const big = sandbox.GwDocXml.captureFormatSample(makeDoc(1000), 5)
+    assert.deepEqual(Array.from(big, function (item) { return item.index }), [1, 501, 1000])
+})
+
 test('字体替换：eastAsia 精确匹配才改，其他属性和格式变更历史不动', () => {
     const raw = documentXml(
         '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="仿宋_GB2312"/></w:rPr></w:pPr>' +
