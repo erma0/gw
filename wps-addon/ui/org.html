@@ -5,6 +5,9 @@
     <title>单位信息</title>
     <link rel="stylesheet" href="base.css">
     <style>
+        .profile-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .profile-tools .field { flex: 1 1 180px; }
+        .profile-tools .field-label { width: auto; }
         #profileEditRow { gap: 8px; margin-top: 8px; }
         #profileEditRow input { flex: 1; min-width: 140px; }
     </style>
@@ -14,22 +17,22 @@
         <main class="content narrow">
             <section class="panel active">
                 <div class="section">
-                    <div class="section-title">发文机关</div>
-                    <div class="form-grid single">
+                    <div class="profile-tools">
                         <label class="field"><span class="field-label">单位配置</span>
                             <select id="profileSelect" title="多套单位配置可分别保存，红头、文号、版记与识别词表使用当前选中的配置"></select>
                         </label>
-                    </div>
-                    <div class="check-row">
-                        <button id="profileAdd" type="button" class="ghost" title="复制当前配置新建一套单位配置">新建</button>
-                        <button id="profileRename" type="button" class="ghost" title="重命名当前单位配置">重命名</button>
-                        <button id="profileRemove" type="button" class="ghost" title="删除当前单位配置（至少保留一套）">删除</button>
+                        <button id="profileAdd" type="button" class="ghost small" title="复制当前配置新建一套单位配置">新建</button>
+                        <button id="profileRename" type="button" class="ghost small" title="重命名当前单位配置">重命名</button>
+                        <button id="profileRemove" type="button" class="danger small" title="删除当前单位配置（至少保留一套）">删除</button>
                     </div>
                     <div id="profileEditRow" class="check-row" hidden>
                         <input id="profileNameInput" type="text" maxlength="40" placeholder="单位配置名称" aria-label="单位配置名称">
-                        <button id="profileEditOk" type="button" class="ghost small">确定</button>
+                        <button id="profileEditOk" type="button" class="primary small">确定</button>
                         <button id="profileEditCancel" type="button" class="ghost small">取消</button>
                     </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">发文机关</div>
                     <div class="form-grid single">
                         <label class="field"><span class="field-label">机关全称</span><input id="name" maxlength="80" title="用于红头与识别；为空时红头保留原占位文字"></label>
                         <label class="field"><span class="field-label">规范简称</span><input id="shortName" maxlength="80" title="全称为空时用于红头，也用于整行识别"></label>
@@ -68,19 +71,17 @@
                 </div>
                 <div class="section">
                     <div class="section-title">识别词表</div>
-                    <div class="form-grid">
+                    <div class="form-grid single">
                         <label class="field"><span class="field-label">单位后缀</span><textarea id="wordsOrgSuffix" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
                         <label class="field"><span class="field-label">职务</span><textarea id="wordsPosition" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
                         <label class="field"><span class="field-label">文种</span><textarea id="wordsDocType" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
                         <label class="field span-2"><span class="field-label">副标题自定义词</span><textarea id="wordsSubTitle" rows="2" placeholder="普通词可用顿号分隔，/正则/ 建议单独一行" title="例如 /（20\d{1,2}）年/，正则内部的逗号会保留"></textarea></label>
                     </div>
-                    <p id="error" class="error" role="alert"></p>
                 </div>
             </section>
         </main>
         <footer>
-            <span class="version"></span>
-            <div class="spacer"></div>
+            <p id="error" class="error footer-error" role="alert"></p>
             <button id="cancel" class="ghost">取消</button>
             <button id="save" class="primary">保存</button>
         </footer>
