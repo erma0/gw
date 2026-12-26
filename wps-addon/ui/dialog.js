@@ -2,7 +2,7 @@
     function bind(options) {
         const settings = options || {}
         document.addEventListener('keydown', function (event) {
-            if (event.defaultPrevented) return
+            if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
             if (event.key === 'Escape') {
                 event.preventDefault()
                 if (settings.cancel) settings.cancel()

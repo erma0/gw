@@ -76,6 +76,7 @@
     }
 
     function save() {
+        if (editMode) return
         const next = GwOrg.sanitize(collect())
         const wordError = GwOrg.validateWords(next)
         if (wordError) {
@@ -120,15 +121,16 @@
     }
 
     function hideProfileEdit() {
+        $('save').disabled = false
         editMode = ''
         $('profileEditRow').hidden = true
         $('profileNameInput').value = ''
     }
 
     function beginProfileEdit(mode) {
-        if (mode === 'add' && dirty && !confirm('新建单位配置会丢弃未保存的修改，继续？')) return
         const activeId = GwSettings.getActiveOrgProfileId ? GwSettings.getActiveOrgProfileId() : ''
         const current = (GwSettings.getOrgProfiles() || []).find(function (item) { return item.id === activeId })
+        $('save').disabled = true
         editMode = mode
         const input = $('profileNameInput')
         input.value = mode === 'rename' && current ? current.name : ''
@@ -141,8 +143,13 @@
 
     function commitProfileEdit() {
         if (!editMode) return
+        if (GwSettings.revision && GwSettings.revision() !== revision) {
+            showError('设置已在其他窗口修改，请重新打开单位信息')
+            return
+        }
         const input = $('profileNameInput')
         if (editMode === 'add') {
+            if (dirty && !confirm('新建单位配置会丢弃未保存的修改，继续？')) return
             const created = GwSettings.createOrgProfile(input.value)
             if (!created) {
                 showError('新建单位配置失败')
@@ -209,6 +216,7 @@
     $('profileEditOk').addEventListener('click', commitProfileEdit)
     $('profileEditCancel').addEventListener('click', function () { hideProfileEdit(); showError('') })
     $('profileNameInput').addEventListener('keydown', function (event) {
+        if (event.isComposing || event.keyCode === 229) return
         if (event.key === 'Enter') {
             event.preventDefault()
             commitProfileEdit()
