@@ -186,12 +186,55 @@
             encodeURIComponent(JSON.stringify(files)), '插入 PDF', 420, 190)
     }
 
+    // 有选区时只读取选区内的表格。倒序转换，避免转换后集合下标变化。
+    function tablesToText() {
+        const selection = api.getSelection()
+        if (!selection) {
+            api.notify('无法确定选区，请重新选择后再试')
+            return
+        }
+        const selectionOnly = api.hasSelection(selection) || Number(selection.End) > Number(selection.Start)
+        const scope = selectionOnly ? '选区' : '全文'
+        const tables = []
+        try {
+            const source = selectionOnly ? selection.Tables : api.getDocument().Tables
+            const count = Number(source.Count)
+            for (let i = count; i >= 1; i--) tables.push(source.Item(i))
+        } catch (e) {
+            api.showError(e, '读取' + scope + '表格失败')
+            return
+        }
+        if (!tables.length) {
+            api.notify(scope + '中没有可转换的表格')
+            return
+        }
+        if (!confirm('将把' + scope + '中的 ' + tables.length + ' 个表格整表转为文本，是否继续？')) return
+        let converted = 0
+        let failed = 0
+        api.withBulk('表格转文本', function () {
+            tables.forEach(function (table) {
+                try {
+                    if (typeof table.ConvertToText === 'function') {
+                        table.ConvertToText('\t')
+                        converted++
+                    } else {
+                        failed++
+                    }
+                } catch (e) {
+                    failed++
+                }
+            })
+        })
+        if (failed) api.notify('已转换 ' + converted + ' 个表格，' + failed + ' 个转换失败')
+    }
+
     global.GwObjects = {
         selectCurrentPage: selectCurrentPage,
         selectAllShapes: selectAllShapes,
         imagesToFloating: imagesToFloating,
         imagesToInline: imagesToInline,
         deleteShapes: deleteShapes,
-        openPdfImport: openPdfImport
+        openPdfImport: openPdfImport,
+        tablesToText: tablesToText
     }
 })(window)

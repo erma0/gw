@@ -154,6 +154,7 @@
                         <button id="clean.removePageBreaks" label="删除分页符" getImage="GetImage" onAction="OnAction" screentip="删除文档中的手动分页符" supertip="不会删除分节符。" />
                         <button id="clean.removeSectionBreaks" label="删除分节符" getImage="GetImage" onAction="OnAction" screentip="删除分节符并合并前后节" supertip="可能影响页眉页脚和页面设置。" />
                         <button id="clean.removeTableEmptyRows" label="删除表格空行" getImage="GetImage" onAction="OnAction" screentip="删除表格中的全空行" supertip="含图片的单元格不会被视为空行。" />
+                        <button id="btnTablesToText" label="表格转文本" getImage="GetImage" onAction="OnAction" screentip="将表格转为制表符分隔的文本" supertip="有选区时只转换选区涉及的整张表格，无选区时处理全文。转换前会确认范围和数量。" />
                         <menuSeparator id="sepClean3" />
                         <button id="clean.removeHyperlinks" label="删除超链接" getImage="GetImage" onAction="OnAction" screentip="删除超链接并保留文字" supertip="保留页码、目录等其他域。" />
                         <button id="clean.removeGraphics" label="删除嵌入图片" getImage="GetImage" onAction="OnAction" screentip="删除嵌入的图片和图表" supertip="不删除浮动形状。" />
@@ -185,6 +186,7 @@
                         <button id="btnDoc" label="DOC 副本" onAction="OnAction" screentip="在文档目录生成 DOC 副本" supertip="按原扩展名选择保存格式。" />
                         <button id="imagecopy.png" label="图片副本" onAction="OnAction" screentip="按页生成图片副本" supertip="格式和清晰度在常规设置中选择，默认使用 WPS 官方 PNG 接口。" />
                         <button id="btnCurrentPageImage" label="当前页图片" onAction="OnAction" screentip="导出光标所在页为 PNG" supertip="使用 WPS 原生页面导出，约 96 DPI，速度快。" />
+                        <button id="btnBatchPdf" label="批量 PDF" onAction="OnAction" screentip="批量把多个 Word 文件导出为 PDF" supertip="逐个打开所选文件，在同目录生成同名 PDF，不改变当前文档。" />
                     </menu>
                     <menu id="mnuSecurity" label="文档保护" size="large" getImage="GetImage" screentip="限制编辑与密码" supertip="设置限制编辑、打开密码和修改密码。" >
                         <button id="security.protectDocument" label="限制编辑" getImage="GetImage" onAction="OnAction" screentip="限制文档编辑" supertip="可设置密码，仅允许只读。" />
@@ -202,6 +204,7 @@
                     <separator id="sepGroup9" />
                     <menu id="mnuOptions" label="选项" size="large" getImage="GetImage" screentip="设置、朗读与项目信息" supertip="常规设置、朗读、选中当前页、检查更新、使用说明、问题反馈与项目主页。" >
                         <button id="btnGeneralSettings" label="常规设置" getImage="GetImage" onAction="OnAction" screentip="朗读、图片、红头文号与表格排版" supertip="插件通用功能设置，窗口底部显示当前版本。" />
+                        <button id="btnDiagnose" label="环境诊断" getImage="GetImage" onAction="OnAction" screentip="查看平台能力与最近失败记录" supertip="显示系统、WPS 版本、XML 快路径、FileSystem、撤销、导出、字体和链接能力，可复制报告。" />
                         <menuSeparator id="sepOptions1" />
                         <button id="btnSpeak" label="朗读" getImage="GetImage" onAction="OnAction" screentip="朗读所选文字或全文" supertip="再次点击可停止。" />
                         <button id="btnSelectPage" label="选中当前页" getImage="GetImage" onAction="OnAction" screentip="选中当前页内容" supertip="便于对整页执行格式或清理操作。" />

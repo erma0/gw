@@ -3098,3 +3098,56 @@ test('汇编侧栏：忽略遗留的本地面板 ID，不误复用其它侧栏�
     assert.equal(pluginStore.gwCompilePaneId, '2')
     assert.equal(pluginStore['gwPaneOwner:2'], 'compile')
 })
+
+test('表格转文本：非表格选区不扩到全文，有表只处理选区，成功不额外通知', () => {
+    const changes = [], messages = [], prompts = []
+    function tables(ids) {
+        return { Count: ids.length, Item: i => ({ ConvertToText: separator => changes.push([ids[i - 1], separator]) }) }
+    }
+    const selection = { Tables: tables([]) }
+    let selected = true
+    const sandbox = createSandbox({
+        confirm: text => { prompts.push(text); return true },
+        GwApi: {
+            getSelection: () => selection, hasSelection: () => selected,
+            getDocument: () => ({ Tables: tables([1, 2]) }),
+            withBulk: (name, fn) => fn(), notify: text => messages.push(text)
+        }
+    })
+    loadScript(sandbox, 'js/commands/objects.js')
+    sandbox.GwObjects.tablesToText()
+    assert.deepEqual(changes, [])
+    assert.deepEqual(prompts, [])
+    assert.match(messages[0], /选区/)
+    selection.Tables = tables([2])
+    sandbox.GwObjects.tablesToText()
+    assert.deepEqual(changes, [[2, '\t']])
+    assert.match(prompts[0], /选区/)
+    selected = false
+    sandbox.GwObjects.tablesToText()
+    assert.match(prompts[1], /全文/)
+    assert.deepEqual(changes.slice(1), [[2, '\t'], [1, '\t']])
+    assert.equal(messages.length, 1)
+})
+
+test('表格转文本：单字符选区、读取失败和取消都不能修改全文', () => {
+    const selection = { Start: 2, End: 3, Tables: { Count: 0 } }
+    const notices = []
+    const sandbox = createSandbox({
+        confirm: () => false,
+        GwApi: {
+            getSelection: () => selection, hasSelection: () => false,
+            getDocument: () => assert.fail('不应读取全文表格'),
+            withBulk: () => assert.fail('不应写入'),
+            notify: message => notices.push(message),
+            showError: (error, message) => notices.push(message)
+        }
+    })
+    loadScript(sandbox, 'js/commands/objects.js')
+    sandbox.GwObjects.tablesToText()
+    selection.Tables = { Count: 1, Item: () => ({}) }
+    sandbox.GwObjects.tablesToText()
+    selection.Tables = { Count: 1, Item() { throw new Error('不可用') } }
+    sandbox.GwObjects.tablesToText()
+    assert.deepEqual(notices, ['选区中没有可转换的表格', '读取选区表格失败'])
+})

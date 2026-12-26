@@ -376,10 +376,89 @@
         return savePdfImageCopy(base, dir, format)
     }
 
+    // 批量导出：逐个打开 Word 文件并在原目录生成同名 PDF，不改变当前文档
+    function batchDocKey(path) {
+        if (global.GwPlatform && typeof global.GwPlatform.normalizePath === 'function') {
+            return global.GwPlatform.normalizePath(path)
+        }
+        return String(path || '').replace(/\//g, '\\').toLowerCase()
+    }
+
+    // 已经打开的文档不重复打开，也不能在导出后把它关掉
+    function findOpenDocument(app, path) {
+        const key = batchDocKey(path)
+        try {
+            const docs = app.Documents
+            for (let i = 1; i <= docs.Count; i++) {
+                const item = docs.Item(i)
+                let full = ''
+                try { full = item.FullName || '' } catch (e) { full = '' }
+                if (full && batchDocKey(full) === key) return item
+            }
+        } catch (e) { }
+        return null
+    }
+
+    function batchExportPdf() {
+        const picker = global.GwInsert && typeof global.GwInsert.pickFiles === 'function'
+            ? global.GwInsert.pickFiles : null
+        if (!picker) {
+            api.showError(new Error('文件选择不可用'), '批量导出 PDF')
+            return
+        }
+        const files = picker('选择要导出 PDF 的 Word 文件', 'Word 文件', '*.docx;*.doc', { preserveOrder: true })
+        if (!files || !files.length) return
+        const app = api.getApp()
+        const jobs = []
+        files.forEach(function (file) {
+            const target = String(file).replace(/\.[^.\\/]+$/, '') + '.pdf'
+            jobs.push({ source: String(file), target: target, skipped: false })
+        })
+        const existing = jobs.filter(function (job) { return exists(job.target) })
+        if (existing.length && !confirm('有 ' + existing.length + ' 个同名 PDF 已存在，是否覆盖？')) {
+            jobs.forEach(function (job) { if (exists(job.target)) job.skipped = true })
+        }
+        return runExportTask('批量导出 PDF', async function (ctx) {
+            const report = ctx && ctx.update ? ctx.update : function () { }
+            const failed = []
+            let done = 0
+            for (let i = 0; i < jobs.length; i++) {
+                const job = jobs[i]
+                report(i, jobs.length, '正在导出 ' + (i + 1) + ' / ' + jobs.length)
+                if (job.skipped) continue
+                let opened = null
+                let owned = false
+                try {
+                    opened = findOpenDocument(app, job.source)
+                    if (!opened) {
+                        opened = app.Documents.Open(job.source, false, true)
+                        owned = true
+                    }
+                    if (!opened) throw new Error('无法打开文件')
+                    opened.ExportAsFixedFormat(job.target, api.ENUM.exportFormatPdf, false)
+                    if (!exists(job.target)) throw new Error('未能生成 PDF')
+                    done++
+                } catch (e) {
+                    failed.push({ file: job.source, message: (e && e.message) || String(e) })
+                } finally {
+                    try { if (owned && opened && typeof opened.Close === 'function') opened.Close(0) } catch (e) { }
+                }
+                await nextFrame()
+            }
+            if (failed.length) {
+                const first = failed[0]
+                throw new Error('已导出 ' + done + ' 个，失败 ' + failed.length + ' 个：' +
+                    first.file + '（' + first.message + '）')
+            }
+            return { summary: '已导出 ' + done + ' 个 PDF' }
+        }, { total: jobs.length, text: '正在准备批量导出…' })
+    }
+
     global.GwExport = {
         savePdfCopy: savePdfCopy,
         saveDocCopy: saveDocCopy,
         saveImageCopy: saveImageCopy,
-        saveCurrentPageImage: saveCurrentPageImage
+        saveCurrentPageImage: saveCurrentPageImage,
+        batchExportPdf: batchExportPdf
     }
 })(window)

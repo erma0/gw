@@ -1256,3 +1256,53 @@ progress::-webkit-progress-value {
         padding: 12px 16px;
     }
 }
+
+
+/* 诊断页：键值列表 */
+.kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.kv-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    line-height: 1.5;
+}
+
+.kv-key {
+    flex: 0 0 88px;
+    color: #6b7280;
+}
+
+.kv-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    word-break: break-all;
+}
+
+.kv-badge {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 6px;
+    border-radius: 3px;
+    font-size: 12px;
+}
+
+.kv-supported {
+    color: #1a7f37;
+    background: rgba(26, 127, 55, 0.12);
+}
+
+.kv-degraded {
+    color: #9a6700;
+    background: rgba(154, 103, 0, 0.12);
+}
+
+.kv-unavailable {
+    color: #cf222e;
+    background: rgba(207, 34, 46, 0.12);
+}

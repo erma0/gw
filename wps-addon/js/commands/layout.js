@@ -15,6 +15,10 @@
         api.showDialog('/ui/general.html' + query, '常规设置', 460, 430)
     }
 
+    function openDiagnose() {
+        api.showDialog('/ui/diagnose.html', '环境诊断', 520, 560)
+    }
+
     function openOrgSettings() {
         api.showDialog('/ui/org.html', '单位信息', 500, 580)
     }
@@ -88,6 +92,7 @@
     global.GwLayout = {
         openSettings: openSettings,
         openGeneralSettings: openGeneralSettings,
+        openDiagnose: openDiagnose,
         openOrgSettings: openOrgSettings,
         openTemplates: openTemplates,
         openReplaceSettings: openReplaceSettings,
