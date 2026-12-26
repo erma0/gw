@@ -47,10 +47,14 @@ jobs:
           cd "$GITHUB_WORKSPACE/offline"
           zip -r "$GITHUB_WORKSPACE/xkl-gongwen-wps-${GITHUB_REF_NAME}.zip" .
 
+      # UOS / 麒麟实验支持：单独 Linux 离线包，不影响 Windows 四条发布路径
+      - name: Build Linux offline package
+        run: node scripts/build-linux-package.js --out "$GITHUB_WORKSPACE/xkl-gongwen-wps-${GITHUB_REF_NAME}-linux.tar.gz"
+
       - name: Checksums
         run: |
           cd "$GITHUB_WORKSPACE"
-          sha256sum "xkl-gongwen-wps-${GITHUB_REF_NAME}.exe" "xkl-gongwen-wps-${GITHUB_REF_NAME}.zip" > SHA256SUMS.txt
+          sha256sum "xkl-gongwen-wps-${GITHUB_REF_NAME}.exe" "xkl-gongwen-wps-${GITHUB_REF_NAME}.zip" "xkl-gongwen-wps-${GITHUB_REF_NAME}-linux.tar.gz" "xkl-gongwen-wps-${GITHUB_REF_NAME}-linux.zip" > SHA256SUMS.txt
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -58,5 +62,7 @@ jobs:
           files: |
             xkl-gongwen-wps-${{ github.ref_name }}.zip
             xkl-gongwen-wps-${{ github.ref_name }}.exe
+            xkl-gongwen-wps-${{ github.ref_name }}-linux.tar.gz
+            xkl-gongwen-wps-${{ github.ref_name }}-linux.zip
             SHA256SUMS.txt
           body_path: ${{ github.workspace }}/release-body.md

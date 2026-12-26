@@ -54,6 +54,35 @@ jobs:
       - name: Verify Windows installer packaging
         run: npm run build:exe -- --offline-dir wps-addon-build/web-offline-test
 
+      # Linux 离线包给 UOS / 麒麟实验支持用，保留原有网页在线、网页离线、exe 和 zip 流程。
+      - name: Verify Linux offline package
+        run: |
+          npm run build:linux
+          version=$(node -p "require('./package.json').version")
+          work=$(mktemp -d)
+          tar -xzf "wps-addon-build/xkl-gongwen-wps-v$version-linux.tar.gz" -C "$work"
+          export WPS_JSADDONS_DIR="$work/test addons"
+          mkdir -p "$WPS_JSADDONS_DIR"
+          xml="$WPS_JSADDONS_DIR/publish.xml"
+          addon="$WPS_JSADDONS_DIR/xkl-gw-wps_$version"
+          echo '<jsplugins><jsplugin name="other"/></jsplugins>' > "$xml"
+          sh "$work/install.sh"
+          test -f "$addon/main.js" && test -f "$addon/ribbon.xml" || exit 1
+          grep -F 'name="other"' "$xml"
+          grep -F 'name="xkl-gw-wps"' "$xml"
+          cp "$xml" "$work/good.xml"
+          echo '<jsplugins><broken>' > "$xml"
+          cp "$xml" "$work/broken.xml"
+          touch "$addon/marker"
+          if sh "$work/install.sh" || sh "$work/uninstall.sh"; then exit 1; fi
+          cmp "$xml" "$work/broken.xml"
+          test -f "$addon/marker"
+          cp "$work/good.xml" "$xml"
+          sh "$work/uninstall.sh"
+          test ! -d "$addon"
+          grep -F 'name="other"' "$xml"
+          if grep -F 'name="xkl-gw-wps"' "$xml"; then exit 1; fi
+
       - name: Check installer payload
         run: |
           node -e "
