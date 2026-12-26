@@ -385,6 +385,26 @@ test('功能区：每个 getImage 控件都有对应图标文件', () => {
     assert.equal(sandbox.GetImage({ Id: 'btnNotExist' }), '')
 })
 
+test('功能区：图标颜色设置切换蓝色与黑色套件', () => {
+    let theme = 'blue'
+    const { sandbox } = loadRibbon({}, {
+        GwSettings: {
+            get() { return { general: { iconTheme: theme }, replaceRules: [] } }
+        }
+    })
+    assert.equal(sandbox.GetImage({ Id: 'btnFullFormat' }), 'images/icons/wand-sparkles.png')
+    theme = 'black'
+    assert.equal(sandbox.GetImage({ Id: 'btnFullFormat' }), 'images/icons/black/wand-sparkles.png')
+    const blackDir = path.join(ROOT, 'images/icons/black')
+    const source = fs.readFileSync(path.join(ROOT, 'js/ribbon.js'), 'utf8')
+    const body = source.match(/const IMAGE_MAP = \{([\s\S]*?)\n    \}/)[1]
+    const re = /'?([^:'\s]+)'?\s*:\s*'([^']+)'/g
+    let match
+    while ((match = re.exec(body))) {
+        assert.ok(fs.existsSync(path.join(blackDir, match[2] + '.png')), '黑色图标缺失：' + match[2])
+    }
+})
+
 test('功能区：图标映射无历史残留，图标文件无未使用', () => {
     const source = fs.readFileSync(path.join(ROOT, 'js/ribbon.js'), 'utf8')
     const body = source.match(/const IMAGE_MAP = \{([\s\S]*?)\n    \}/)[1]

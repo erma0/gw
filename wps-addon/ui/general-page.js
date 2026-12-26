@@ -55,6 +55,7 @@
         fillVoices()
         $('imageScale').value = String(general.imageScale == null ? 0 : general.imageScale)
         $('imageFormat').value = general.imageFormat === 'jpg' ? 'jpg' : 'png'
+        $('iconTheme').value = general.iconTheme === 'black' ? 'black' : 'blue'
         $('redHeaderNumber').checked = general.redHeaderNumber !== false
         $('rulesIncludeTables').checked = settings.rulesIncludeTables === true
         $('autoCheckUpdate').checked = general.autoCheckUpdate !== false
@@ -86,6 +87,7 @@
                     speakVoice: $('speakVoice').value || '',
                     imageScale: isNaN(scale) ? 0 : scale,
                     imageFormat: $('imageFormat').value === 'jpg' ? 'jpg' : 'png',
+                    iconTheme: $('iconTheme').value === 'black' ? 'black' : 'blue',
                     redHeaderNumber: $('redHeaderNumber').checked,
                     autoCheckUpdate: $('autoCheckUpdate').checked
                 },
@@ -107,7 +109,24 @@
             throw e
         }
         dirty = false
+        invalidateRibbon()
         window.close()
+    }
+
+    function invalidateRibbon() {
+        const hosts = [window, window.parent, window.opener]
+        for (let i = 0; i < hosts.length; i++) {
+            try {
+                const host = hosts[i]
+                if (host && host.GwApi && typeof host.GwApi.invalidateRibbon === 'function' &&
+                    host.GwApi.invalidateRibbon()) return
+            } catch (e) { }
+        }
+        try {
+            if (window.Application && window.Application.ribbonUI) {
+                window.Application.ribbonUI.Invalidate()
+            }
+        } catch (e) { }
     }
 
     function cancel() {

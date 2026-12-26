@@ -2,6 +2,7 @@
     const api = global.GwApi
 
     const ICON_DIR = 'images/icons/'
+    const BLACK_ICON_DIR = 'images/icons/black/'
     const DEV_ID_PREFIX = 'gwdev_'
 
     function normalizeControlId(control) {
@@ -288,9 +289,19 @@
         return true
     }
 
+    function iconDir() {
+        try {
+            const settings = global.GwSettings && typeof global.GwSettings.get === 'function'
+                ? global.GwSettings.get() : null
+            const theme = settings && settings.general && settings.general.iconTheme
+            if (theme === 'black') return BLACK_ICON_DIR
+        } catch (e) { }
+        return ICON_DIR
+    }
+
     function GetImage(control) {
         const name = IMAGE_MAP[normalizeControlId(control)]
-        return name ? ICON_DIR + name + '.png' : ''
+        return name ? iconDir() + name + '.png' : ''
     }
 
     function GetEnabled(control) {

@@ -357,10 +357,20 @@ test('设置合并：常规页保存只写自身字段，保留并发字体与�
     assert.equal(merged.general.autoCheckUpdate, false)
     assert.equal(merged.general.latinFont, '楷体')
     assert.equal(merged.general.numberFont, '楷体')
+    assert.equal(merged.general.iconTheme, 'blue')
     assert.equal(merged.proofread.applyMode, 'comment')
     assert.equal(merged.rulesIncludeTables, true)
     assert.equal(merged.templates[0].latinFont, '楷体')
     assert.equal(merged.templates[0].rulesIncludeTables, true)
+})
+
+test('图标颜色：默认蓝色，可按常规设置切换为黑色', () => {
+    const store = createStore()
+    const settings = loadSettings(null, store)
+    assert.equal(settings.get().general.iconTheme, 'blue')
+    settings.patch({ general: { iconTheme: 'black' } })
+    const loaded = loadSettings(null, store)
+    assert.equal(loaded.get().general.iconTheme, 'black')
 })
 
 test('设置合并：替换规则页保存只写规则，保留并发校对设置与模板', () => {

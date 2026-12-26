@@ -50,7 +50,8 @@
             imageFormat: 'png',
             speakRate: 1,
             speakVoice: '',
-            autoCheckUpdate: true
+            autoCheckUpdate: true,
+            iconTheme: 'blue'
         },
         // 校对是全局工具设置，不进多模板快照（与 seal、replaceRules 同类）
         proofread: {
