@@ -14,7 +14,7 @@
 
 ## 环境与命令
 
-Windows + WPS 文字，Node.js 18 以上。在 `wps-addon/` 下执行：
+主开发环境为 Windows + WPS 文字，Node.js 18 以上。在 `wps-addon/` 下执行：
 
 ```powershell
 npm install
@@ -22,15 +22,17 @@ npm run check     # node --check 全部 JS
 npm test          # 单元与回归测试
 npm run build     # 构建到 dist/
 npm run build:exe # 构建 Windows 自解压安装包
+npm run build:linux # 构建 Linux 离线包（tar.gz + zip，UOS / 麒麟实验支持）
 npm run verify    # check + test + build
 ```
 
 - 构建和单测可以在 Linux 跑；界面、字体和导出只在 Windows 版 WPS 实测过。
 - `npm run build:exe` 依赖 `dist/`，输出 `wps-addon-build/xkl-gongwen-wps-v<version>.exe`，加 `-- --offline-dir <dir>` 同时生成网页离线安装用的 7z（目录根为 `<包名>_<版本>`）和 `offline.json`。安装器复制加载项到 `%APPDATA%\kingsoft\wps\jsaddons`，合并 `publish.xml`，只清理同名旧版本，不覆盖其他加载项。CI 的 Ubuntu runner 也会跑这一步验证打包脚本。
+- `npm run build:linux` 同样依赖 `dist/`，输出 `wps-addon-build/xkl-gongwen-wps-v<version>-linux.tar.gz` 和同名 `.zip`，包含 `xkl-gw-wps_<version>/`、`install.sh`、`uninstall.sh` 和 `installer/`（脚本源在 `scripts/linux/`）。安装和卸载通过 Python 3 或 Node.js 合并登记，解析失败时保留原文件。默认装到 `~/.local/share/Kingsoft/wps/jsaddons`，可用 `WPS_JSADDONS_DIR` 覆盖。两种网页安装共用跨平台入口。Windows EXE / ZIP 与 Linux 本地包用于离线分发或网页安装失败时的备用安装。
 - 日常调试双击 `wps-addon/debug.bat` 或执行 `npm run debug`，内部调用 `scripts/debug.js`，已修正 PATH。手动调试同样用 `node scripts/debug.js`，不要直接 `npx wpsjs debug`，后者会共用正式版标识 `xkl-gw-wps` 导致和安装版争用。调试版使用独立标识 `xkl-gw-wps-dev` 和「公文助手（调试）」选项卡；启动时临时把 `package.json` 的 `name` 改成 `xkl-gw-wps-dev`，`wpsjs` 启动后自动恢复，Vite 开发服务器把 `ribbon.xml` 的控件 id 统一加 `gwdev_` 前缀，`js/ribbon.js` 的 `normalizeControlId()` 会兼容前缀。调试退出时脚本会清理 `publish.xml` 中的 `xkl-gw-wps-dev` 登记；异常关窗残留时手动删除该节点即可。
 - 正式版标识 `xkl-gw-wps` 与调试版 `xkl-gw-wps-dev` 独立登记，可以同时保留，互不覆盖。旧脚本可能留下 `name="xkl-gw-wps"` 且指向 `http://127.0.0.1:3889/` 的 `<jspluginonline>` 调试登记，会与正式版冲突：先删本地那条或卸载安装版；重装 exe 会清掉同名的旧式调试条目；网页卸载会逐条禁用所有同名生效条目。
 - WPS 个人版 12.1.0.16910 之后限制了 `oem.ini` / `jsplugins.xml`，`publish.xml` 仍有效。`wpsjs build --exe` 会整体覆盖 `publish.xml`，所以安装打包统一用 `scripts/install-exe.ps1` 做节点级合并并清理同名调试登记，改安装逻辑时保留这些行为。
-- 发布和 Pages 部署：`scripts/build-exe.js` 产出 exe；`.github/workflows/` 在 push/PR 跑校验，推送到 `main` 或 `v*` 标签都会构建并部署 Pages，更新网页安装页、在线安装资源和离线包；推送 `v*` 标签还会构建 `xkl-gongwen-wps-v<version>.exe`、zip、`SHA256SUMS.txt` 并创建 Release（站点根页面为 `wps-addon/pages/index.html`，官方 `publish.html` 留作 `/publish.html` 兜底）。Pages 构建时生成网页离线安装用的 `site/addon/xkl-gongwen-wps-v<version>.7z` 与 `offline.json`；`wpsjs publish` 只生成静态文件，需要自己托管且地址最终可访问。
+- 发布和 Pages 部署：`scripts/build-exe.js` 产出 exe；`.github/workflows/` 在 push/PR 跑校验，推送到 `main` 或 `v*` 标签都会构建并部署 Pages，更新网页安装页、在线安装资源和离线包；推送 `v*` 标签还会构建 Windows EXE / ZIP、Linux tar.gz / ZIP、`SHA256SUMS.txt` 并创建 Release（站点根页面为 `wps-addon/pages/index.html`，官方 `publish.html` 留作 `/publish.html` 兜底）。Pages 构建时生成网页离线安装用的 `site/addon/xkl-gongwen-wps-v<version>.7z` 与 `offline.json`；`wpsjs publish` 只生成静态文件，需要自己托管且地址最终可访问。
 
 ## 代码结构
 
@@ -38,15 +40,20 @@ npm run verify    # check + test + build
 
 | 路径 | 作用 |
 | --- | --- |
-| `main.js` | 按顺序加载 settings、api、update、text、docxml、rules、commands、ribbon |
+| `main.js` | 按顺序加载 settings、platform、api、update、text、paragraph、orgprofile、recognizer、formatplan、docxml、rules、compile、commands、ribbon |
 | `ribbon.xml` | 功能区声明，回调统一走 `OnAction` |
 | `js/ribbon.js` | 按钮分发、图标映射 |
 | `js/api.js` | Application / Document / Selection 封装、Undo、字体、路径、错误与提示 |
 | `js/update.js` | GitHub Release 检查、版本比较、启动静默检查和手动检查 |
-| `js/settings.js` | 唯一设置入口，localStorage；`patch()` 按字段合并保存 |
+| `js/settings.js` | 唯一设置入口，localStorage；`patch()` 按字段合并保存（可带 `revision` 与 `activeTemplateId` 守卫），写入失败保留内存副本并记录 `getLastError()` |
+| `js/platform.js` | 平台能力层 `GwPlatform`：系统识别、路径归一化、链接打开与复制降级、能力诊断、失败记录 |
+| `js/paragraph.js` | `GwParagraph`：运行期 `ParagraphRef`、`ParagraphMap` 与插入映射（不用 `w14:paraId` 作主键） |
+| `js/recognizer.js` | 纯逻辑结构化标题识别 `GwRecognizer`：前导行、多行标题、三类副标题、屏障与覆盖项 |
+| `js/formatplan.js` | `GwFormatPlan`：把识别结果翻译成段落级计划，XML/COM 共用 |
+| `js/orgprofile.js` | `GwOrg`：单位信息清洗、占位文案、文号/版记/尾页解析、匹配与词表 |
 | `js/text.js` | 公共文本判断：中文语境与歧义标点（引号字体修复与 XML 快路径共用） |
 | `js/docxml.js` | XML 快路径：直接读写 `document.xml`，带结构校验和回退 |
-| `js/rules.js` | 规则化自动排版、默认规则、附件区与落款区上下文、图片/图注识别、文件标题下自动补空行、规则编辑、汇编分段上下文（显式边界/跳过区/自动分页空行/标题编号按篇重启） |
+| `js/rules.js` | 规则化自动排版、默认规则（含副标题 `subTitle`）、附件区与落款区上下文、图片/图注识别、文件标题下自动补空行、规则编辑、汇编分段上下文（显式边界/跳过区/自动分页空行/标题编号按篇重启）；XML/COM 共享同一份识别结果 |
 | `js/compile.js` | 汇编纯逻辑 `GwCompileCore`：大纲/层级识别、旧版汇编稿与一键排版保护检测、受控目录区、XML/COM 段落元数据收集 |
 | `js/commands/*.js` | 功能模块，暴露 `GwXxx` 对象 |
 | `js/commands/compile.js` | 汇编命令层 `GwCompile`：侧栏生命周期、文件读取与合并、手动设标题、汇编排版、目录生成/刷新与收尾 |
@@ -58,7 +65,9 @@ npm run verify    # check + test + build
 | `ui/rules.*` | 排版规则编辑页 |
 | `ui/templates.*` | 多模板管理页 |
 | `ui/settings.*` | 页面与字体设置 |
-| `ui/general.*` | 常规设置：朗读、图片、红头文号、表格段落、启动更新检查 |
+| `ui/general.*` | 常规设置：朗读、图片、图标颜色、红头文号、表格段落、启动更新检查 |
+| `ui/diagnose.*` | 环境诊断：平台能力、失败记录与报告复制 |
+| `ui/org.*` | 单位信息：发文机关、文号、版记、尾页标注与识别词表 |
 | `ui/font-change.*`、`ui/font-combo.js`、`ui/font-size.js` | 指定字体替换与字号映射 |
 | `ui/clean-guide.*`、`ui/replace.*`、`ui/password.*`、`ui/seal.*` | 清理向导、自定义替换、文档保护、公章设置 |
 | `ui/pdf-import.*`、`ui/pdf-loader.js`、`ui/image-export.*` | PDF 转图片插入、图片副本与当前页导出 |
@@ -66,7 +75,7 @@ npm run verify    # check + test + build
 | `pages/index.html` | GitHub Pages 产品页与在线安装入口，构建时复制到站点根目录 |
 | `js/vendor/pdfjs/` | 离线 PDF 渲染库（PDF.js 3.11 legacy） |
 | `js/vendor/jszip.min.js` | 离线解析 `.docx` 标题的 JSZip 3.10.1，由 `ui/compile.html` 加载 |
-| `scripts/check-js.js`、`scripts/build-exe.js`、`scripts/debug.js`、`scripts/dev-ribbon.js`、`scripts/install-exe.ps1`、`scripts/install-exe.bat` | 语法检查、自解压安装包组装、调试启动与调试功能区转换、安装脚本 |
+| `scripts/check-js.js`、`scripts/build-exe.js`、`scripts/build-linux-package.js`、`scripts/debug.js`、`scripts/dev-ribbon.js`、`scripts/install-exe.ps1`、`scripts/install-exe.bat`、`scripts/linux/install.sh`、`scripts/linux/uninstall.sh`、`scripts/linux/publish.sh` | 语法检查、自解压安装包与 Linux 离线包组装、调试启动与调试功能区转换、安装脚本 |
 | `scripts/wps-api-lookup.ps1` | WPS 官方文档目录查询工具 |
 
 新增功能一般按以下顺序接入：在 `js/commands/` 实现命令并暴露 `GwXxx` → 在 `main.js` 加载模块 → 在 `ribbon.xml` 加入口并在 `js/ribbon.js` 的 `ACTIONS` 注册同名 id → 补测试并到 WPS 实机验证。
@@ -89,16 +98,20 @@ npm run verify    # check + test + build
 - 错误统一用 `GwApi.showError(err, title)`，不静默失败。操作反馈统一用 `GwApi.notify(text)` 只改标题栏，不直接写 `StatusBar`；结果直接可见的成功操作不提示，只提示无结果、隐藏区域（页眉页脚 / 页码 / 样式）、文件路径、长任务和失败/部分失败。批量任务走 `GwApi.runTask` + `ui/format-progress.html`。
 - 设置统一走 `GwSettings.get()` / `save()` / `patch()`，不新增零散 localStorage key。弹窗只 `patch()` 本页字段；涉及模板字段的保存带 `activeTemplateId`，防止写到切换后的模板。
 - 多模板把页面设置、字体、排版规则和 `rulesAutoNumber` / `rulesIncludeTables` / `attachmentAutoPageBreak` / `attachmentAutoBlankLine` 快照存在 `settings.templates`，`activeTemplateId` 指向当前模板。`GwSettings.get()` 把当前模板回填到顶层字段，`save()` 同步回当前模板；新增排版相关设置要同时写进模板字段，否则切换模板会丢。全局汇编开关放在 `settings.compile`（`appendToCurrent` / `autoPageBreak` / `autoBlankLine` / `autoToc`），不进模板快照，保存时不带 `activeTemplateId`。
-- 大纲级别约定：文件标题固定大纲 1，一至四级标题映射大纲 2–5（`RULES_VERSION=4`，规则迁移保留用户自定义值），正文为 10。`heading.js` 的升降级/自动编号与此一致；旧版汇编稿（旧映射下文件标题大纲 10、一至四级标题大纲 1–4）不会被批量改写，侧栏标为疑似旧版，主一键排版会先确认。
+- 大纲级别约定：文件标题固定大纲 1，一至四级标题映射大纲 2–5（`RULES_VERSION=6`，规则迁移保留用户自定义值），正文为 10。`heading.js` 的升降级/自动编号与此一致；旧版汇编稿（旧映射下文件标题大纲 10、一至四级标题大纲 1–4）不会被批量改写，侧栏标为疑似旧版，主一键排版会先确认。内置「副标题」（`subTitle`，大纲 10）与局部字体规则「序号式三级标题」（`title3Seq`，一是/二是链，前缀加粗）、「段首式标题」（`headingPartial`，编号开头且 26 字内出现句号、后面还有正文时前缀套对应级别标题字体）均默认启用；两条局部规则只对前缀应用区间字体，整段仍按正文段落格式，XML 结构不安全时回退 COM。
 - 校对设置统一放 `settings.proofread`，不进模板快照；`applied` 归档只在切换文档或范围重建时清空。
 - 更新检查统一走 `js/update.js`。`CURRENT_VERSION` 必须与 `package.json` 的 `version` 一致（`tests/update.test.js` 会校验）；改仓库地址同步改 `OWNER` / `REPO`。自动检查可在常规设置关闭，手动检查不受开关影响。更新提示会从 Release 正文的「更新内容」段读取摘要，Release 正文由 `scripts/release-body.js` 结合 `.github/release-template.md` 生成。
 - 更新日志放在根目录 `CHANGELOG.md`，按 `## [x.y.z] - YYYY-MM-DD` 分段。发版前补充对应版本内容并核对 `package.json`、`update.js` 和 tag；`tests/update.test.js` 会校验当前版本已有日志段落。
 - 加载项标识为 `xkl-gw-wps`，本地调试用独立标识 `xkl-gw-wps-dev`（选项卡「公文助手（调试）」），早期测试版曾用 `xkl-gw-addon`，彼此互不覆盖，安装器只清理同名 `xkl-gw-wps_*` 旧版本目录，不会动调试版。对外名称统一为「小恐龙公文排版助手 WPS 专版」，正式版选项卡用「公文助手」；README 和安装页注明基于原项目二次开发、非官方发布。
-- README 和网页安装页默认推荐「网页离线安装」，exe / zip 作为离线环境和批量分发的备用方式。网页离线安装会出现两次 WPS 确认：安装时「信任并安装」，重启后首次加载点「确定」。
+- Windows 和 Linux 共用 Pages 安装与更新入口，UOS / 麒麟在目标版本实机回归前保持实验支持。桌面浏览器根据 WPS 本地服务响应展示状态，不按系统屏蔽两种安装方式。移动设备只提供复制安装地址和下载指引，跳过本机 WPS 探测和协议唤起。
+- README、安装页与 Release 模板默认推荐「网页离线安装」，安装时「信任并安装」，重启后首次加载点「确定」。站点离线包按 `addon/offline.json` 显示版本，独立安装包按 GitHub Release 实际附件生成链接。两者独立更新，Release API 不可用时保留下载页链接。
 - 网页安装页（`pages/index.html`）同时支持离线与在线两种 WPS 加载项登记：离线安装读取 `addon/offline.json`，向 WPS 本地服务 `/deployaddons/runParams` 传 `online: "false"`、7z 地址和 `version`，由 WPS 下载到本机 `jsaddons` 后本地加载；在线安装传 `online: "true"` 和 `addon/` 目录地址（不传 `version`）。切换离线/在线模式前要先 disable 另一模式的同名条目，直接 enable 覆盖不同模式的条目会让 WPS 部署接口长时间无响应。WPS 首次加载会弹「是否信任」提示，点「取消」后会在 `authaddin.json` 留下 `enable: false` 的拒绝记录，之后不再提示，重装或重新登记也不会恢复；该状态 `/publishlist` 读不到，页面只能靠文案和常见问题给出修改 `authaddin.json` 的恢复方法。页面状态优先采用实际安装条目（`<jsplugin>` 或在线安装地址），单独存在 `http://127.0.0.1:3889/` 调试登记时显示「调试模式」。网页卸载遍历 `/publishlist` 中所有同名生效条目（含本地安装、在线安装与调试登记），按各条目原样回传 `online`、`url`、`version`、`customDomain` 逐条禁用；若调试登记无法通过服务移除，页面提示手动清理 `publish.xml` 和 `jsaddons/xkl-gw-wps_*`。WPS 本地服务 `/version` 可能返回 200 但 `/deployaddons/runParams` 返回 503（Subserver not available），页面会调用 `ksoWPSCloudSvr://start=RelayHttpServer` 拉起后重试。页面比较 `/publishlist` 返回的离线版本与 `offline.json` 版本，旧版显示「可更新（离线）」和「更新到 vX.Y.Z」，点击按最新离线包覆盖安装；在线条目没有本地版本号，只显示在线模式。页面加载先静默探测，服务不可达时尝试拉起一次 `ksoWPSCloudSvr` 协议（浏览器弹窗，用户允许后即可读到状态），随后每 2 秒轮询；安装、更新、卸载在服务不可达时也会拉起并等待就绪。Chrome / Edge 的本地网络权限（`loopback-network`，旧版为 `local-network-access`）被拒时页面给出改权限指引、不拉起协议，权限待决时等用户允许后再按需拉起。「重新检测」只重新读取状态、不拉起 WPS，仅在服务已连上但上次操作失败或未确认时出现；轮询进行中的手动检测会排队执行。
 
 ### 规则排版
 
+- 主机与汇编侧栏都要在 `rules.js` 前加载 `paragraph.js`、`orgprofile.js`、`recognizer.js` 和 `formatplan.js`。XML 与 COM 构建模型时标记域和修订，识别器跳过这些段落的局部字体覆盖。内置 `recognizer`、`context` 类型不可自定义，`partial` 仅用于识别结果。
+- 单位配置由 `GwSettings` 维护 `orgProfiles` 和 `activeOrgProfileId`，`settings.org` 为当前配置。副标题正则的清洗、校验和匹配共用 `GwOrg` 的词表解析。
+- 表格转文本必须先确定操作范围。有选区时只读选区的表格，读取失败或没有表格时停止。确认时说明整表转换的范围和数量。
 - 自动排版走规则驱动：规则含 `pattern`、`matchType`、`font`、`paragraph`、`builtin` 等标记，按顺序第一条命中生效，未命中按正文规则处理。执行前检查字体是否存在，缺失时提示，不静默替换。
 - 标题同时兼容自动编号（多级列表）和手工编号；文件标题居中，一至四级标题首行缩进 2 字符。
 - 图片与图注由内置规则 `image` / `caption` 处理：仅含嵌入图片（`w:drawing` 或 VML，排除文本框）的段落居中、无缩进、单倍行距并覆盖节级固定行距，且不占文件标题位；紧跟图片且以“图+编号”开头的短段落为图注，居中、无缩进、单倍行距，字体角色 `caption`。图文混排和未紧跟图片的“图1……”按正文。XML 路径用 `isImageParagraph`，COM 路径用 `Range.InlineShapes.Count`，两条路径共用 `detectRule`。
@@ -111,9 +124,10 @@ npm run verify    # check + test + build
 ### 图标
 
 - 只用 Lucide、Tabler 官方 SVG，不手绘、不改 path，也不用 AI 生图或截图代替；无非语义对应图标时换接近的官方图标。
-- 规格固定：32×32 RGBA、透明底、主色 `#1F5FBF`（31,95,191）；24 viewBox 官方图标保持 `stroke-width="2"`（渲染到 32px 约 2.67px），不加背景、阴影、渐变。
+- 规格固定：32×32 RGBA、透明底；默认蓝色套件主色 `#1F5FBF`（31,95,191），黑色套件主色 `#1F2329`（31,35,41）；24 viewBox 官方图标保持 `stroke-width="2"`（渲染到 32px 约 2.67px），不加背景、阴影、渐变。
+- 两套图标：`images/icons/*.png`（蓝色默认）与 `images/icons/black/*.png`（黑色，文件名一一对应）；常规设置「图标颜色」切换后经 `ribbonUI.Invalidate()` 重取 `GetImage`。黑色套件由蓝色套件保留 alpha、统一替换 RGB 得到，新增蓝色图标时同步生成黑色版本。
 - 渲染在仓库外完成：从 `unpkg.com/lucide-static@latest/icons/<name>.svg` 或 `unpkg.com/@tabler/icons@latest/icons/outline/<name>.svg` 取 SVG，用 Chrome 无头模式输出 32×32 透明 PNG；关键参数 `--window-size=32,32 --force-device-scale-factor=1 --default-background-color=00000000`。仓库只提交 PNG，不放生成脚本。
-- 功能区按 16px 显示，必须缩到 16px 复核。`tests/icons.test.js` 校验 32px、透明底、颜色和实心像素下限（`alpha>200` 不少于 50），发丝线和整图半透明会失败。
+- 功能区按 16px 显示，必须缩到 16px 复核。`tests/icons.test.js` 校验 32px、透明底、两套颜色和实心像素下限（`alpha>200` 不少于 50），发丝线和整图半透明会失败。
 - 新增或改名时同步 `js/ribbon.js` 的 `IMAGE_MAP`、`ribbon.xml` 控件和 `tests/ribbon.test.js`；不允许未引用 PNG 或映射到不存在的文件，一个 PNG 可复用（如 `align-center`）。
 
 ## API 查找
@@ -161,13 +175,14 @@ npm run verify    # check + test + build
 提交前至少完成：
 
 1. `npm run verify` 通过（含 check、test、build）。开发中可单独跑 `npm test`。
-2. 改到安装器或发布流程时跑 `npm run build:exe`，解包确认 `install.ps1`、`install.bat`、`xkl-gw-wps_<version>/` 都在。
+2. 改到安装器或发布流程时跑 `npm run build:exe`，解包确认 `install.ps1`、`install.bat`、`xkl-gw-wps_<version>/` 都在。改到 Linux 发布时跑 `npm run build:linux`，确认包含 `install.sh`、`uninstall.sh`、`installer/publish.sh`、`installer/xmldom/` 和 `xkl-gw-wps_<version>/`。将 `WPS_JSADDONS_DIR` 指向临时目录试装和卸载，检查其他加载项、调试版和损坏的原登记均保留。
 3. WPS 实机加载正常：Ribbon 分组与组启动器正常，相关弹窗/侧栏能打开并读写文档，选区与全文场景各测一次，撤销可用，无控制台报错。
 4. 涉及排版识别时，用本地 `samples/测试文件.docx` 回归对比。
-5. 功能有增减时同步更新 `README.md`，必要时更新 `AGENTS.md` 和网页安装页。
+5. 更改网页安装页时，按 Pages 的子路径部署结构验证状态、切换、更新、卸载、权限被拒、元数据缺失、移动端和下载页降级。发布前在目标 WPS 客户端验证两次信任提示与重启加载。
+6. 功能有增减时同步更新 `README.md`，必要时更新 `AGENTS.md` 和网页安装页。
 
 ## 提交与发布
 
 - 提交遵循最小独立粒度：一个功能或一个修复一个 commit；信息用 conventional commit，如 `feat(wps): ...`、`fix(wps): ...`、`docs: ...`、`chore(wps): ...`。
 - 不提交 `node_modules/`、`dist/`、`wps-addon-build/`、`wps-addon-publish/`、`.cache/`、`samples/`、`legacy/`。
-- 发布：确认 `wps-addon/package.json`、`wps-addon/package-lock.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`），并在根目录 `CHANGELOG.md` 写好对应版本段落和日期 → 本地跑 `npm run verify` 和 `npm run build:exe` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 exe、自包含 zip、`SHA256SUMS.txt`，用 `scripts/release-body.js` 把该版本更新日志拼进 Release 正文并创建 GitHub Release；Pages workflow 同时更新网页安装页。
+- 发布：确认 `wps-addon/package.json`、`wps-addon/package-lock.json` 的 `version` 与 `js/update.js` 的 `CURRENT_VERSION` 和 tag 一致（如 `1.0.0` ↔ `v1.0.0`），并在根目录 `CHANGELOG.md` 写好对应版本段落和日期 → 本地跑 `npm run verify`、`npm run build:exe` 和 `npm run build:linux` → 提交推送 `main` → 打 tag 并推送 `git push origin v1.0.0`。Release workflow 会重新校验并构建 Windows EXE / ZIP、Linux tar.gz / ZIP、`SHA256SUMS.txt`，用 `scripts/release-body.js` 把该版本更新日志拼进 Release 正文并创建 GitHub Release；Pages workflow 同时更新网页安装页。
