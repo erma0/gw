@@ -332,6 +332,20 @@ test('校对：应用后段落文本变化时 applied 按 afterText 保留并随
     assert.equal(result.issues.some(function (item) { return item.status === 'open' && item.original === '其它' }), false, '不应把已修正段落重新算成待处理')
 })
 
+test('校对：重复原文不抢占已修正段落，同一段不能归档两组修正', () => {
+    const proof = loadProof()
+    const before = [1, 2].map(n => textParagraph(n, '其它事项。'))
+    const issues = [1, 2].map(para => ({
+        id: 'fixed-' + para, para, status: 'applied', afterText: '其他事项。'
+    }))
+    const after = [textParagraph(1, '其它事项。'), textParagraph(2, '其他事项。')]
+    const result = proof.reconcile({ paragraphs: before, issues }, after, {}, {})
+    const kept = result.issues.filter(item => item.status === 'applied')
+    assert.equal(kept.length, 1)
+    assert.equal(kept[0].id, 'fixed-2')
+    assert.equal(kept[0].para, 2)
+})
+
 test('校对：应用后段落又被修改时 applied 不再指向已变化的段落', () => {
     const proof = loadProof()
     const config = { base: { typo: true, punct: true, format: true, spacing: false } }

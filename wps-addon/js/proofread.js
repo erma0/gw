@@ -873,25 +873,27 @@
             }
         }
 
-        // 应用修正会改变段落文本：旧哈希映射不到时，按应用后的段落文本（afterText）重新定位
-        for (let i = 0; i < appliedOrder.length; i++) {
-            const group = appliedOrder[i]
-            let target = oldParaToNew[group.oldPara]
-            if (target == null && group.afterText) {
-                const targetHash = hashText(group.afterText)
-                let fallback = null
-                for (let j = 0; j < paragraphs.length; j++) {
-                    const p = paragraphs[j]
-                    if (p.hash !== targetHash) continue
-                    if (p.para === group.oldPara) {
-                        target = p.para
-                        break
-                    }
-                    if (fallback == null && !appliedClaimed[p.para]) fallback = p.para
-                }
-                if (target == null) target = fallback
+        // 优先保留原位的修正结果，避免移位记录抢占另一段的撤回位置。
+        for (const group of appliedOrder) {
+            const current = paraByIndex[group.oldPara]
+            if (group.afterText && current && current.text === group.afterText) {
+                group.target = group.oldPara
+                appliedClaimed[group.target] = true
             }
-            if (target == null) continue
+        }
+        for (const group of appliedOrder) {
+            let target = group.target
+            if (target == null) {
+                target = oldParaToNew[group.oldPara]
+                if (group.afterText && (target == null || paraByIndex[target].text !== group.afterText)) {
+                    // 原文可能在其他段重复，仅从尚未配对的段落中查找修正后的文本。
+                    const candidates = pending[hashText(group.afterText)] || []
+                    target = candidates.find(function (para) {
+                        return !appliedClaimed[para] && paraByIndex[para].text === group.afterText
+                    })
+                }
+                if (target == null || appliedClaimed[target]) continue
+            }
             appliedClaimed[target] = true
             for (let k = 0; k < group.issues.length; k++) {
                 applied.push(Object.assign({}, group.issues[k], { para: target }))
