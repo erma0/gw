@@ -1736,6 +1736,7 @@ test('创建样式：每个样式只取一次 Font / ParagraphFormat 对象，�
         rules: [], rulesVersion: 1
     }
     const counters = { font: 0, pf: 0 }
+    const failures = []
     const styles = {}
     function makeStyle() {
         const font = { NameFarEast: '宋体', Size: 10, Bold: 0, Italic: 0, NameAscii: '宋体', NameOther: '宋体' }
@@ -1770,6 +1771,7 @@ test('创建样式：每个样式只取一次 Font / ParagraphFormat 对象，�
             getDocument() { return doc },
             getSettings() { return settings },
             getApp() { return { TaskPanes: { Item() { return null } }, ShowStylePreviews: false } },
+            showError(error, title) { failures.push(title + error.message) },
             notify() { },
             withBulk(name, action) { return action() }
         }
@@ -1785,4 +1787,20 @@ test('创建样式：每个样式只取一次 Font / ParagraphFormat 对象，�
     // 第二遍走检查：每个样式仍只取一次对象
     assert.equal(counters.font, 7)
     assert.equal(counters.pf, 7)
+    const names = Object.keys(styles)
+    const last = styles[names[6]].Font
+    last.Size = 8
+    counters.font = counters.pf = 0
+    sandbox.GwRules.createDocumentStyles()
+    assert.equal(last.Size, 16)
+    assert.deepEqual(counters, { font: 7, pf: 7 })
+    assert.deepEqual(failures, [])
+    Object.defineProperty(styles[names[0]], 'Font', { get() { throw Error('字体读取失败') } })
+    Object.defineProperty(styles[names[1]], 'ParagraphFormat', { get() { throw Error('段落读取失败') } })
+    last.Size = 8
+    sandbox.GwRules.createDocumentStyles()
+    assert.equal(last.Size, 16, '后面的样式仍能修复')
+    assert.equal(failures.length, 1)
+    assert.match(failures[0], /校正 1 个.*失败 2 个/)
+    for (const key of [names[0], names[1], '字体读取失败', '段落读取失败']) assert.ok(failures[0].includes(key))
 })

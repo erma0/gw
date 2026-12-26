@@ -900,10 +900,9 @@
         }
     }
 
-    function setStyleFont(style, font, general) {
+    function setStyleFont(item, font, general) {
         if (!font) return
-        // style.Font 每次访问都要过一次 COM 桥（大文档上一两百毫秒），取一次对象反复用
-        const stFont = style.Font
+        const stFont = item.font
         stFont.NameFarEast = font.name
         general = general || {}
         if (general.latinFont) {
@@ -913,7 +912,7 @@
         stFont.Size = font.size
         stFont.Bold = font.bold ? 1 : 0
         stFont.Italic = font.italic ? 1 : 0
-        try { style.BaseStyle = -1 } catch (e) { }
+        try { item.style.BaseStyle = -1 } catch (e) { }
     }
 
     function normalizeBool(value) {
@@ -967,11 +966,11 @@
         }
     }
 
-    function inspectStyle(style, spec, general) {
+    function inspectStyle(item, spec, general) {
         const issues = []
         const font = spec.font
         if (font) {
-            const stFont = style.Font
+            const stFont = item.font
             if (font.name) {
                 try { if (stFont.NameFarEast !== font.name) issues.push('字体') } catch (e) { }
             }
@@ -990,7 +989,7 @@
         }
 
         const p = spec.paragraph || {}
-        const pf = style.ParagraphFormat
+        const pf = item.format
         if (p.alignment !== undefined) {
             try { if (pf.Alignment !== p.alignment) issues.push('对齐') } catch (e) { }
         }
@@ -1010,7 +1009,7 @@
             try { if (pf.SpaceAfter !== p.spaceAfter) issues.push('段后') } catch (e) { }
         }
         if (spec.heading) {
-            if (!styleHasNumbering(style)) issues.push('编号')
+            if (!styleHasNumbering(item.style)) issues.push('编号')
         }
         return issues
     }
@@ -1026,27 +1025,28 @@
         level.TextPosition = 0
         level.NumberPosition = 0
         if (font) {
-            level.Font.Name = font.name
-            level.Font.NameFarEast = font.name
-            level.Font.Size = font.size
-            level.Font.Bold = font.bold ? 1 : 0
-            level.Font.Italic = font.italic ? 1 : 0
+            const numberFont = level.Font
+            numberFont.Name = font.name
+            numberFont.NameFarEast = font.name
+            numberFont.Size = font.size
+            numberFont.Bold = font.bold ? 1 : 0
+            numberFont.Italic = font.italic ? 1 : 0
         }
         style.LinkToListTemplate(template)
         return true
     }
 
-    function applyStyleSpec(doc, style, spec, general) {
-        setStyleFont(style, spec.font, general)
+    function applyStyleSpec(doc, item, spec, general) {
+        setStyleFont(item, spec.font, general)
         const p = spec.paragraph || {}
-        const pf = style.ParagraphFormat
-        if (p.alignment !== undefined) { try { pf.Alignment = p.alignment } catch (e) { } }
-        if (p.firstLineIndent !== undefined) { try { pf.CharacterUnitFirstLineIndent = p.firstLineIndent } catch (e) { } }
-        if (p.leftIndent !== undefined) { try { pf.CharacterUnitLeftIndent = p.leftIndent } catch (e) { } }
-        if (p.outlineLevel !== undefined) { try { pf.OutlineLevel = p.outlineLevel } catch (e) { } }
-        if (p.spaceBefore !== undefined) { try { pf.SpaceBefore = p.spaceBefore } catch (e) { } }
-        if (p.spaceAfter !== undefined) { try { pf.SpaceAfter = p.spaceAfter } catch (e) { } }
-        ensureHeadingNumbering(doc, style, spec, spec.font)
+        const pf = item.format
+        if (p.alignment !== undefined) pf.Alignment = p.alignment
+        if (p.firstLineIndent !== undefined) pf.CharacterUnitFirstLineIndent = p.firstLineIndent
+        if (p.leftIndent !== undefined) pf.CharacterUnitLeftIndent = p.leftIndent
+        if (p.outlineLevel !== undefined) pf.OutlineLevel = p.outlineLevel
+        if (p.spaceBefore !== undefined) pf.SpaceBefore = p.spaceBefore
+        if (p.spaceAfter !== undefined) pf.SpaceAfter = p.spaceAfter
+        ensureHeadingNumbering(doc, item.style, spec, spec.font)
     }
 
     function ensureDocumentStyles() {
@@ -1055,20 +1055,25 @@
         const fonts = settings.fonts
         const general = settings.general || {}
         const specs = styleSpecs(fonts)
-        const result = { created: 0, repaired: 0, checked: specs.length, changed: false }
+        const result = { created: 0, repaired: 0, failures: [] }
 
         specs.forEach(function (spec) {
-            const item = getOrCreateStyle(doc, spec.name)
-            const issues = item.created ? ['新建'] : inspectStyle(item.style, spec, general)
-            if (item.created) result.created++
-            if (issues.length) {
-                applyStyleSpec(doc, item.style, spec, general)
-                if (!item.created) result.repaired++
-                result.changed = true
+            try {
+                const item = getOrCreateStyle(doc, spec.name)
+                // 同一个样式的检查和修复共享 COM 对象，单项失败不打断其余样式。
+                item.font = spec.font && item.style.Font
+                item.format = item.style.ParagraphFormat
+                if ((spec.font && !item.font) || !item.format) throw new Error('无法读取字体或段落格式')
+                if (!item.created && !inspectStyle(item, spec, general).length) return
+                applyStyleSpec(doc, item, spec, general)
+                if (item.created) result.created++
+                else result.repaired++
+            } catch (error) {
+                result.failures.push(spec.name + '（' + ((error && error.message) || String(error)) + '）')
             }
         })
 
-        return result.changed ? result : null
+        return result
     }
 
     function showStylePane() {
@@ -1098,8 +1103,11 @@
             result = ensureDocumentStyles()
         })
         showStylePane()
-        if (result) {
-            api.notify('已创建 ' + result.created + ' 个、校正 ' + result.repaired + ' 个公文样式')
+        const summary = '已创建 ' + result.created + ' 个、校正 ' + result.repaired + ' 个公文样式'
+        if (result.failures.length) {
+            api.showError(new Error(result.failures.join('\n')), summary + '，失败 ' + result.failures.length + ' 个')
+        } else if (result.created || result.repaired) {
+            api.notify(summary)
         }
     }
 
