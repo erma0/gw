@@ -1545,7 +1545,9 @@ test('一键排版 XML：标题下已有空段只规范不重复补，括注日�
 test('一键排版 XML：未开启文件标题下自动空行时不补空段', async () => {
     const raw = documentXml(p('关于印发安全生产责任清单的通知') + p('正文内容。'))
     const lines = ['关于印发安全生产责任清单的通知', '正文内容。']
-    const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({ titleAutoBlankLine: false }))
+    const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({
+        titleAutoBlankLine: false
+    }))
     const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
     assert.equal(result.viaXml, true)
     const output = loaded.getInserted()
@@ -1613,6 +1615,7 @@ test('一键排版 XML：已有落款空段只规范不重复补，关闭时不�
 
 function compileXmlSandbox(raw, lines, afterLines, settings) {
     let inserted = ''
+    const perfLogs = []
     const doc = {
         Content: {
             WordOpenXML: raw,
@@ -1647,7 +1650,7 @@ function compileXmlSandbox(raw, lines, afterLines, settings) {
             withUndoAsync(name, action) { return action() },
             withBulk(name, action) { action() },
             applyPageSetup() { },
-            perfLog() { },
+            perfLog(name, ms, detail) { perfLogs.push({ name: name, ms: ms, detail: detail }) },
             notify() { }
         },
         GwHeading: { applyToRange() { }, syncAutoNumberFont() { } },
@@ -1656,7 +1659,7 @@ function compileXmlSandbox(raw, lines, afterLines, settings) {
     loadScript(s, 'js/text.js')
     loadScript(s, 'js/docxml.js')
     loadScript(s, 'js/rules.js')
-    return { sandbox: s, doc, getInserted: function () { return inserted } }
+    return { sandbox: s, doc, perfLogs: perfLogs, getInserted: function () { return inserted } }
 }
 
 test('汇编 XML：篇间分页空行组合、索引修正与重复排版幂等', async () => {
@@ -1764,4 +1767,222 @@ test('汇编 XML：跳过列表段落保持原样且不触发布局', async () =
     assert.equal(paragraphs.length, 4)
     assert.doesNotMatch(paragraphs[2], /w:eastAsia=/, '取消勾选的标题不参与排版')
     assert.match(paragraphs[3], /w:eastAsia="仿宋"/, '后一篇正文仍按篇内正文排版')
+})
+
+test('一键排版 XML：结构化识别处理前导行、多行标题与副标题，保留原空段', async () => {
+    const raw = documentXml(
+        p('×应急〔2026〕5号') +
+        p('XX市应急管理局') +
+        p('关于进一步做好安全生产') +
+        p('责任清单的通知') +
+        '<w:p/>' +
+        p('（送审稿）') +
+        p('正文内容。')
+    )
+    const lines = ['×应急〔2026〕5号', 'XX市应急管理局', '关于进一步做好安全生产', '责任清单的通知', '', '（送审稿）', '正文内容。']
+    const afterLines = ['×应急〔2026〕5号', 'XX市应急管理局', '关于进一步做好安全生产', '责任清单的通知', '', '（送审稿）', '', '正文内容。']
+    const settings = titleBlankSettings({
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22 },
+            subTitle: { name: '楷体', size: 16 },
+            title1: { name: '黑体', size: 16 },
+            title2: { name: '楷体', size: 16 },
+            title3: { name: '仿宋', size: 16 },
+            title4: { name: '仿宋', size: 16 },
+            body: { name: '仿宋', size: 16 }
+        }
+    })
+    const loaded = compileXmlSandbox(raw, lines, afterLines, settings)
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = loaded.getInserted()
+    assert.equal((output.match(/<w:p\b/g) || []).length, 8, '只在副标题之后补一个空段，不删除原空段')
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 7)
+    assert.doesNotMatch(paragraphs[0], /w:eastAsia="方正小标宋简体"/, '文号前导行不被套成标题')
+    assert.doesNotMatch(paragraphs[0], /w:outlineLvl w:val="0"/)
+    assert.doesNotMatch(paragraphs[1], /w:eastAsia="方正小标宋简体"/, '机关抬头不被套成标题')
+    assert.doesNotMatch(paragraphs[1], /w:eastAsia="楷体"/, '机关抬头不被套成副标题')
+    assert.match(paragraphs[2], /w:eastAsia="方正小标宋简体"/)
+    assert.match(paragraphs[2], /w:outlineLvl w:val="0"/, '标题首行保留大纲 1')
+    assert.match(paragraphs[3], /w:eastAsia="方正小标宋简体"/, '标题续行套标题字体')
+    assert.match(paragraphs[3], /w:outlineLvl w:val="9"/, '标题续行不占大纲 1，避免汇编保护误判')
+    assert.match(paragraphs[4], /w:eastAsia="楷体"/, '副标题使用楷体')
+    assert.match(paragraphs[4], /w:jc w:val="center"/)
+    assert.match(paragraphs[4], /w:outlineLvl w:val="9"/)
+    assert.match(paragraphs[5], /w:eastAsia="仿宋"/, '副标题后补的安全空段按正文格式')
+    assert.match(paragraphs[5], /w:firstLineChars="0"/)
+    assert.match(paragraphs[6], /w:firstLineChars="200"/)
+})
+
+test('区间字体：按原始文本 offset 拆分 run 并设置字体，重复施加幂等', () => {
+    const raw = documentXml('<w:p><w:r><w:t>一是提高认识，二是狠抓落实。</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    const paragraph = xml.paragraphs(session, true)[0]
+    const font = { name: '黑体', size: 16, bold: true, italic: false }
+
+    assert.equal(xml.canApplyRangeFont(paragraph, 0, 6), true)
+    const first = xml.applyRangeFont(paragraph, 0, 6, font, 'Times New Roman')
+    assert.equal(first.reason, '')
+    assert.equal(first.split, 1)
+    assert.equal(first.applied, 1)
+    const out = xml.serialize(session)
+    assert.equal((out.match(/<w:r>/g) || []).length, 2, '拆成两个 run')
+    assert.match(out, /<w:r><w:rPr>[\s\S]*?w:eastAsia="黑体"[\s\S]*?<\/w:rPr><w:t>一是提高认识<\/w:t><\/w:r>/)
+    assert.match(out, /<w:t>，二是狠抓落实。<\/w:t>/)
+
+    const before = xml.serialize(session)
+    const second = xml.applyRangeFont(paragraph, 0, 6, font, 'Times New Roman')
+    assert.equal(second.split, 0, '边界已对齐时不重复拆分')
+    assert.equal(second.applied, 0, '格式已匹配时无变化')
+    assert.equal(xml.serialize(session), before)
+})
+
+test('区间字体：段落中间区间拆分后只改中间 run', () => {
+    const raw = documentXml('<w:p><w:r><w:t>甲乙丙丁戊</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    const paragraph = xml.paragraphs(session, true)[0]
+    const font = { name: '黑体', size: 16, bold: true, italic: false }
+    const result = xml.applyRangeFont(paragraph, 1, 3, font, 'Times New Roman')
+    assert.equal(result.reason, '')
+    assert.equal(result.split, 2)
+    assert.equal(result.applied, 1)
+    const out = xml.serialize(session)
+    const runs = out.match(/<w:r>[\s\S]*?<\/w:r>/g) || []
+    assert.equal(runs.length, 3)
+    assert.match(runs[0], /<w:t>甲<\/w:t>/)
+    assert.doesNotMatch(runs[0], /黑体/, '首段保留原格式')
+    assert.match(runs[1], /w:eastAsia="黑体"[\s\S]*?<w:t>乙丙<\/w:t>/, '中间段套区间字体')
+    assert.match(runs[2], /<w:t>丁戊<\/w:t>/)
+    assert.doesNotMatch(runs[2], /黑体/, '后段保持原格式')
+})
+
+test('区间字体：域、修订、超链接与断点区间拒绝落地', () => {
+    const field = '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:t>结果</w:t></w:r></w:p>'
+    const fieldLoaded = loadDoc(documentXml(field))
+    const fieldP = fieldLoaded.xml.paragraphs(fieldLoaded.session, true)[0]
+    assert.equal(fieldLoaded.xml.canApplyRangeFont(fieldP, 0, 1), false, '含域拒绝')
+    assert.equal(fieldLoaded.xml.applyRangeFont(fieldP, 0, 1, { name: '黑体', size: 16 }).reason, 'risky-fldChar')
+
+    const revision = '<w:p><w:ins w:id="1" w:author="a"><w:r><w:t>修订</w:t></w:r></w:ins></w:p>'
+    const revLoaded = loadDoc(documentXml(revision))
+    const revP = revLoaded.xml.paragraphs(revLoaded.session, true)[0]
+    assert.equal(revLoaded.xml.canApplyRangeFont(revP, 0, 1), false, '含修订拒绝')
+
+    const hyperlink = '<w:p><w:hyperlink w:anchor="x"><w:r><w:t>链接</w:t></w:r></w:hyperlink></w:p>'
+    const linkLoaded = loadDoc(documentXml(hyperlink))
+    const linkP = linkLoaded.xml.paragraphs(linkLoaded.session, true)[0]
+    assert.equal(linkLoaded.xml.canApplyRangeFont(linkP, 0, 1), false, '含超链接拒绝')
+
+    const tab = '<w:p><w:r><w:t>甲</w:t><w:tab/><w:t>乙</w:t></w:r></w:p>'
+    const tabLoaded = loadDoc(documentXml(tab))
+    const tabP = tabLoaded.xml.paragraphs(tabLoaded.session, true)[0]
+    assert.equal(tabLoaded.xml.canApplyRangeFont(tabP, 0, 3), false, '跨断点/复杂 run 拒绝')
+})
+
+test('一键排版 XML：段首式标题尊重模板自定义标题字体和关闭设置', async () => {
+    const lines = ['关于加强管理的通知', '一、明确责任。各单位分工落实。']
+    const raw = documentXml(lines.map(text => p(text)).join(''))
+    for (const enabled of [true, false]) {
+        const rules = [{ id: 'title1', fontRole: 'custom', font: { name: '宋体', size: 18 } }]
+        if (!enabled) rules.push({ id: 'headingPartial', enabled: false })
+        const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({ titleAutoBlankLine: false, rules }))
+        const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+        assert.equal(result.viaXml, true)
+        const para = loaded.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)[1]
+        if (enabled) {
+            assert.match(para, /w:eastAsia="宋体"[\s\S]*?<w:t>一、明确责任。<\/w:t>/)
+        } else {
+            assert.doesNotMatch(para, /w:eastAsia="宋体"/)
+            assert.match(para, /w:eastAsia="仿宋"/)
+        }
+    }
+})
+
+test('一键排版 XML：落款、附件和汇编插空后按新段号同步编号字体', async () => {
+    const lines = ['甲文件标题', '甲正文。', 'XX市人民政府办公室', '2026年12月23日',
+        '附件：清单', '附件', '清单', '乙文件标题', '总体要求']
+    const numbered = '<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>' +
+        '<w:r><w:t>总体要求</w:t></w:r></w:p>'
+    const raw = documentXml(lines.slice(0, -1).map(text => p(text)).join('') + numbered)
+    const after = lines.slice()
+    for (const i of [7, 6, 2]) after.splice(i, 0, '')
+    const loaded = compileXmlSandbox(raw, lines, after, titleBlankSettings({
+        titleAutoBlankLine: false, attachmentAutoBlankLine: true, rulesAutoNumber: true
+    }))
+    const synced = []
+    loaded.doc.Paragraphs.Item = index => ({ index, Range: { ListFormat: { ListString: '一、' } } })
+    loaded.sandbox.GwHeading.syncAutoNumberFont = (para, level) => synced.push([para.index, level])
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({
+        skipFontCheck: true, compile: { boundaries: [1, 8], autoBlankLine: true, resetAutoNumber: false }
+    })
+    assert.equal(result.viaXml, true)
+    const { xml, session } = loadDoc(loaded.getInserted())
+    assert.equal(xml.fullText(session.documentNode), after.join('\n'))
+    assert.deepEqual(synced, [[after.length, 1]])
+})
+
+test('一键排版 XML：默认启用段首式标题与一是序号式标题，只套前缀局部字体', async () => {
+    const raw = documentXml(
+        p('关于印发安全生产责任清单的通知') +
+        p('一、提高政治站位。必须认清形势，狠抓落实。') +
+        p('一是加强组织领导。各部门要高度重视。') +
+        p('二是强化督促检查。确保工作取得实效。')
+    )
+    const lines = [
+        '关于印发安全生产责任清单的通知',
+        '一、提高政治站位。必须认清形势，狠抓落实。',
+        '一是加强组织领导。各部门要高度重视。',
+        '二是强化督促检查。确保工作取得实效。'
+    ]
+    const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({
+        titleAutoBlankLine: false
+    }))
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const output = loaded.getInserted()
+    const paragraphs = output.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []
+    assert.equal(paragraphs.length, 4)
+    const partialHeading = paragraphs[1]
+    assert.match(partialHeading, /w:jc w:val="both"/, '段首式标题整段仍按正文段落格式')
+    assert.match(partialHeading, /w:firstLineChars="200"/)
+    assert.match(partialHeading, /w:eastAsia="黑体"[\s\S]*?<w:t>一、提高政治站位。<\/w:t>/, '标题前缀套黑体')
+    assert.match(partialHeading, /w:eastAsia="仿宋"[\s\S]*?<w:t>必须认清形势，狠抓落实。<\/w:t>/, '后续正文保持仿宋')
+    const seq1 = paragraphs[2]
+    assert.match(seq1, /w:b w:val="1"[\s\S]*?<w:t>一是加强组织领导。<\/w:t>/, '一是前缀加粗')
+    assert.match(seq1, /w:t>各部门要高度重视。<\/w:t>/, '后续正文不加粗')
+    const seq2 = paragraphs[3]
+    assert.match(seq2, /<w:t>二是强化督促检查。<\/w:t>/)
+    assert.match(seq2, /w:firstLineChars="200"/)
+})
+
+test('一键排版 XML：前置稿别不占真实标题的大纲位置，首行短句按正文', async () => {
+    for (const lines of [['（讨论稿）', '关于安全工作的通知', '正文。'], ['区财政局要抓好落实', '正文。']]) {
+        const loaded = compileXmlSandbox(documentXml(lines.map(t => p(t)).join('')), lines, lines,
+            titleBlankSettings({ titleAutoBlankLine: false }))
+        const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+        assert.equal(result.viaXml, true)
+        const paras = loaded.getInserted().match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)
+        assert.doesNotMatch(paras[0], /w:outlineLvl w:val="0"|方正小标宋/)
+        if (lines.length === 3) assert.match(paras[1], /w:outlineLvl w:val="0"/)
+    }
+})
+
+test('一键排版 XML：简单域、跨段复合域和修订不套局部字体，也不触发整篇回退', async () => {
+    const lines = ['关于管理的通知', '一、落实责任。正文。', '一是加强领导。正文。', '开始。',
+        '一、压实责任。正文。', '结束。', '一、明确分工。正文。']
+    const raw = documentXml(p(lines[0]) +
+        '<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>' + lines[1] + '</w:t></w:r></w:fldSimple></w:p>' +
+        '<w:p><w:ins w:id="1" w:author="甲"><w:r><w:t>' + lines[2] + '</w:t></w:r></w:ins></w:p>' +
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>PAGE</w:instrText>' +
+        '<w:fldChar w:fldCharType="separate"/><w:t>开始。</w:t></w:r></w:p>' +
+        p(lines[4]) + '<w:p><w:r><w:t>结束。</w:t><w:fldChar w:fldCharType="end"/></w:r></w:p>' + p(lines[6]))
+    const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({ titleAutoBlankLine: false }))
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const out = loaded.getInserted()
+    assert.match(out, /<w:fldSimple/)
+    assert.match(out, /<w:ins /)
+    for (const i of [1, 2, 4]) assert.ok(out.includes('<w:t>' + lines[i] + '</w:t>'))
+    assert.match(out, /<w:t>一、明确分工。<\/w:t>/)
 })

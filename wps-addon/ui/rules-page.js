@@ -2,6 +2,7 @@
     const $ = function (id) { return document.getElementById(id) }
     let rules = JSON.parse(JSON.stringify(GwRules.getRules()))
     const originalSettings = GwSettings.get()
+    let revision = GwSettings.revision ? GwSettings.revision() : ''
     const fontDraft = JSON.parse(JSON.stringify(originalSettings.fonts))
     let selected = 0
     document.getElementById('fontSize').innerHTML = GwFontSize.options(16)
@@ -77,7 +78,18 @@
 
         $('ruleName').value = rule.name || ''
         $('ruleEnabled').checked = rule.enabled !== false
-        $('matchType').value = rule.matchType || 'regex'
+        const type = $('matchType')
+        const internal = type.querySelector('[data-internal]')
+        if (internal) internal.remove()
+        type.disabled = rule.matchType === 'recognizer' || rule.matchType === 'context'
+        if (type.disabled) {
+            const option = document.createElement('option')
+            option.dataset.internal = 'true'
+            option.value = rule.matchType
+            option.textContent = rule.matchType === 'context' ? '内置上下文识别' : '内置标题识别'
+            type.appendChild(option)
+        }
+        type.value = rule.matchType || 'regex'
         $('pattern').value = rule.pattern || ''
         $('fontRole').value = rule.fontRole || 'custom'
         $('fontName').value = font.name || ''
@@ -178,7 +190,7 @@
 
         rule.name = name
         rule.enabled = $('ruleEnabled').checked
-        rule.matchType = $('matchType').value
+        if (!$('matchType').disabled) rule.matchType = $('matchType').value
         rule.pattern = pattern
         rule.fontRole = $('fontRole').value
 
@@ -216,14 +228,18 @@
     function save() {
         if (!readForm(true)) return
         try {
-            GwRules.saveRules(rules)
-            const settings = GwSettings.get()
-            settings.fonts = fontDraft
-            settings.rulesAutoNumber = $('autoNumber').checked
-            GwSettings.save(settings)
+            GwRules.saveRules(rules, {
+                fonts: JSON.parse(JSON.stringify(fontDraft)),
+                rulesAutoNumber: $('autoNumber').checked
+            }, { activeTemplateId: originalSettings.activeTemplateId, revision: revision })
+            revision = GwSettings.revision ? GwSettings.revision() : revision
             dirty = false
             setStatus('已保存', false)
         } catch (e) {
+            if (e && (e.code === 'template-changed' || e.code === 'revision-changed')) {
+                setStatus(e.message, true)
+                return
+            }
             GwApi.showError(e, '保存规则失败')
         }
     }

@@ -27,6 +27,13 @@ function createSandbox(overrides) {
 }
 
 function loadScript(sandbox, relativePath) {
+    // 规则/识别依赖前置模块：单测只加载 rules.js 时也自动补齐，保证只跑一份识别实现
+    if (relativePath === 'js/rules.js' && !sandbox.GwRecognizer) {
+        if (!sandbox.GwParagraph) loadScript(sandbox, 'js/paragraph.js')
+        if (!sandbox.GwOrg) loadScript(sandbox, 'js/orgprofile.js')
+        loadScript(sandbox, 'js/recognizer.js')
+        loadScript(sandbox, 'js/formatplan.js')
+    }
     if (relativePath === 'js/commands/insert.js' && !sandbox.GwOrg) {
         loadScript(sandbox, 'js/orgprofile.js')
     }

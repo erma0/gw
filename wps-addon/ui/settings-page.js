@@ -1,6 +1,7 @@
 (function () {
     const FONT_ROLES = [
         { key: 'title', label: '公文标题' },
+        { key: 'subTitle', label: '副标题' },
         { key: 'title1', label: '一级标题' },
         { key: 'title2', label: '二级标题' },
         { key: 'title3', label: '三级标题' },

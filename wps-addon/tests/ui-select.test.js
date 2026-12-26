@@ -64,3 +64,19 @@ test('汇编收尾区：自动生成目录开关与一键排版使用独立卡�
     assert.match(css, /\.cp-option-track/)
     assert.match(css, /\.cp-footer\s*\{[\s\S]*?align-items:\s*stretch/)
 })
+
+test('排版规则：自定义下拉不暴露内置识别类型', () => {
+    const select = read('ui/rules.html').match(/<select id="matchType"[\s\S]*?<\/select>/)[0]
+    assert.match(select, /value="regex"/)
+    assert.doesNotMatch(select, /value="(?:recognizer|partial|context)"/)
+})
+
+test('汇编侧栏：在排版入口之前加载结构化识别与计划模块', () => {
+    const html = read('ui/compile.html')
+    const scripts = Array.from(html.matchAll(/<script src="\.\.\/js\/([^"]+)"/g), m => m[1])
+    const rules = scripts.indexOf('rules.js')
+    assert.ok(rules > 0)
+    for (const name of ['platform', 'paragraph', 'orgprofile', 'recognizer', 'formatplan']) {
+        assert.ok(scripts.slice(0, rules).includes(name + '.js'), name)
+    }
+})

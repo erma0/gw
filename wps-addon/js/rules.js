@@ -8,6 +8,11 @@
             paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 1, spaceBefore: 0, spaceAfter: 0 }
         },
         {
+            id: 'subTitle', name: '副标题', builtin: true, enabled: true,
+            matchType: 'recognizer', pattern: '', fontRole: 'subTitle',
+            paragraph: { alignment: 1, firstLineIndent: 0, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
             id: 'title1', name: '一级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[一二三四五六七八九十百零〇两]+、', fontRole: 'title1',
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 2, spaceBefore: 0, spaceAfter: 0 }
@@ -26,6 +31,16 @@
             id: 'title4', name: '四级标题', builtin: true, enabled: true,
             matchType: 'regex', pattern: '^[（(]\\d+[）)]', fontRole: 'title4',
             paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 5, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'title3Seq', name: '序号式三级标题', builtin: true, enabled: true,
+            matchType: 'recognizer', pattern: '', fontRole: 'title3',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
+        },
+        {
+            id: 'headingPartial', name: '段首式标题', builtin: true, enabled: true,
+            matchType: 'recognizer', pattern: '', fontRole: 'body',
+            paragraph: { alignment: 3, firstLineIndent: 2, outlineLevel: 10, spaceBefore: 0, spaceAfter: 0 }
         },
         {
             id: 'attachmentNote', name: '附件说明', builtin: true, enabled: true,
@@ -109,10 +124,18 @@
         if (merged.paragraph.spaceAfter === undefined) merged.paragraph.spaceAfter = 0
         merged.enabled = merged.enabled !== false
         merged.builtin = !!(defaults ? defaults.builtin : merged.builtin)
+        // 旧编辑器曾允许任意规则选择内部类型。修复内置类型，自定义项保留内容但不意外启用。
+        if (defaults && (defaults.matchType === 'recognizer' || defaults.matchType === 'context')) {
+            merged.matchType = defaults.matchType
+            if (defaults.context) merged.context = defaults.context
+        } else if (['recognizer', 'partial', 'context'].includes(merged.matchType)) {
+            merged.matchType = defaults ? defaults.matchType : 'regex'
+            if (!defaults) merged.enabled = false
+        }
         return merged
     }
 
-    const RULES_VERSION = 4
+    const RULES_VERSION = 6
     const OLD_OUTLINE_DEFAULTS = { title: 10, title1: 1, title2: 2, title3: 3, title4: 4 }
     const NEW_OUTLINE_DEFAULTS = { title: 1, title1: 2, title2: 3, title3: 4, title4: 5 }
 
@@ -184,24 +207,46 @@
     function getRules() {
         const settings = GwSettings.get()
         let changed = false
+        const migratedTemplates = []
         const templates = Array.isArray(settings.templates) ? settings.templates : null
         if (templates && templates.length) {
             let active = templates.find(function (item) { return item.id === settings.activeTemplateId }) || templates[0]
             templates.forEach(function (template) {
-                const ensured = ensureBuiltinRules(template.rules)
-                template.rules = ensured.rules
-                if (ensured.changed) changed = true
-                const version = Number(template.rulesVersion) || 1
+                const nextRules = clone(Array.isArray(template.rules) ? template.rules : [])
+                const ensured = ensureBuiltinRules(nextRules)
+                const nextVersion = Number(template.rulesVersion) || 1
+                let templateChanged = ensured.changed
+                let version = nextVersion
                 if (version < RULES_VERSION) {
-                    if (migrateRuleList(template.rules, version)) changed = true
-                    template.rulesVersion = RULES_VERSION
+                    if (migrateRuleList(ensured.rules, version)) templateChanged = true
+                    version = RULES_VERSION
+                    templateChanged = true
+                }
+                if (templateChanged) {
                     changed = true
+                    if (typeof GwSettings.patchTemplate !== 'function') {
+                        // 旧宿主兼容路径：这里才回写夹具/旧设置模块的副本，
+                        // 正式设置模块会用 patchTemplate 按模板逐条写入。
+                        template.rules = ensured.rules
+                        template.rulesVersion = version
+                    }
+                    migratedTemplates.push({
+                        id: template.id,
+                        rules: ensured.rules,
+                        rulesVersion: version
+                    })
+                }
+                if (template.id === active.id) {
+                    active = Object.assign({}, active, {
+                        rules: ensured.rules,
+                        rulesVersion: version
+                    })
                 }
             })
             settings.rules = clone(active.rules)
             settings.rulesVersion = active.rulesVersion
         } else {
-            const ensured = ensureBuiltinRules(settings.rules)
+            const ensured = ensureBuiltinRules(clone(settings.rules))
             settings.rules = ensured.rules
             if (ensured.changed) changed = true
             const rulesVersion = Number(settings.rulesVersion) || 1
@@ -212,7 +257,26 @@
             }
         }
 
-        if (changed) GwSettings.save(settings)
+        if (changed) {
+            // 规则读取可能发生在多个设置页同时打开时。只写入实际迁移的模板，
+            // 避免用一次旧快照覆盖其他页面刚保存的常规设置或其他模板。
+            if (migratedTemplates.length && typeof GwSettings.patchTemplate === 'function') {
+                migratedTemplates.forEach(function (item) {
+                    GwSettings.patchTemplate(item.id, {
+                        rules: clone(item.rules),
+                        rulesVersion: item.rulesVersion
+                    })
+                })
+            } else if (typeof GwSettings.patch === 'function' && settings.activeTemplateId) {
+                GwSettings.patch({
+                    rules: clone(settings.rules),
+                    rulesVersion: settings.rulesVersion
+                }, { activeTemplateId: settings.activeTemplateId })
+            } else {
+                // 兼容旧测试夹具和旧宿主，正式设置模块提供 patchTemplate。
+                GwSettings.save(settings)
+            }
+        }
         return settings.rules.map(normalizeRule)
     }
 
@@ -222,10 +286,15 @@
         return list.find(function (rule) { return rule.id === id }) || null
     }
 
-    function saveRules(rules) {
-        const settings = GwSettings.get()
-        settings.rules = clone(rules)
-        GwSettings.save(settings)
+    function saveRules(rules, extraPatch, options) {
+        const changes = Object.assign({}, extraPatch || {}, { rules: clone(rules) })
+        if (typeof GwSettings.patch === 'function') {
+            GwSettings.patch(changes, options || {})
+        } else {
+            const settings = GwSettings.get()
+            Object.assign(settings, changes)
+            GwSettings.save(settings)
+        }
         regexCache = Object.create(null)
         fontWarningShown = false
     }
@@ -386,7 +455,7 @@
     }
 
     function isHeadingMatch(rule, text) {
-        if (!/^title[1-4]$/.test(rule.fontRole || '')) return true
+        if (!/^title[1-4]$/.test(rule.id || '') && !/^title[1-4]$/.test(rule.fontRole || '')) return true
         let plain = text
         if (rule.pattern) {
             try { plain = text.replace(compileRegex(rule.pattern), '') } catch (e) { }
@@ -409,9 +478,25 @@
     }
 
     function isTitleCandidate(info) {
-        if (CN_ORDINAL.test(info.listString) || CN_ORDINAL.test(info.text)) return false
-        if (!info.text || info.text.length > 60) return false
-        return !/[。；;，,：:！!？?]$/.test(info.text)
+        if (CN_ORDINAL.test(info.listString) || info.field || info.revision) return false
+        const rec = global.GwRecognizer
+        return !!rec && rec.isTitleCandidate(info.text)
+    }
+
+    // COM 区间字体：按段落原始文本 offset 设置字符范围字体
+    function applyComRangeFont(paragraph, start, end, font) {
+        if (!font || !font.name) return false
+        try {
+            const doc = api.getDocument()
+            const base = Number(paragraph.Range.Start)
+            if (!isFinite(base)) return false
+            const range = doc.Range(base + start, base + end)
+            if (!range || !range.Font) return false
+            api.setRangeFont(range.Font, font)
+            return true
+        } catch (e) {
+            return false
+        }
     }
 
     // 决定、决议等文件标题下常紧跟括注的通过日期，不是正文，不能在其间补空行
@@ -1178,6 +1263,173 @@
         })
     }
 
+    // 识别强依赖：GwRecognizer / GwFormatPlan 未加载时退回旧的首段式判断（单测只加载 rules.js 时兼容）
+    function recognizerReady() {
+        return !!(global.GwRecognizer && typeof global.GwRecognizer.recognize === 'function' &&
+            global.GwFormatPlan && typeof global.GwFormatPlan.build === 'function')
+    }
+
+    function xmlModelOf(paragraph, index, wpsNo, listString, xml, structure) {
+        const rawText = xml.paragraphText(paragraph, structure)
+        const model = {
+            index: index,
+            wpsNo: wpsNo,
+            text: rawText.replace(/[\r\u0007]/g, '').trim(),
+            rawText: rawText,
+            field: structure.field,
+            revision: structure.revision,
+            listString: listString || '',
+            inTable: xml.isInTable(paragraph),
+            image: xml.isImageParagraph(paragraph),
+            pageBreakBefore: typeof xml.hasPageBreakBefore === 'function' ? xml.hasPageBreakBefore(paragraph) : false,
+            pageBreak: typeof xml.hasPageBreak === 'function' ? xml.hasPageBreak(paragraph) : false,
+            backend: 'xml'
+        }
+        return global.GwParagraph ? global.GwParagraph.createModel(model) : model
+    }
+
+    function containsField(range) {
+        try {
+            const fields = range.Fields
+            if (fields && Number(fields.Count) > 0) return true
+        } catch (e) {
+            return true
+        }
+        // 跨段域的中间段可能没有独立的 Fields 条目。部分宿主不提供这两项 Information。
+        try {
+            return !!(range.Information(44) || range.Information(45)) // wdInFieldCode / wdInFieldResult
+        } catch (e) { return false }
+    }
+
+    function comModelOf(paragraph, index, wpsNo) {
+        const info = getParagraphInfo(paragraph)
+        const range = paragraph.Range
+        let inTable = false
+        let revision = false
+        try { inTable = !!range.Information(api.ENUM.informationInTable) } catch (e) { }
+        try {
+            const revisions = range.Revisions
+            revision = !!revisions && Number(revisions.Count) > 0
+        } catch (e) { revision = true }
+        return {
+            index: index,
+            wpsNo: wpsNo,
+            text: info.text,
+            rawText: String(range.Text || ''),
+            field: containsField(range),
+            revision: revision,
+            listString: info.listString,
+            inTable: inTable,
+            image: info.image === true,
+            pageBreakBefore: hasPageBreakBeforeCom(paragraph),
+            pageBreak: hasPageBreakCharCom(paragraph),
+            backend: 'com'
+        }
+    }
+
+    // 构造识别计划：编译时按篇边界分段、每篇重置状态；普通全文和选区跑一段。
+    // 返回的 byIndex / skippedIndexes / blockEnds 均以原始模型下标（数组位置）为键。
+    function buildRecognitionPlan(models, context) {
+        const ctx = context || {}
+        const result = {
+            active: false,
+            byIndex: Object.create(null),
+            skippedIndexes: Object.create(null),
+            blockEnds: Object.create(null),
+            headingBlockEnds: []
+        }
+        if (!recognizerReady() || !models || !models.length) return result
+        const rules = ctx.rules || []
+        const allRules = ctx.allRules || rules
+        const skipSet = ctx.skipSet || new Set()
+        const tocRanges = ctx.tocRanges || []
+        const includeTables = ctx.includeTables === true
+        function isExcluded(model) {
+            if (!model) return true
+            if (skipSet.has(model.wpsNo)) return true
+            for (let r = 0; r < tocRanges.length; r++) {
+                if (tocRanges[r] && model.wpsNo >= tocRanges[r].start && model.wpsNo <= tocRanges[r].end) return true
+            }
+            if (!includeTables && model.inTable) return true
+            return false
+        }
+        function sectionList(start, end) {
+            return models.slice(start, end).map(function (model) {
+                if (isExcluded(model) || model.inTable) {
+                    return {
+                        ref: model.ref || ('stub-' + model.index),
+                        index: model.index,
+                        text: '',
+                        listString: '',
+                        inTable: false,
+                        image: false,
+                        field: false,
+                        revision: false,
+                        pageBreak: false
+                    }
+                }
+                return model
+            })
+        }
+        function applySection(start, end, forced) {
+            if (end <= start) return
+            const list = sectionList(start, end)
+            const recognition = global.GwRecognizer.recognize(list, {
+                rules: rules,
+                allRules: allRules,
+                titleRule: ctx.titleRule || null,
+                org: ctx.org || {},
+                forcedTitleIndex: forced,
+                includeTables: includeTables,
+                bodyOnly: ctx.selectionOnly === true
+            })
+            const overrideKeys = Object.keys(recognition.overrides || {})
+            if (!recognition.hasMainTitle && !overrideKeys.length && !recognition.leadingHeaderLines.length) return
+            const plan = global.GwFormatPlan.build({
+                models: list,
+                recognition: recognition,
+                rules: rules,
+                allRules: allRules,
+                titleRule: ctx.titleRule || null
+            })
+            Object.keys(plan.byIndex).forEach(function (localKey) {
+                const globalIndex = start + Number(localKey)
+                result.byIndex[globalIndex] = plan.byIndex[localKey]
+            })
+            Object.keys(plan.skippedIndexes).forEach(function (localKey) {
+                const globalIndex = start + Number(localKey)
+                result.skippedIndexes[globalIndex] = plan.skippedIndexes[localKey]
+            })
+            if (typeof plan.headingBlockEnd === 'number' && plan.headingBlockEnd >= 0) {
+                const globalEnd = start + plan.headingBlockEnd
+                result.blockEnds[globalEnd] = true
+                result.headingBlockEnds.push(globalEnd)
+            }
+            if (recognition.hasMainTitle) result.active = true
+        }
+
+        const boundaries = (ctx.boundaries || []).filter(function (n) { return n > 0 })
+            .sort(function (a, b) { return a - b })
+        if (boundaries.length) {
+            const starts = []
+            boundaries.forEach(function (wpsNo) {
+                let found = -1
+                for (let i = 0; i < models.length; i++) {
+                    if (models[i].wpsNo >= wpsNo) { found = i; break }
+                }
+                if (found >= 0 && starts.indexOf(found) < 0) starts.push(found)
+            })
+            starts.sort(function (a, b) { return a - b })
+            starts.forEach(function (start, index) {
+                const end = index + 1 < starts.length ? starts[index + 1] : models.length
+                applySection(start, end, 0)
+            })
+        } else {
+            applySection(0, models.length, undefined)
+        }
+        return result
+    }
+
     // paragraphs：document.xml 里的段落节点；wpsIndexes：各节点在 WPS Paragraphs 里的 1 基序号
     // （表格行末会被 WPS 多算一段，二者不完全等同）；expectedCount：WPS 侧应有的段落总数。
     function readNumberingListStrings(doc, paragraphs, hasNumbering, wpsIndexes, expectedCount) {
@@ -1341,6 +1593,23 @@
                 return fallback('need-auto-number-restart')
             }
 
+            // 统一段落模型 + 结构化标题识别：XML 与 COM 消费同一份识别结果
+            const structure = { fieldDepth: 0 }
+            const models = allParagraphs.map(function (paragraph, index) {
+                return xmlModelOf(paragraph, index, wpsIndex[index] || 0, listStrings[index] || '', global.GwDocXml, structure)
+            })
+            const recognitionPlan = buildRecognitionPlan(models, {
+                rules: rules,
+                allRules: allRules,
+                titleRule: titleRule,
+                org: settings.org,
+                boundaries: boundaries,
+                skipSet: skipSet,
+                tocRanges: tocRanges,
+                includeTables: includeTables
+            })
+            const insertMap = global.GwParagraph ? global.GwParagraph.createInsertMap() : null
+
             // 每 500 段让出一次；让出期间只做轻量文本/段数校验，不再重读整包 XML
             let baselineParagraphCount = 0
             if (allParagraphs.length > 500) {
@@ -1355,6 +1624,38 @@
             let signatureTracker = createSignatureTracker()
             const blankRule = getBlankSpacerRule(rules)
             const insertedNodes = []
+
+            function recordBlankInsertion(blank, originalIndex) {
+                insertedNodes.push(blank)
+                if (insertMap) insertMap.insertBefore(wpsIndex[originalIndex])
+                session.dirty = true
+            }
+
+            // 标题块最后一段之后补安全空段；首版不删除或移动已有空段
+            function insertTitleBlankAfterXml(index) {
+                const next = allParagraphs[index + 1]
+                if (!next || global.GwDocXml.isInTable(next)) return
+                const nextText = global.GwDocXml.paragraphText(next).replace(/[\r\u0007]/g, '').trim()
+                const nextImage = global.GwDocXml.isImageParagraph(next)
+                if (!nextText && !nextImage) {
+                    if (blankRule && global.GwDocXml.canFormatBlank(next)) {
+                        if (global.GwDocXml.applyParagraph(next, blankRule, resolveFont(blankRule), false, latinFont, false)) {
+                            session.dirty = true
+                        }
+                    }
+                    return
+                }
+                if (nextImage || global.GwDocXml.hasPageBreakBefore(next) ||
+                    global.GwDocXml.hasPageBreak(allParagraphs[index]) || isTitleDateNote(nextText)) return
+                const blank = global.GwDocXml.insertBlankParagraphBefore(next)
+                if (blank) {
+                    if (blankRule) {
+                        global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule), false, latinFont, false)
+                    }
+                    recordBlankInsertion(blank, index + 1)
+                }
+            }
+
             const applyStarted = Date.now()
             for (let i = 0; i < allParagraphs.length; i++) {
                 if (shouldCancel && (i === 0 || i % 200 === 0) && shouldCancel()) {
@@ -1388,6 +1689,9 @@
                 const boundaryOrdinal = boundaryOrdinals[wpsNo] || 0
                 const listString = gwIndex === undefined ? '' : (listStrings[gwIndex] || '')
 
+                // 无主标题时也要保护文号等前导行，不能交给首段规则二次判断。
+                if (recognitionPlan.skippedIndexes[i]) continue
+
                 if (boundaryOrdinal && titleRule) {
                     attachmentTracker = createAttachmentTracker()
                     signatureTracker = createSignatureTracker()
@@ -1406,8 +1710,7 @@
                         } else {
                             blank = global.GwDocXml.insertBlankParagraphBefore(paragraph)
                             if (blank) {
-                                insertedNodes.push(blank)
-                                session.dirty = true
+                                recordBlankInsertion(blank, i)
                             }
                         }
                         if (blank) {
@@ -1457,6 +1760,47 @@
                     continue
                 }
 
+                // 识别覆盖：主标题续行与副标题只按一份识别结果套格式
+                const overridePlan = recognitionPlan.byIndex[i]
+                if (overridePlan && overridePlan.rule) {
+                    const overrideRule = overridePlan.rule
+                    if (overrideRule.id === 'title' && overridePlan.outlineLevel === 1) {
+                        attachmentTracker = createAttachmentTracker()
+                        signatureTracker = createSignatureTracker()
+                        afterImage = false
+                    }
+                    counts[overrideRule.name] = (counts[overrideRule.name] || 0) + 1
+                    if (titleAutoBlankLine && !boundaries.length && recognitionPlan.blockEnds[i] &&
+                        (overrideRule.id === 'title' || overrideRule.id === 'subTitle')) {
+                        insertTitleBlankAfterXml(i)
+                    }
+                    const applied = global.GwDocXml.applyParagraph(paragraph, overrideRule,
+                        resolveFont(overrideRule), false, latinFont, overrideRule.id === 'title')
+                    if (applied) session.dirty = true
+                    if (overridePlan.rangeFonts && overridePlan.rangeFonts.length) {
+                        // 先整段基础格式，再按原始文本 offset 应用区间字体；复杂结构回退 COM
+                        const rawParagraphText = global.GwDocXml.paragraphText(paragraph)
+                        const lead = rawParagraphText.indexOf(text)
+                        if (lead < 0) return fallback('range-font-offset')
+                        for (let rf = 0; rf < overridePlan.rangeFonts.length; rf++) {
+                            const item = overridePlan.rangeFonts[rf]
+                            let rangeFont = item.font || resolveFont({ fontRole: item.fontRole || overrideRule.fontRole })
+                            if (rangeFont && item.bold) rangeFont = Object.assign({}, rangeFont, { bold: true })
+                            const rangeResult = global.GwDocXml.applyRangeFont(paragraph,
+                                lead + item.start, lead + item.end, rangeFont, latinFont)
+                            if (!rangeResult || rangeResult.reason) return fallback('range-font:' + (rangeResult && rangeResult.reason))
+                            if (rangeResult.applied || rangeResult.split) session.dirty = true
+                        }
+                    }
+                    firstContentHandled = true
+                    afterImage = false
+                    done++
+                    if (i === 0 || i % 200 === 0 || i === allParagraphs.length - 1) {
+                        if (onProgress) onProgress(i + 1, allParagraphs.length, '正在排版第 ' + (i + 1) + ' / ' + allParagraphs.length + ' 段')
+                    }
+                    continue
+                }
+
                 if (image || inTable) signatureTracker.reset()
                 const attachmentKind = inTable || image ? null : attachmentTracker.observe(text)
                 const signatureKind = inTable || image || !firstContentHandled ? null : signatureTracker.observe(text)
@@ -1486,7 +1830,7 @@
                     image: image,
                     afterImage: afterImage
                 }
-                const matched = detectRule(rules, info, !firstContentHandled, false, contextKind)
+                const matched = detectRule(rules, info, !firstContentHandled && !models[i].field && !models[i].revision, false, contextKind)
                 if (image) {
                     afterImage = true
                 } else {
@@ -1520,8 +1864,7 @@
                                         global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
                                             false, latinFont, false)
                                     }
-                                    insertedNodes.push(blank)
-                                    session.dirty = true
+                                    recordBlankInsertion(blank, i)
                                 }
                             }
                         }
@@ -1543,33 +1886,11 @@
                             global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
                                 false, latinFont, false)
                         }
-                        insertedNodes.push(blank)
-                        session.dirty = true
+                        recordBlankInsertion(blank, i)
                     }
-                } else if (matched.id === 'title' && titleAutoBlankLine) {
-                    const next = allParagraphs[i + 1]
-                    if (next && !global.GwDocXml.isInTable(next)) {
-                        const nextText = global.GwDocXml.paragraphText(next).replace(/[\r\u0007]/g, '').trim()
-                        const nextImage = global.GwDocXml.isImageParagraph(next)
-                        if (!nextText && !nextImage) {
-                            // 已有空段只规范格式，重复排版不再补一段
-                            if (blankRule && global.GwDocXml.canFormatBlank(next)) {
-                                if (global.GwDocXml.applyParagraph(next, blankRule, resolveFont(blankRule),
-                                    false, latinFont, false)) session.dirty = true
-                            }
-                        } else if (!nextImage && !global.GwDocXml.hasPageBreakBefore(next) &&
-                            !global.GwDocXml.hasPageBreak(paragraph) && !isTitleDateNote(nextText)) {
-                            const blank = global.GwDocXml.insertBlankParagraphBefore(next)
-                            if (blank) {
-                                if (blankRule) {
-                                    global.GwDocXml.applyParagraph(blank, blankRule, resolveFont(blankRule),
-                                        false, latinFont, false)
-                                }
-                                insertedNodes.push(blank)
-                                session.dirty = true
-                            }
-                        }
-                    }
+                } else if (matched.id === 'title' && titleAutoBlankLine &&
+                    (recognitionPlan.active ? recognitionPlan.blockEnds[i] === true : true)) {
+                    insertTitleBlankAfterXml(i)
                 }
 
                 const autoNumber = matched.autoNumber === undefined
@@ -1580,7 +1901,8 @@
                     if (!alreadyNumbered) return fallback('need-auto-number')
                     if (info.listString && gwIndex !== undefined && wpsIndex[gwIndex]) {
                         numberTargets.push({
-                            index: wpsIndex[gwIndex] + insertedNodes.length,
+                            index: insertMap ? insertMap.shift(wpsIndex[gwIndex] || 0)
+                                : (wpsIndex[gwIndex] || 0) + insertedNodes.length,
                             level: Number(matched.id.slice(-1))
                         })
                     }
@@ -1835,6 +2157,62 @@
                 let comInserted = 0
                 const seenBySection = {}
                 let i = 1
+
+                // COM 侧同样构造 ParagraphModel 并跑同一份识别器（一次扫描，后面的循环只查结果）
+                const comModels = []
+                for (let n = 1; n <= total; n++) {
+                    let modelParagraph = null
+                    try { modelParagraph = paragraphs.Item(n) } catch (e) { modelParagraph = null }
+                    if (!modelParagraph) {
+                        comModels.push({ index: n - 1, wpsNo: n, text: '', inTable: false, image: false })
+                        continue
+                    }
+                    try {
+                        comModels.push(comModelOf(modelParagraph, n - 1, n))
+                    } catch (e) {
+                        comModels.push({ index: n - 1, wpsNo: n, text: '', inTable: false, image: false })
+                    }
+                }
+                const recognitionPlan = buildRecognitionPlan(comModels, {
+                    rules: rules,
+                    allRules: allRules,
+                    titleRule: titleRule,
+                    org: settings.org,
+                    boundaries: boundaries,
+                    skipSet: skipSet,
+                    tocRanges: tocRanges,
+                    includeTables: includeTables,
+                    selectionOnly: selectionOnly
+                })
+
+                // 标题块末段后补/规范安全空段（与 XML 同口径）；不删除已有空段
+                function insertTitleBlankAfterCom(paragraph) {
+                    let next = null
+                    try { next = paragraphs.Item(i + 1) } catch (e) { next = null }
+                    if (!next || i >= total) return
+                    let nextInTable = false
+                    try { nextInTable = !!next.Range.Information(api.ENUM.informationInTable) } catch (e) { }
+                    if (nextInTable) return
+                    const nextInfo = getParagraphInfo(next)
+                    if (!nextInfo.text && !nextInfo.image) {
+                        if (blankRule && isSafeBlankCom(next)) applyRule(blankRule, next)
+                        return
+                    }
+                    if (nextInfo.image || hasPageBreakBeforeCom(next) ||
+                        hasPageBreakCharCom(paragraph) || isTitleDateNote(nextInfo.text)) return
+                    let inserted = false
+                    try {
+                        paragraph.Range.InsertParagraphAfter()
+                        inserted = true
+                    } catch (e) { }
+                    if (!inserted) return
+                    total += 1
+                    comInserted += 1
+                    i += 1
+                    const blankParagraph = paragraphs.Item(i)
+                    if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
+                }
+
                 while (i <= total) {
                     if (shouldCancel && (i === 1 || i % 10 === 0) && shouldCancel()) {
                         cancelled = true
@@ -1856,6 +2234,11 @@
                     }
 
                     const originalIndex = i - comInserted
+                    const modelIndex = originalIndex - 1
+                    if (recognitionPlan.skippedIndexes[modelIndex]) {
+                        i++
+                        continue
+                    }
                     if (isSkippedIndex(originalIndex)) {
                         i++
                         continue
@@ -1882,6 +2265,46 @@
                     let info = getParagraphInfo(paragraph)
                     const image = info.image === true
                     const boundaryOrdinal = boundaryOrdinals[originalIndex] || 0
+
+                    // 识别覆盖：主标题续行与副标题（汇编篇首由边界分支处理）
+                    const overridePlan = recognitionPlan.byIndex[modelIndex]
+                    if (overridePlan && overridePlan.rule && !boundaryOrdinal) {
+                        const overrideRule = overridePlan.rule
+                        if (overrideRule.id === 'title' && overridePlan.outlineLevel === 1) {
+                            if (!selectionOnly) {
+                                attachmentTracker = createAttachmentTracker()
+                                signatureTracker = createSignatureTracker()
+                            }
+                            afterImage = false
+                        }
+                        counts[overrideRule.name] = (counts[overrideRule.name] || 0) + 1
+                        if (overrideRule.id === 'title') {
+                            try { paragraph.Range.ListFormat.RemoveNumbers(api.ENUM.numberAllNumbers) } catch (e) { }
+                        }
+                        markChanged()
+                        if (titleAutoBlankLine && !boundaries.length && !selectionOnly &&
+                            recognitionPlan.blockEnds[modelIndex] &&
+                            (overrideRule.id === 'title' || overrideRule.id === 'subTitle')) {
+                            insertTitleBlankAfterCom(paragraph)
+                        }
+                        applyRule(overrideRule, paragraph)
+                        if (overridePlan.rangeFonts && overridePlan.rangeFonts.length) {
+                            const rawText = String(paragraph.Range.Text || '').replace(/\r/g, '')
+                            const lead = rawText.indexOf(info.text)
+                            if (lead >= 0) {
+                                for (let rf = 0; rf < overridePlan.rangeFonts.length; rf++) {
+                                    const item = overridePlan.rangeFonts[rf]
+                                    let rangeFont = item.font || resolveFont({ fontRole: item.fontRole || overrideRule.fontRole })
+                                    if (rangeFont && item.bold) rangeFont = Object.assign({}, rangeFont, { bold: true })
+                                    applyComRangeFont(paragraph, lead + item.start, lead + item.end, rangeFont)
+                                }
+                            }
+                        }
+                        firstContentHandled = true
+                        afterImage = false
+                        i++
+                        continue
+                    }
 
                     if (boundaryOrdinal && titleRule) {
                         attachmentTracker = selectionOnly ? null : createAttachmentTracker()
@@ -1979,7 +2402,8 @@
                         continue
                     }
 
-                    const matched = detectRule(rules, info, !firstContentHandled, selectionOnly, contextKind)
+                    const model = comModels[modelIndex]
+                    const matched = detectRule(rules, info, !firstContentHandled && model && !model.field && !model.revision, selectionOnly, contextKind)
                     if (image) {
                         afterImage = true
                     } else {
@@ -2052,34 +2476,9 @@
                             const blankParagraph = paragraphs.Item(i - 1)
                             if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
                         }
-                    } else if (matched.id === 'title' && titleAutoBlankLine && !selectionOnly && i < total) {
-                        let next = null
-                        try { next = paragraphs.Item(i + 1) } catch (e) { next = null }
-                        let nextInTable = false
-                        if (next) {
-                            try { nextInTable = !!next.Range.Information(api.ENUM.informationInTable) } catch (e) { }
-                        }
-                        if (next && !nextInTable) {
-                            const nextInfo = getParagraphInfo(next)
-                            if (!nextInfo.text && !nextInfo.image) {
-                                // 已有空段只规范格式，重复排版不再补一段
-                                if (blankRule && isSafeBlankCom(next)) applyRule(blankRule, next)
-                            } else if (!nextInfo.image && !hasPageBreakBeforeCom(next) &&
-                                !hasPageBreakCharCom(paragraph) && !isTitleDateNote(nextInfo.text)) {
-                                let inserted = false
-                                try {
-                                    paragraph.Range.InsertParagraphAfter()
-                                    inserted = true
-                                } catch (e) { }
-                                if (inserted) {
-                                    total += 1
-                                    comInserted += 1
-                                    i += 1
-                                    const blankParagraph = paragraphs.Item(i)
-                                    if (blankRule && isSafeBlankCom(blankParagraph)) applyRule(blankRule, blankParagraph)
-                                }
-                            }
-                        }
+                    } else if (matched.id === 'title' && titleAutoBlankLine && !selectionOnly &&
+                        (recognitionPlan.active ? recognitionPlan.blockEnds[modelIndex] === true : true)) {
+                        insertTitleBlankAfterCom(paragraph)
                     }
                     markChanged()
 
@@ -2130,6 +2529,10 @@
             if (cancelled || aborted) undoFormatting()
         } catch (e) {
             undoFormatting()
+            if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function') {
+                const failureScope = e && (e.fatal || e.xmlWriteFailed) ? 'xml' : 'com'
+                global.GwPlatform.recordFailure(failureScope, '一键排版：' + ((e && e.message) || e))
+            }
             throw e
         } finally {
             try { app.ScreenUpdating = screenUpdating } catch (e) { }

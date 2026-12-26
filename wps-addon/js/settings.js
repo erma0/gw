@@ -39,7 +39,8 @@
             name: { name: '楷体', size: 16, bold: false, italic: false },
             foot: { name: '仿宋', size: 14, bold: false, italic: false },
             caption: { name: '仿宋', size: 12, bold: false, italic: false },
-            pageNumber: { name: '宋体', size: 14, bold: false, italic: false }
+            pageNumber: { name: '宋体', size: 14, bold: false, italic: false },
+            subTitle: { name: '楷体', size: 16, bold: false, italic: false }
         },
         general: {
             latinFont: 'Times New Roman',

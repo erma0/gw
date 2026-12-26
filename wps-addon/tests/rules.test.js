@@ -86,6 +86,10 @@ test('默认规则：文件标题居中，一至四级标题首行缩进 2 字�
     assert.equal(byId.signatureDate.paragraph.alignment, 2)
     assert.equal(byId.signatureDate.paragraph.firstLineIndent, 0)
     assert.equal(byId.signatureDate.paragraph.rightIndent, 4, '成文日期右空四字')
+    assert.equal(byId.title3Seq.matchType, 'recognizer')
+    assert.equal(byId.title3Seq.enabled, true)
+    assert.equal(byId.headingPartial.matchType, 'recognizer')
+    assert.equal(byId.headingPartial.enabled, true, '段首式标题按产品决定默认开启')
 })
 
 test('一键排版：自动编号 ListString 映射到 XML 段落', () => {
@@ -334,7 +338,7 @@ test('旧设置迁移：标题缩进 0 改为 2，自定义缩进保持不变', 
     assert.equal(byId.title2.paragraph.firstLineIndent, 2)
     assert.equal(byId.title3.paragraph.firstLineIndent, 3)
     assert.equal(byId.custom.paragraph.firstLineIndent, 0)
-    assert.equal(state.data.rulesVersion, 4)
+    assert.equal(state.data.rulesVersion, 6)
     assert.equal(byId.title1.paragraph.outlineLevel, 2, '旧模板迁移后标题大纲同步为新映射')
     assert.equal(byId.title4.paragraph.outlineLevel, 5)
     assert.equal(byId.custom.paragraph.outlineLevel, 10)
@@ -352,7 +356,7 @@ test('缺少 rulesVersion 的旧设置同样迁移', () => {
     const title4 = rules.getRules().find(function (rule) { return rule.id === 'title4' })
 
     assert.equal(title4.paragraph.firstLineIndent, 2)
-    assert.equal(state.data.rulesVersion, 4)
+    assert.equal(state.data.rulesVersion, 6)
 })
 
 test('空规则自动补全内置规则', () => {
@@ -360,7 +364,7 @@ test('空规则自动补全内置规则', () => {
     const result = rules.getRules()
 
     assert.equal(result.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
+        'title,subTitle,title1,title2,title3,title4,title3Seq,headingPartial,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
 })
 
 test('旧设置补全附件内置规则并插在正文兜底之前', () => {
@@ -372,9 +376,9 @@ test('旧设置补全附件内置规则并插在正文兜底之前', () => {
     const migrated = rules.getRules()
 
     assert.equal(migrated.map(function (rule) { return rule.id }).join(','),
-        'title,title1,title2,title3,title4,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
+        'title,subTitle,title1,title2,title3,title4,title3Seq,headingPartial,attachmentNote,attachmentLabel,attachmentTitle,image,caption,signatureName,signatureDate,body')
     assert.equal(migrated.find(function (rule) { return rule.id === 'attachmentLabel' }).enabled, true)
-    assert.equal(state.data.rulesVersion, 4)
+    assert.equal(state.data.rulesVersion, 6)
 })
 
 test('规则迁移：多模板快照 v3 到 v4 只迁移默认大纲值，保留用户自定义值', () => {
@@ -406,14 +410,14 @@ test('规则迁移：多模板快照 v3 到 v4 只迁移默认大纲值，保留
     loadScript(sandbox, 'js/rules.js')
 
     const active = sandbox.GwRules.getRules()
-    assert.equal(second.rulesVersion, 4)
-    assert.equal(first.rulesVersion, 4)
+    assert.equal(second.rulesVersion, 6)
+    assert.equal(first.rulesVersion, 6)
     assert.equal(first.rules.find(function (r) { return r.id === 'title' }).paragraph.outlineLevel, 1)
     assert.equal(first.rules.find(function (r) { return r.id === 'title4' }).paragraph.outlineLevel, 5)
     assert.equal(second.rules.find(function (r) { return r.id === 'title3' }).paragraph.outlineLevel, 9, '自定义值保留')
     assert.equal(second.rules.find(function (r) { return r.id === 'title1' }).paragraph.outlineLevel, 2)
     assert.equal(active.find(function (r) { return r.id === 'title3' }).paragraph.outlineLevel, 9)
-    assert.equal(state.rulesVersion, 4)
+    assert.equal(state.rulesVersion, 6)
 })
 
 test('附件识别：单个附件不带序号，多个附件带序号', () => {
@@ -1195,6 +1199,10 @@ test('一键排版：正文内日期与带标点的短行不误判为落款', as
 async function runComFullFormat(texts, options) {
     const opts = options || {}
     const paragraphs = opts.paragraphs || texts.map(makeRuleParagraph)
+    paragraphs.forEach(function (paragraph, index) {
+        if (paragraph.Range.Start === undefined) paragraph.Range.Start = index * 1000
+    })
+    const rangeFonts = []
     if (!opts.paragraphs) {
         paragraphs.forEach(function (paragraph) {
             paragraph.Range.InsertParagraphAfter = function () {
@@ -1221,7 +1229,7 @@ async function runComFullFormat(texts, options) {
     }
     const settings = {
         fonts: fonts,
-        rules: [],
+        rules: opts.rules || [],
         rulesVersion: 3,
         rulesIncludeTables: false,
         rulesAutoNumber: opts.rulesAutoNumber !== false,
@@ -1242,6 +1250,11 @@ async function runComFullFormat(texts, options) {
         Paragraphs: {
             Count: paragraphs.length,
             Item(index) { return paragraphs[index - 1] }
+        },
+        Range(start, end) {
+            const range = { Start: start, End: end, Font: {} }
+            rangeFonts.push(range)
+            return range
         }
     }
     const sandbox = createSandbox({
@@ -1281,7 +1294,7 @@ async function runComFullFormat(texts, options) {
     const formatOptions = { skipFontCheck: true }
     if (opts.compile) formatOptions.compile = opts.compile
     const result = await sandbox.GwRules.fullFormatAsync(formatOptions)
-    return { paragraphs: paragraphs, result: result }
+    return { paragraphs: paragraphs, result: result, rangeFonts: rangeFonts }
 }
 
 test('一键排版：开启自动编号时文字序号转成自动编号重排', async () => {
@@ -1562,4 +1575,121 @@ test('一键排版：长文档让出期间不重读整包 XML，文本变化仍�
     assert.ok(perfLogs.some(function (item) {
         return item.name === 'XML排版回退' && /edited-during-yield/.test(item.detail)
     }), '应因让出期间文本变化回退')
+})
+
+test('一键排版 COM：前导行跳过，多行标题续行与副标题与 XML 同口径', async () => {
+    const texts = [
+        '×应急〔2026〕5号',
+        'XX市应急管理局',
+        '关于进一步做好安全生产',
+        '责任清单的通知',
+        '（送审稿）',
+        '正文内容。'
+    ]
+    const { paragraphs } = await runComFullFormat(texts, { titleAutoBlankLine: true })
+    assert.equal(paragraphs[0].Range.Font.Name, undefined, '文号前导行不被排版')
+    assert.equal(paragraphs[1].Range.Font.Name, undefined, '机关抬头不被排版')
+    assert.equal(paragraphs[2].Range.Font.Name, '方正小标宋简体')
+    assert.equal(paragraphs[2].OutlineLevel, 1, '标题首行大纲 1')
+    assert.equal(paragraphs[3].Range.Font.Name, '方正小标宋简体', '标题续行套标题字体')
+    assert.equal(paragraphs[3].OutlineLevel, 10, '标题续行不占大纲 1')
+    assert.equal(paragraphs[4].Alignment, 1, '副标题居中')
+    assert.equal(paragraphs[4].OutlineLevel, 10)
+    assert.equal(paragraphs[5].Alignment, 3, '正文仍按正文格式')
+})
+
+test('一键排版 COM：文号后直接是分级标题时不套文件标题格式', async () => {
+    const { paragraphs } = await runComFullFormat(['×应急〔2026〕5号', '一、总体要求', '正文。'])
+    assert.equal(paragraphs[0].Range.Font.Name, undefined)
+    assert.equal(paragraphs[1].OutlineLevel, 2)
+})
+
+test('一键排版 COM：中文自动编号不被文件标题吞掉，段首区间不计入列表编号', async () => {
+    const paragraphs = ['总体要求', '明确责任。各单位分工落实。'].map(makeRuleParagraph)
+    const removed = []
+    paragraphs.forEach(function (p, index) {
+        p.Range.ListFormat.ListString = index === 0 ? '一、' : '（一）'
+        p.Range.ListFormat.RemoveNumbers = () => removed.push(index)
+    })
+    const output = await runComFullFormat([], { paragraphs, rulesAutoNumber: false })
+    assert.deepEqual(removed, [])
+    assert.equal(paragraphs[0].OutlineLevel, 2)
+    assert.equal(paragraphs[1].OutlineLevel, 10)
+    assert.ok(output.rangeFonts.some(r => r.Start === 1000 && r.End === 1005 && r.Font.Name === '楷体'))
+})
+
+test('一键排版 COM：关闭段首式标题后保留普通分级标题，句号段按正文处理', async () => {
+    const result = await runComFullFormat(['一、总体要求', '（一）明确责任。各单位分工落实。'], {
+        rules: [{ id: 'headingPartial', enabled: false }], rulesAutoNumber: false
+    })
+    assert.equal(result.paragraphs[0].OutlineLevel, 2)
+    assert.equal(result.paragraphs[1].OutlineLevel, 10)
+    assert.equal(result.paragraphs[1].Range.Font.Name, '仿宋')
+    assert.equal(result.rangeFonts.length, 0)
+})
+
+test('一键排版 COM：默认启用段首式标题与一是/二是序号式三级标题，只套前缀局部字体', async () => {
+    const texts = [
+        '关于印发安全生产责任清单的通知',
+        '一、提高政治站位。必须认清形势，狠抓落实。',
+        '一是加强组织领导。各部门要高度重视。',
+        '二是强化督促检查。确保工作取得实效。',
+        '一是我们高度重视安全生产工作。'
+    ]
+    const { paragraphs, rangeFonts } = await runComFullFormat(texts)
+    assert.equal(paragraphs[1].Alignment, 3, '段首式标题整段仍按正文段落格式')
+    assert.equal(paragraphs[1].CharacterUnitFirstLineIndent, 2)
+    assert.equal(paragraphs[1].Range.Font.Name, '仿宋', '整段先套正文字体')
+    const headingRange = rangeFonts.find(function (range) { return range.Start === 1000 && range.End === 1000 + 9 })
+    assert.ok(headingRange, '段首式标题前缀应有局部字体区间')
+    assert.equal(headingRange.Font.Name, '黑体', '一级标题前缀套黑体')
+
+    const seqRanges = rangeFonts.filter(function (range) { return range.Start >= 2000 && range.Start < 3000 })
+    assert.ok(seqRanges.length >= 1, '一是段落应有局部加粗区间')
+    assert.equal(seqRanges[0].Font.Bold, 1, '一是/二是前缀加粗')
+    assert.equal(seqRanges[0].Font.Name, '仿宋', '前缀保持三级标题字体')
+    const secondSeq = rangeFonts.find(function (range) { return range.Start >= 3000 && range.Start < 4000 })
+    assert.ok(secondSeq, '二是链式命中')
+    assert.equal(paragraphs[4].Alignment, 3, '一是我们…属于正文')
+    const badSeq = rangeFonts.filter(function (range) { return range.Start >= 4000 && range.Start < 5000 })
+    assert.equal(badSeq.length, 0, '虚词开头不误判')
+})
+
+test('一键排版 COM：首段正文和副标题形态不会被首段兜底重新判为标题', async () => {
+    for (const first of ['当前形势', '（讨论稿）', '——讲话稿', '区财政局要抓好落实']) {
+        const { paragraphs } = await runComFullFormat([first, '正文。'])
+        assert.notEqual(paragraphs[0].OutlineLevel, 1, first)
+        assert.notEqual(paragraphs[0].Range.Font.Name, '方正小标宋简体', first)
+    }
+})
+
+test('一键排版 COM：域、修订和跨段域结果不写局部字体，安全段仍然命中', async () => {
+    const paragraphs = ['关于管理的通知', '一、落实责任。正文。', '一是加强领导。正文。',
+        '二是压实责任。正文。', '（一）组织实施。正文。', '一、认真落实。正文。'].map(makeRuleParagraph)
+    paragraphs[1].Range.Fields = { Count: 1 }
+    paragraphs[2].Range.Revisions = { Count: 1 }
+    paragraphs[4].Range.Information = key => key === 45 ? -1 : 0
+    const { rangeFonts } = await runComFullFormat([], { paragraphs })
+    assert.deepEqual(rangeFonts.map(range => range.Start), [5000])
+})
+
+test('排版规则：旧编辑器遗留的内部类型不能让自定义规则意外启用', () => {
+    const { rules } = loadRules({ fonts: {}, rulesVersion: 6, rules: [
+        { id: 'subTitle', matchType: 'regex', enabled: false },
+        { id: 'headingPartial', matchType: 'partial' },
+        { id: 'attachmentLabel', matchType: 'recognizer' },
+        { id: 'custom_a', matchType: 'recognizer', enabled: true, pattern: '^旧规则' },
+        { id: 'custom_b', matchType: 'partial', enabled: true }
+    ] })
+    const list = rules.getRules()
+    const find = id => list.find(r => r.id === id)
+    assert.equal(find('subTitle').matchType, 'recognizer')
+    assert.equal(find('subTitle').enabled, false)
+    assert.equal(find('headingPartial').matchType, 'recognizer')
+    assert.equal(find('attachmentLabel').matchType, 'context')
+    for (const id of ['custom_a', 'custom_b']) {
+        assert.equal(find(id).matchType, 'regex')
+        assert.equal(find(id).enabled, false)
+    }
+    assert.equal(find('custom_a').pattern, '^旧规则')
 })

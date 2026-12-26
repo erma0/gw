@@ -217,6 +217,32 @@ test('模板：保存设置会同步到当前模板', () => {
     assert.equal(template.latinFont, '仿宋')
 })
 
+test('段首式标题：旧模板缺少规则时默认开启，手动关闭后切换模板与重载仍保留', () => {
+    const localStorage = createStore({ rules: [{ id: 'body' }], rulesVersion: 4 })
+    function open() {
+        const sandbox = createSandbox({ localStorage, GwApi: {} })
+        loadScript(sandbox, 'js/settings.js')
+        loadScript(sandbox, 'js/rules.js')
+        return sandbox
+    }
+    const { GwSettings, GwRules } = open()
+    const firstId = GwSettings.getActiveTemplateId()
+    const second = GwSettings.createTemplate('简报')
+    const partial = rule => rule.id === 'headingPartial'
+    const rules = GwRules.getRules()
+    assert.equal(rules.find(partial).enabled, true)
+    assert.ok(GwSettings.get().templates.every(t => t.rules.find(partial).enabled))
+    rules.find(partial).enabled = false
+    GwRules.saveRules(rules, {}, { activeTemplateId: second.id, revision: GwSettings.revision() })
+    assert.equal(GwRules.getRules().find(partial).enabled, false)
+    assert.equal(GwSettings.switchTemplate(firstId), true)
+    assert.equal(GwRules.getRules().find(partial).enabled, true)
+    assert.equal(GwSettings.switchTemplate(second.id), true)
+    assert.equal(open().GwRules.getRules().find(partial).enabled, false)
+    GwRules.saveRules(GwRules.DEFAULT_RULES, {}, { activeTemplateId: second.id })
+    assert.equal(open().GwRules.getRules().find(partial).enabled, true)
+})
+
 test('模板：新建复制当前模板并切换，互不影响', () => {
     const settings = loadSettings(null)
     const firstId = settings.getActiveTemplateId()
@@ -466,6 +492,7 @@ test('单位信息：org 默认值完整、patch 合并、旧配置自动补齐�
 
     const old = loadSettings({ version: 5, fonts: {}, rules: [] })
     assert.equal(old.get().org.mark, '文件', '旧配置自动补 org 默认')
+    assert.equal(old.get().fonts.subTitle.name, '楷体')
 
     const templates = loadSettings(null)
     const created = templates.createTemplate('方案')

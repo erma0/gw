@@ -281,12 +281,29 @@
         return !!parent && localName(parent) === 'tabs'
     }
 
-    function paragraphText(paragraph) {
+    // 构建识别模型时顺带记录域与修订，复合域的结果可能横跨多个段落。
+    function paragraphText(paragraph, structure) {
         let text = ''
+        if (structure) {
+            structure.field = structure.fieldDepth > 0
+            structure.revision = isInRevision(paragraph)
+        }
         const items = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, '*') : []
         for (let i = 0; i < items.length; i++) {
             if (isInTextBox(items[i])) continue
             const name = localName(items[i])
+            if (structure) {
+                if (name === 'fldChar') {
+                    structure.field = true
+                    const kind = attr(items[i], 'fldCharType')
+                    if (kind === 'begin') structure.fieldDepth++
+                    else if (kind === 'end') structure.fieldDepth = Math.max(0, structure.fieldDepth - 1)
+                } else if (name === 'fldSimple' || name === 'instrText' || name === 'delInstrText') {
+                    structure.field = true
+                } else if (/^(ins|del|delText|moveFrom|moveTo|move(From|To)Range(Start|End)|\w+PrChange)$/.test(name)) {
+                    structure.revision = true
+                }
+            }
             if (name === 't') text += items[i].textContent || ''
             else if (name === 'tab') {
                 if (!isTabStop(items[i])) text += '\t'
@@ -1264,6 +1281,104 @@
         applyRunProps(ensureRPr(run), font, latinFont)
     }
 
+    function ancestorRun(node) {
+        let parent = node ? node.parentNode : null
+        while (parent) {
+            const name = localName(parent)
+            if (name === 'r') return parent
+            if (name === 'p' || name === 'body') return null
+            parent = parent.parentNode
+        }
+        return null
+    }
+
+    // 段内区间字体预检：域、修订、超链接、文本框、图形和无法建立稳定 offset 的段落一律拒绝
+    function rangeFontCheck(paragraph, start, end) {
+        if (!paragraph) return { ok: false, reason: 'no-paragraph' }
+        const risky = ['fldChar', 'instrText', 'fldSimple', 'hyperlink', 'txbxContent', 'object', 'pict',
+            'drawing', 'ins', 'del', 'moveFrom', 'moveTo', 'commentRangeStart', 'commentRangeEnd',
+            'sectPr', 'footnoteReference', 'endnoteReference', 'commentReference']
+        for (let i = 0; i < risky.length; i++) {
+            if (paragraph.getElementsByTagNameNS(W_NS, risky[i]).length) {
+                return { ok: false, reason: 'risky-' + risky[i] }
+            }
+        }
+        const model = inlineTextModel(paragraph)
+        if (!model.text) return { ok: false, reason: 'empty' }
+        const allT = paragraph.getElementsByTagNameNS(W_NS, 't')
+        if (allT.length !== model.spans.length) return { ok: false, reason: 'unstable-offset' }
+        const from = Number(start)
+        const to = Number(end)
+        if (!isFinite(from) || !isFinite(to) || from < 0 || to > model.text.length || from >= to) {
+            return { ok: false, reason: 'range' }
+        }
+        if (overlapsBarrier(model.barriers, from, to)) return { ok: false, reason: 'barrier' }
+        const spans = []
+        for (let i = 0; i < model.spans.length; i++) {
+            const span = model.spans[i]
+            const run = ancestorRun(span.node)
+            if (!run) return { ok: false, reason: 'run-missing' }
+            const texts = run.getElementsByTagNameNS(W_NS, 't')
+            if (texts.length !== 1) return { ok: false, reason: 'complex-run' }
+            const children = elementChildren(run)
+            for (let k = 0; k < children.length; k++) {
+                const name = localName(children[k])
+                if (name !== 'rPr' && name !== 't') return { ok: false, reason: 'complex-run' }
+            }
+            if (span.end <= from || span.start >= to) continue
+            spans.push({ start: span.start, end: span.end, node: span.node, run: run })
+        }
+        if (!spans.length) return { ok: false, reason: 'no-span' }
+        return { ok: true, model: model, spans: spans }
+    }
+
+    function canApplyRangeFont(paragraph, start, end) {
+        return rangeFontCheck(paragraph, start, end).ok === true
+    }
+
+    function splitTextRun(run, textNode, offset) {
+        const after = run.cloneNode(true)
+        const afterT = after.getElementsByTagNameNS(W_NS, 't')[0]
+        const value = textNode.textContent || ''
+        afterT.textContent = value.slice(offset)
+        preserveSpace(afterT)
+        textNode.textContent = value.slice(0, offset)
+        preserveSpace(textNode)
+        run.parentNode.insertBefore(after, run.nextSibling)
+        return after
+    }
+
+    // 区间字体：先校验，再按原始文本 offset 拆分 run；边界已对齐时不重复拆分（幂等）
+    function applyRangeFont(paragraph, start, end, font, latinFont) {
+        const check = rangeFontCheck(paragraph, start, end)
+        if (!check.ok) return { applied: 0, split: 0, reason: check.reason }
+        if (!font || !font.name) return { applied: 0, split: 0, reason: 'no-font' }
+        let applied = 0
+        let split = 0
+        for (let i = 0; i < check.spans.length; i++) {
+            const span = check.spans[i]
+            const from = Math.max(Number(start), span.start) - span.start
+            const to = Math.min(Number(end), span.end) - span.start
+            const length = (span.node.textContent || '').length
+            let run = span.run
+            const node = span.node
+            if (to < length) {
+                splitTextRun(run, node, to)
+                split++
+            }
+            if (from > 0) {
+                run = splitTextRun(run, node, from)
+                split++
+            }
+            const rPr = directChild(run, 'rPr')
+            if (!rPr || !runPropsMatch(rPr, font, latinFont)) {
+                setRunFont(run, font, latinFont)
+                applied++
+            }
+        }
+        return { applied: applied, split: split, reason: '' }
+    }
+
     // 附件标识与标题之间的空行可以安全套用正文格式；含分页/分节/图片/域的段落不动
     function canFormatBlank(paragraph) {
         if (!paragraph) return false
@@ -1766,6 +1881,8 @@
         paragraphFontInfo: paragraphFontInfo,
         findTocCandidates: findTocCandidates,
         applyParagraph: applyParagraph,
+        canApplyRangeFont: canApplyRangeFont,
+        applyRangeFont: applyRangeFont,
         canFormatBlank: canFormatBlank,
         canFormatCompileBlank: canFormatCompileBlank,
         hasPageBreakBefore: hasPageBreakBefore,
