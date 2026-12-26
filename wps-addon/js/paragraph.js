@@ -22,6 +22,7 @@
             inTable: data.inTable === true,
             inTextBox: data.inTextBox === true,
             image: data.image === true,
+            headingBarrier: data.headingBarrier === true,
             pageBreakBefore: data.pageBreakBefore === true,
             pageBreak: data.pageBreak === true,
             field: data.field === true,

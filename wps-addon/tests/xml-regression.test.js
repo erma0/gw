@@ -1577,6 +1577,39 @@ test('汇编 XML：表格内空段不能作为篇间空段复用', () => {
     assert.equal(xml.canFormatCompileBlank(list[0]), false)
 })
 
+test('一键排版 XML：副标题、自动空行、主送机关重复排版保持顶格', async () => {
+    const lines = ['关于安全生产的通知', '（征求意见稿）', '各单位：', '正文。']
+    const after = [lines[0], lines[1], '', lines[2], lines[3]]
+    let raw = documentXml(lines.map(text => p(text)).join(''))
+    for (const input of [lines, after]) {
+        const loaded = compileXmlSandbox(raw, input, after, titleBlankSettings())
+        const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+        assert.equal(result.viaXml, true)
+        raw = loaded.getInserted() || raw
+        const paras = raw.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
+        assert.equal(paras.length, 5)
+        assert.match(paras[3], /w:firstLineChars="0"/)
+        assert.match(paras[3], /各单位：/)
+        assert.match(paras[4], /w:firstLineChars="200"/)
+    }
+})
+
+test('一键排版 XML：表格、分页、连续分节都阻断主送机关识别', async () => {
+    for (const [barrier, text] of [
+        ['<w:tbl><w:tr><w:tc>' + p('表格内容') + '</w:tc></w:tr></w:tbl>', '表格内容'],
+        ['<w:p><w:r><w:br w:type="page"/></w:r></w:p>', ''],
+        ['<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/></w:sectPr></w:pPr></w:p>', '']
+    ]) {
+        const lines = ['关于安全生产的通知', text, '各单位：', '正文。']
+        const raw = documentXml(p(lines[0]) + barrier + p(lines[2]) + p(lines[3]))
+        const loaded = compileXmlSandbox(raw, lines, lines, titleBlankSettings({ titleAutoBlankLine: false }))
+        const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+        assert.equal(result.viaXml, true)
+        const paras = loaded.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
+        assert.match(paras[2], /w:firstLineChars="200"/, barrier)
+    }
+})
+
 function titleBlankSettings(extra) {
     return Object.assign({
         fonts: {

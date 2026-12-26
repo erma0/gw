@@ -1213,6 +1213,17 @@ test('一键排版：主送机关按顶格三号仿宋排版，不首行缩进',
     assert.equal(paragraphs[2].CharacterUnitFirstLineIndent, 2, '正文仍首行缩进')
 })
 
+test('一键排版 COM：副标题后自动补空行再排版，主送机关仍顶格', async () => {
+    const first = await runComFullFormat(['关于安全生产的通知', '（征求意见稿）', '各单位：', '正文。'],
+        { titleAutoBlankLine: true })
+    assert.equal(first.paragraphs.length, 5)
+    assert.equal(first.paragraphs[3].CharacterUnitFirstLineIndent, 0)
+    const second = await runComFullFormat([], { paragraphs: first.paragraphs, titleAutoBlankLine: true })
+    assert.equal(second.paragraphs.length, 5)
+    assert.equal(second.paragraphs[3].CharacterUnitFirstLineIndent, 0)
+    assert.equal(second.paragraphs[4].CharacterUnitFirstLineIndent, 2)
+})
+
 async function runComFullFormat(texts, options) {
     const opts = options || {}
     const paragraphs = opts.paragraphs || texts.map(makeRuleParagraph)

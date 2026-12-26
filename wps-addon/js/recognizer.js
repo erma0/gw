@@ -150,11 +150,10 @@
         return ADDRESSEE_WORD.test(body)
     }
 
-    function isAddresseeModel(model, options) {
-        if (!model) return false
-        if (model.inTable || model.image || model.inTextBox || model.field || model.revision) return false
-        if (model.pageBreak || model.pageBreakBefore) return false
-        return isAddresseeText(model.text, options)
+    function endsHeadingScan(model) {
+        return !model || model.headingBarrier || model.inTable || model.image || model.inTextBox ||
+            model.field || model.revision || model.pageBreak || model.pageBreakBefore ||
+            !!String(model.listString || '').trim()
     }
 
     function isOrgNameText(text, options) {
@@ -515,8 +514,7 @@
         let cursor = titleStart
         while (titleLines.length < TITLE_MAX_LINES && cursor + 1 < list.length) {
             const next = list[cursor + 1]
-            if (isEmpty(next)) break
-            if (next.pageBreak || next.pageBreakBefore) break
+            if (list[cursor].pageBreak || list[cursor].headingBarrier || isEmpty(next) || endsHeadingScan(next)) break
             if (isBarrierModel(next, opts)) break
             const nextText = String(next.text || '').trim()
             if (totalLength + nextText.length > TITLE_MAX_LENGTH) break
@@ -530,20 +528,29 @@
         const subLines = []
         const addresseeLines = []
         let scan = cursor + 1
-        let blankSkips = 0
-        while (scan < list.length && isEmpty(list[scan]) && blankSkips < 3) { scan++; blankSkips++ }
+        // 主标题和副标题之后都允许普通空行。先检查结构，避免跨表格、分页或汇编跳过区。
+        function skipBlanks(index) {
+            const limit = index + 3
+            while (index < limit && !endsHeadingScan(list[index]) && isEmpty(list[index])) index++
+            return index
+        }
+        if (list[cursor].pageBreak || list[cursor].headingBarrier) scan = list.length
+        let afterSubBlank = false
+        scan = skipBlanks(scan)
         while (scan < list.length) {
             const model = list[scan]
+            if (endsHeadingScan(model)) { result.barriers.push(scan); break }
             if (isEmpty(model)) break
-            if (model.pageBreak || model.pageBreakBefore) break
-            if (isAddresseeModel(model, opts)) { addresseeLines.push(scan); break }
-            if (!subRule) break
+            if (isAddresseeText(model.text, opts)) { addresseeLines.push(scan); break }
+            if (!subRule || afterSubBlank) break
             if (isBarrierModel(model, opts)) { result.barriers.push(scan); break }
             const text = String(model.text || '').trim()
             if (isTitleDateNote(text)) { result.barriers.push(scan); break }
             if (subLines.length < 2 && isSubTitleCandidate(text, opts)) {
                 subLines.push(scan)
-                scan++
+                const next = scan + 1
+                scan = skipBlanks(next)
+                afterSubBlank = scan > next
                 continue
             }
             if (!subLines.length && bodyLike(text)) result.barriers.push(scan)

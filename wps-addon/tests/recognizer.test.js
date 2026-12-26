@@ -389,6 +389,17 @@ test('识别：主送机关紧跟标题块、整行无句号且以冒号收尾',
     assert.deepEqual(arr(noSub.addresseeLines), [1], '副标题规则关闭时仍识别主送机关')
 })
 
+test('识别：副标题后可隔普通空段，但主送机关不能跨结构或占用编号段落', () => {
+    const rec = load()
+    const title = ['关于安全生产的通知', '（征求意见稿）']
+    const recognize = lines => rec.recognize(models(title.concat(lines, '正文。')), { rules: RULES })
+    assert.deepEqual(arr(recognize(['', '', '各单位：']).addresseeLines), [4])
+    for (const key of ['pageBreak', 'pageBreakBefore', 'inTable', 'image', 'field', 'revision', 'inTextBox', 'headingBarrier']) {
+        assert.deepEqual(arr(recognize([{ text: '', [key]: true }, '各单位：']).addresseeLines), [], key)
+    }
+    assert.deepEqual(arr(recognize([{ text: '各单位：', listString: '一、' }]).addresseeLines), [])
+})
+
 test('识别：主送机关不误认引出语、句子、称呼和标题', () => {
     const rec = load()
     for (const text of [

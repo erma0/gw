@@ -1286,6 +1286,7 @@
             rawText: rawText,
             field: structure.field,
             revision: structure.revision,
+            headingBarrier: structure.headingBarrier,
             listString: listString || '',
             inTable: xml.isInTable(paragraph),
             image: xml.isImageParagraph(paragraph),
@@ -1329,6 +1330,7 @@
             listString: info.listString,
             inTable: inTable,
             image: info.image === true,
+            headingBarrier: !info.text && !isSafeBlankCom(paragraph),
             pageBreakBefore: hasPageBreakBeforeCom(paragraph),
             pageBreak: hasPageBreakCharCom(paragraph),
             backend: 'com'
@@ -1366,6 +1368,7 @@
                 if (isExcluded(model) || model.inTable) {
                     return {
                         ref: model.ref || ('stub-' + model.index),
+                        headingBarrier: true,
                         index: model.index,
                         text: '',
                         listString: '',

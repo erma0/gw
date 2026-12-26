@@ -287,12 +287,16 @@
         if (structure) {
             structure.field = structure.fieldDepth > 0
             structure.revision = isInRevision(paragraph)
+            structure.headingBarrier = false
         }
         const items = paragraph.getElementsByTagNameNS ? paragraph.getElementsByTagNameNS(W_NS, '*') : []
         for (let i = 0; i < items.length; i++) {
             if (isInTextBox(items[i])) continue
             const name = localName(items[i])
             if (structure) {
+                if (/^(sectPr|drawing|pict|object|br|cr|sym|footnoteReference|endnoteReference|commentReference)$/.test(name)) {
+                    structure.headingBarrier = true
+                }
                 if (name === 'fldChar') {
                     structure.field = true
                     const kind = attr(items[i], 'fldCharType')
