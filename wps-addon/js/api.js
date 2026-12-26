@@ -903,29 +903,58 @@
     }
 
     let installedFonts = null
-    let installedFontsRev = ''
-    const FONT_CACHE_KEY = 'gwInstalledFonts:v1'
-    const FONT_CACHE_TTL = 24 * 60 * 60 * 1000
+    let installedFontsSig = ''
+    const FONT_CACHE_KEY = 'gwInstalledFonts:v2'
+    const FONT_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
 
-    function settingsRevision() {
+    // 字体列表靠 FontNames 逐项枚举，一次要 8～12 秒，不能随设置保存（revision 变化）重来。
+    // 字体只在装/卸时变：读字体目录文件名算指纹（约 1ms），目录变了或读不到再退回过期时间。
+    function fontDirSignature() {
         try {
-            return typeof GwSettings !== 'undefined' && typeof GwSettings.revision === 'function'
-                ? GwSettings.revision()
-                : ''
+            const fs = getApp().FileSystem
+            if (!fs || typeof fs.readdirSync !== 'function') return ''
+            const dirs = []
+            const onWindows = !global.GwPlatform || typeof global.GwPlatform.detect !== 'function' ||
+                global.GwPlatform.detect().windows !== false
+            if (onWindows) {
+                dirs.push('C:\\Windows\\Fonts')
+                if (typeof fs.tmpdir === 'function') {
+                    const tmp = String(fs.tmpdir() || '')
+                    if (/\\Temp$/i.test(tmp)) dirs.push(tmp.replace(/\\Temp$/i, '\\Microsoft\\Windows\\Fonts'))
+                }
+            }
+            let text = ''
+            for (let d = 0; d < dirs.length; d++) {
+                try {
+                    const names = fs.readdirSync(dirs[d]) || []
+                    if (!names.length) continue
+                    text += dirs[d] + '|' + names.length + '|' + Array.prototype.slice.call(names).map(String).sort().join(',')
+                } catch (e) { }
+            }
+            if (!text) return ''
+            let hash = 0
+            for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0
+            try { hash = (hash + ':' + String(getApp().Version || '')) } catch (e) { }
+            return String(hash)
         } catch (e) {
             return ''
         }
     }
 
-    function readFontCache(rev) {
-        const storage = global.wps && global.wps.PluginStorage
-        if (!storage) return null
+    // 缓存放 localStorage：WPS 的 PluginStorage 不跟会话走（退出即丢），localStorage 才能跨会话留住
+    function fontCacheStore() {
+        try { return global.localStorage || null } catch (e) { return null }
+    }
+
+    function readFontCache(sig) {
+        const store = fontCacheStore()
+        if (!store) return null
         try {
-            const raw = storage.getItem(FONT_CACHE_KEY)
+            const raw = store.getItem(FONT_CACHE_KEY)
             if (!raw) return null
             const data = JSON.parse(raw)
             if (!data || !Array.isArray(data.names) || !data.names.length) return null
-            if (data.rev !== rev) return null
+            if (sig) return data.sig === sig ? data.names : null
             if (!data.time || Date.now() - data.time > FONT_CACHE_TTL) return null
             return data.names
         } catch (e) {
@@ -933,12 +962,12 @@
         }
     }
 
-    function writeFontCache(rev, names) {
-        const storage = global.wps && global.wps.PluginStorage
-        if (!storage) return
+    function writeFontCache(sig, names) {
+        const store = fontCacheStore()
+        if (!store) return
         try {
-            storage.setItem(FONT_CACHE_KEY, JSON.stringify({
-                rev: rev,
+            store.setItem(FONT_CACHE_KEY, JSON.stringify({
+                sig: sig,
                 time: Date.now(),
                 names: names
             }))
@@ -946,13 +975,13 @@
     }
 
     function getInstalledFonts(force) {
-        const rev = settingsRevision()
-        if (!force && installedFonts && rev === installedFontsRev) return installedFonts
+        const sig = fontDirSignature()
         if (!force) {
-            const cached = readFontCache(rev)
+            if (installedFonts && sig === installedFontsSig) return installedFonts
+            const cached = readFontCache(sig)
             if (cached) {
                 installedFonts = cached
-                installedFontsRev = rev
+                installedFontsSig = sig
                 return cached
             }
         }
@@ -966,8 +995,8 @@
         }
         fallback.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
         installedFonts = fallback
-        installedFontsRev = rev
-        writeFontCache(rev, fallback)
+        installedFontsSig = sig
+        writeFontCache(sig, fallback)
         return installedFonts
     }
 

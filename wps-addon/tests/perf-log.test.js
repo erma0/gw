@@ -94,3 +94,42 @@ test('日志：全量点击埋点写到独立 usage 文件，按 JSON 行可汇�
         assert.equal((files.get(path) || '').indexOf('btnFullFormat'), -1, '点击埋点不混进 perf 日志')
     })
 })
+
+test('字体列表缓存：存 localStorage，设置变更不失效，字体目录变了才重枚举', () => {
+    const store = new Map()
+    let dir = ['simsun.ttf', 'simhei.ttf']
+    let enumerated = 0
+    const sandbox = createSandbox({
+        Application: {
+            Version: '12.0',
+            FileSystem: { tmpdir() { return 'C:/tmp' }, readdirSync() { return dir.slice() } },
+            FontNames: {
+                Count: 2,
+                Item(index) { enumerated++; return index === 1 ? '宋体' : '黑体' }
+            }
+        },
+        localStorage: {
+            getItem(key) { return store.has(key) ? store.get(key) : null },
+            setItem(key, value) { store.set(key, String(value)) },
+            removeItem(key) { store.delete(key) }
+        }
+    })
+    loadScript(sandbox, 'js/api.js')
+
+    assert.equal(sandbox.GwApi.getInstalledFonts().length, 2)
+    assert.equal(enumerated, 2, '首次逐项枚举')
+    assert.equal(sandbox.GwApi.getInstalledFonts().length, 2)
+    assert.equal(enumerated, 2, '同会话直接命中内存缓存')
+
+    store.set('xkl-gw-settings-v1:rev', 'changed-revision')
+    assert.equal(sandbox.GwApi.getInstalledFonts().length, 2)
+    assert.equal(enumerated, 2, '保存设置（revision 变化）不应重枚举字体')
+
+    const cached = JSON.parse(store.get('gwInstalledFonts:v2'))
+    assert.equal(cached.names.length, 2)
+    assert.ok(cached.sig, '缓存在 localStorage 里带字体目录指纹')
+
+    dir = dir.concat(['newfont.ttf'])
+    assert.equal(sandbox.GwApi.getInstalledFonts().length, 2)
+    assert.equal(enumerated, 4, '字体目录变化后重新枚举')
+})
