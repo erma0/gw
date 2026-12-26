@@ -57,6 +57,8 @@
         }
     }
 
+    const revision = GwSettings.revision ? GwSettings.revision() : ''
+
     function apply() {
         const options = collect()
         if (!options) return
@@ -75,10 +77,12 @@
         }
 
         try {
-            const settings = GwSettings.get()
-            settings.seal = options
-            GwSettings.save(settings)
+            GwSettings.patch({ seal: options }, { revision: revision })
         } catch (e) {
+            if (e && e.code === 'revision-changed') {
+                showError(e.message)
+                return
+            }
             console.warn('保存公章设置失败', e)
         }
         window.close()

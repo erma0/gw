@@ -138,6 +138,8 @@
 
     let cache = null
     let cacheRev = null
+    let lastError = null
+    let memoryOnly = false
     const ORG_KEYS = Object.keys(DEFAULTS.org)
 
     function newOrgProfileId() {
@@ -223,6 +225,30 @@
         Object.assign(active, orgFieldsFrom(data.org))
         data.orgProfiles = profiles
         data.org = orgFieldsFrom(active)
+    }
+
+    function recordStorageError(stage, error) {
+        const message = (error && error.message) ? error.message : String(error)
+        lastError = {
+            code: stage === 'read' ? 'storage-read-failed' : 'storage-write-failed',
+            stage: stage || 'write',
+            message: message,
+            time: Date.now()
+        }
+        try {
+            if (global.GwPlatform && typeof global.GwPlatform.recordFailure === 'function') {
+                global.GwPlatform.recordFailure('settings', stage + '：' + message)
+            }
+        } catch (e) { }
+        try {
+            if (global.GwApi && typeof global.GwApi.notify === 'function') {
+                global.GwApi.notify((stage === 'read' ? '读取设置失败，已使用默认设置：' : '设置保存失败，仅本次会话生效：') + message, 4000)
+            }
+        } catch (e) { }
+    }
+
+    function getLastError() {
+        return lastError
     }
 
     function clone(value) {
@@ -489,11 +515,13 @@
             return data
         } catch (e) {
             console.warn('读取设置失败', e)
+            recordStorageError('read', e)
             return freshSettings()
         }
     }
 
     function get() {
+        if (memoryOnly && cache) return cache
         let rev = ''
         try { rev = localStorage.getItem(REV_KEY) || '' } catch (e) { }
         if (!cache || rev !== cacheRev) {
@@ -503,14 +531,22 @@
         return cache
     }
 
+    // 写入失败不抛错：保留内存副本并记录结构化错误，页面提示后仍可继续使用
     function save(settings) {
         const data = normalizeByType(DEFAULTS, settings || {})
         syncActiveTemplate(data)
         syncOrgProfilesForSave(data)
         cache = data
-        localStorage.setItem(KEY, JSON.stringify(cache))
         cacheRev = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8)
-        try { localStorage.setItem(REV_KEY, cacheRev) } catch (e) { }
+        try {
+            localStorage.setItem(KEY, JSON.stringify(cache))
+            try { localStorage.setItem(REV_KEY, cacheRev) } catch (e) { }
+            lastError = null
+            memoryOnly = false
+        } catch (e) {
+            memoryOnly = true
+            recordStorageError('write', e)
+        }
         return cache
     }
 
@@ -534,7 +570,12 @@
     // options.activeTemplateId 用于写入模板字段时确认活动模板未被其他窗口切换。
     function patch(changes, options) {
         const opts = options || {}
-        const data = load()
+        const data = memoryOnly && cache ? cache : load()
+        if (Object.prototype.hasOwnProperty.call(opts, 'revision') && revision() !== opts.revision) {
+            const err = new Error('设置已在其他窗口被修改，请关闭后重新打开再保存。')
+            err.code = 'revision-changed'
+            throw err
+        }
         if (opts.activeTemplateId && data.activeTemplateId !== opts.activeTemplateId) {
             const err = new Error('当前排版模板已切换，请关闭后重新打开设置再保存。')
             err.code = 'template-changed'
@@ -553,6 +594,28 @@
             if (profile) data.org = orgFieldsFrom(profile)
             else data.activeOrgProfileId = previousProfile
         }
+        return save(data)
+    }
+
+    // 只修改指定模板的字段。规则迁移等读取阶段写回必须走这里，
+    // 避免拿着旧的顶层设置快照覆盖其他设置页刚保存的字段。
+    function patchTemplate(templateId, changes, options) {
+        const opts = options || {}
+        const data = memoryOnly && cache ? cache : load()
+        if (Object.prototype.hasOwnProperty.call(opts, 'revision') && revision() !== opts.revision) {
+            const err = new Error('设置已在其他窗口被修改，请关闭后重新打开再保存。')
+            err.code = 'revision-changed'
+            throw err
+        }
+        if (opts.activeTemplateId && data.activeTemplateId !== opts.activeTemplateId) {
+            const err = new Error('当前排版模板已切换，请关闭后重新打开设置再保存。')
+            err.code = 'template-changed'
+            throw err
+        }
+        const target = findTemplate(data.templates, templateId)
+        if (!target) return false
+        mergePatch(target, changes)
+        if (target.id === data.activeTemplateId) applyTemplate(data, target)
         return save(data)
     }
 
@@ -644,7 +707,7 @@
     }
 
     function switchOrgProfile(id) {
-        const data = load()
+        const data = memoryOnly && cache ? cache : load()
         const target = findOrgProfile(data.orgProfiles, id)
         if (!target) return false
         if (data.activeOrgProfileId === id) return true
@@ -655,7 +718,7 @@
     }
 
     function createOrgProfile(name) {
-        const data = load()
+        const data = memoryOnly && cache ? cache : load()
         const base = findOrgProfile(data.orgProfiles, data.activeOrgProfileId) || data.orgProfiles[0]
         const profile = Object.assign({
             id: newOrgProfileId(),
@@ -669,7 +732,7 @@
     }
 
     function renameOrgProfile(id, name) {
-        const data = load()
+        const data = memoryOnly && cache ? cache : load()
         const target = findOrgProfile(data.orgProfiles, id)
         const next = String(name == null ? '' : name).trim()
         if (!target || !next) return false
@@ -680,7 +743,7 @@
     }
 
     function removeOrgProfile(id) {
-        const data = load()
+        const data = memoryOnly && cache ? cache : load()
         if (!Array.isArray(data.orgProfiles) || data.orgProfiles.length <= 1) return false
         const index = data.orgProfiles.findIndex(function (item) { return item.id === id })
         if (index < 0) return false
@@ -707,7 +770,9 @@
         get: get,
         save: save,
         patch: patch,
+        patchTemplate: patchTemplate,
         revision: revision,
+        getLastError: getLastError,
         getTemplates: getTemplates,
         getActiveTemplateId: getActiveTemplateId,
         getActiveTemplateName: getActiveTemplateName,

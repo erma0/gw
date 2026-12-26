@@ -9,6 +9,8 @@
         $('error').textContent = message || ''
     }
 
+    const revision = GwSettings.revision ? GwSettings.revision() : ''
+
     function fill() {
         const general = GwSettings.get().general
         $('numberFont').value = general.numberFont
@@ -73,9 +75,17 @@
             })
 
             const settings = GwSettings.get()
-            if (doNumber) settings.general.numberFont = numberFont
-            if (doLetter) settings.general.latinFont = letterFont
-            GwSettings.save(settings)
+            const patch = {}
+            if (doNumber) patch.numberFont = numberFont
+            if (doLetter) patch.latinFont = letterFont
+            if (Object.keys(patch).length) {
+                try {
+                    GwSettings.patch({ general: patch }, { activeTemplateId: settings.activeTemplateId, revision: revision })
+                } catch (e) {
+                    if (e && (e.code === 'template-changed' || e.code === 'revision-changed')) showError(e.message)
+                    else throw e
+                }
+            }
 
             GwApi.notify('字体替换完成')
             window.close()

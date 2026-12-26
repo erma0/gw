@@ -1,6 +1,7 @@
 (function () {
     const $ = function (id) { return document.getElementById(id) }
     const settings = GwSettings.get()
+    let revision = GwSettings.revision ? GwSettings.revision() : ''
     const list = $('rules')
     let dirty = false
 
@@ -121,10 +122,19 @@
         }
         setError('')
         // 只写替换规则，避免旧快照覆盖其他窗口的修改
-        GwSettings.patch({
-            replaceRules: lines,
-            replaceRulesMigrated: true
-        })
+        try {
+            GwSettings.patch({
+                replaceRules: lines,
+                replaceRulesMigrated: true
+            }, { revision: revision })
+            revision = GwSettings.revision ? GwSettings.revision() : revision
+        } catch (e) {
+            if (e && e.code === 'revision-changed') {
+                setError(e.message)
+                return
+            }
+            throw e
+        }
         dirty = false
 
         let result = null

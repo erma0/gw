@@ -17,6 +17,7 @@
 
     const PAGE_FIELDS = ['top', 'bottom', 'left', 'right', 'footer', 'lineSpacing']
 
+    const revision = GwSettings.revision ? GwSettings.revision() : ''
     let settings = clone(GwSettings.get())
     const original = clone(settings)
     let dirty = false
@@ -225,9 +226,9 @@
                     latinFont: result.general.latinFont,
                     numberFont: result.general.numberFont
                 }
-            }, { activeTemplateId: original.activeTemplateId })
+            }, { activeTemplateId: original.activeTemplateId, revision: revision })
         } catch (e) {
-            if (e && e.code === 'template-changed') {
+            if (e && (e.code === 'template-changed' || e.code === 'revision-changed')) {
                 showError(e.message)
                 return
             }

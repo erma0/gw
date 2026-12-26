@@ -283,9 +283,13 @@
     }
 
     function saveMode(mode) {
-        const settings = GwSettings.get()
-        settings.page.pageNumberMode = mode
-        GwSettings.save(settings)
+        if (typeof GwSettings.patch === 'function') {
+            GwSettings.patch({ page: { pageNumberMode: mode } })
+        } else {
+            const settings = GwSettings.get()
+            settings.page.pageNumberMode = mode
+            GwSettings.save(settings)
+        }
     }
 
     function hasPageNumber(doc) {

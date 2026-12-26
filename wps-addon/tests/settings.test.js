@@ -476,6 +476,27 @@ test('单位信息：org 默认值完整、patch 合并、旧配置自动补齐�
         'org 不进模板快照')
 })
 
+test('设置存储：写入失败返回结构化错误并保留内存副本', () => {
+    const store = createStore()
+    const settings = loadSettings(null, store)
+    store.setItem = function () { throw new Error('QuotaExceeded') }
+    settings.patch({ org: { name: 'XX市应急管理局' } })
+    const err = settings.getLastError()
+    assert.ok(err)
+    assert.equal(err.code, 'storage-write-failed')
+    assert.match(err.message, /QuotaExceeded/)
+    assert.equal(settings.get().org.name, 'XX市应急管理局', '内存副本保留本次修改')
+})
+
+test('设置存储：patch 可带 revision 守卫，变更后拒绝旧快照写入', () => {
+    const settings = loadSettings(null)
+    const rev = settings.revision()
+    settings.patch({ general: { speakRate: 1.5 } }, { revision: rev })
+    assert.throws(function () {
+        settings.patch({ general: { speakRate: 2 } }, { revision: rev })
+    }, /设置已在其他窗口被修改/)
+})
+
 test('多单位配置：默认一套、新建复制、切换、重命名与删除', () => {
     const settings = loadSettings(null)
     const initial = settings.getOrgProfiles()

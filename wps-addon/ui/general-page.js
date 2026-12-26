@@ -2,6 +2,7 @@
     const $ = function (id) { return document.getElementById(id) }
     const settings = GwSettings.get()
     const activeTemplateId = settings.activeTemplateId
+    const revision = GwSettings.revision ? GwSettings.revision() : ''
     let dirty = false
 
     // 版本号由打开窗口的一方通过 ?v= 传入，避免在页面里再写一份
@@ -97,9 +98,9 @@
                 attachmentAutoBlankLine: $('attachmentAutoBlankLine').checked,
                 titleAutoBlankLine: $('titleAutoBlankLine').checked,
                 signatureAutoBlankLine: $('signatureAutoBlankLine').checked
-            }, { activeTemplateId: activeTemplateId })
+            }, { activeTemplateId: activeTemplateId, revision: revision })
         } catch (e) {
-            if (e && e.code === 'template-changed') {
+            if (e && (e.code === 'template-changed' || e.code === 'revision-changed')) {
                 showError(e.message)
                 return
             }

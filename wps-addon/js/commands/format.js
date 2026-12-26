@@ -305,10 +305,14 @@
     }
 
     function applyWesternFontSettings(fontName, selectionOnly) {
-        const settings = GwSettings.get()
-        settings.general.latinFont = fontName
-        settings.general.numberFont = fontName
-        GwSettings.save(settings)
+        if (typeof GwSettings.patch === 'function') {
+            GwSettings.patch({ general: { latinFont: fontName, numberFont: fontName } })
+        } else {
+            const settings = GwSettings.get()
+            settings.general.latinFont = fontName
+            settings.general.numberFont = fontName
+            GwSettings.save(settings)
+        }
 
         if (!selectionOnly) {
             try {
