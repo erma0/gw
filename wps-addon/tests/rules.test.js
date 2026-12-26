@@ -1693,3 +1693,68 @@ test('排版规则：旧编辑器遗留的内部类型不能让自定义规则�
     }
     assert.equal(find('custom_a').pattern, '^旧规则')
 })
+
+test('创建样式：每个样式只取一次 Font / ParagraphFormat 对象，不再反复过 COM 桥', () => {
+    const settings = {
+        fonts: {
+            title: { name: '方正小标宋简体', size: 22, bold: false, italic: false },
+            title1: { name: '黑体', size: 16, bold: false, italic: false },
+            title2: { name: '楷体', size: 16, bold: false, italic: false },
+            title3: { name: '仿宋', size: 16, bold: false, italic: false },
+            title4: { name: '仿宋', size: 16, bold: false, italic: false },
+            body: { name: '仿宋', size: 16, bold: false, italic: false }
+        },
+        general: { latinFont: 'Times New Roman' },
+        rules: [], rulesVersion: 1
+    }
+    const counters = { font: 0, pf: 0 }
+    const styles = {}
+    function makeStyle() {
+        const font = { NameFarEast: '宋体', Size: 10, Bold: 0, Italic: 0, NameAscii: '宋体', NameOther: '宋体' }
+        const pf = { Alignment: 0, CharacterUnitFirstLineIndent: 0, CharacterUnitLeftIndent: 0, OutlineLevel: 10, SpaceBefore: 0, SpaceAfter: 0 }
+        const style = {
+            get Font() { counters.font++; return font },
+            get ParagraphFormat() { counters.pf++; return pf },
+            ListTemplate: null,
+            ListLevelNumber: 0,
+            BaseStyle: 0,
+            LinkToListTemplate() { style.ListTemplate = {}; style.ListLevelNumber = 1 }
+        }
+        return style
+    }
+    const doc = {
+        Styles: {
+            Item(name) {
+                if (!styles[name]) throw new Error('no style')
+                return styles[name]
+            },
+            Add(name) {
+                styles[name] = makeStyle()
+                return styles[name]
+            }
+        },
+        ListTemplates: { Add() { return { ListLevels: { Item() { return { Font: {} } } } } } }
+    }
+    const sandbox = createSandbox({
+        GwSettings: { get() { return settings }, save(next) { return next } },
+        GwApi: {
+            ENUM: { alignCenter: 1, alignRight: 2, alignJustify: 3, taskPaneFormatting: 0 },
+            getDocument() { return doc },
+            getSettings() { return settings },
+            getApp() { return { TaskPanes: { Item() { return null } }, ShowStylePreviews: false } },
+            notify() { },
+            withBulk(name, action) { return action() }
+        }
+    })
+    loadScript(sandbox, 'js/rules.js')
+    sandbox.GwRules.createDocumentStyles()
+    // 7 个样式：新建后写字体取一次对象、写段落格式取一次对象
+    assert.equal(counters.font, 7)
+    assert.equal(counters.pf, 7)
+    counters.font = 0
+    counters.pf = 0
+    sandbox.GwRules.createDocumentStyles()
+    // 第二遍走检查：每个样式仍只取一次对象
+    assert.equal(counters.font, 7)
+    assert.equal(counters.pf, 7)
+})

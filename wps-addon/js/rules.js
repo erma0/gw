@@ -897,15 +897,17 @@
 
     function setStyleFont(style, font, general) {
         if (!font) return
-        style.Font.NameFarEast = font.name
+        // style.Font 每次访问都要过一次 COM 桥（大文档上一两百毫秒），取一次对象反复用
+        const stFont = style.Font
+        stFont.NameFarEast = font.name
         general = general || {}
         if (general.latinFont) {
-            try { style.Font.NameAscii = general.latinFont } catch (e) { }
-            try { style.Font.NameOther = general.latinFont } catch (e) { }
+            try { stFont.NameAscii = general.latinFont } catch (e) { }
+            try { stFont.NameOther = general.latinFont } catch (e) { }
         }
-        style.Font.Size = font.size
-        style.Font.Bold = font.bold ? 1 : 0
-        style.Font.Italic = font.italic ? 1 : 0
+        stFont.Size = font.size
+        stFont.Bold = font.bold ? 1 : 0
+        stFont.Italic = font.italic ? 1 : 0
         try { style.BaseStyle = -1 } catch (e) { }
     }
 
@@ -964,20 +966,21 @@
         const issues = []
         const font = spec.font
         if (font) {
+            const stFont = style.Font
             if (font.name) {
-                try { if (style.Font.NameFarEast !== font.name) issues.push('字体') } catch (e) { }
+                try { if (stFont.NameFarEast !== font.name) issues.push('字体') } catch (e) { }
             }
             if (font.size) {
                 try {
-                    const size = Number(style.Font.Size)
+                    const size = Number(stFont.Size)
                     if (Number.isFinite(size) && Math.abs(size - font.size) > 0.1) issues.push('字号')
                 } catch (e) { }
             }
-            try { if (normalizeBool(style.Font.Bold) !== !!font.bold) issues.push('加粗') } catch (e) { }
-            try { if (normalizeBool(style.Font.Italic) !== !!font.italic) issues.push('斜体') } catch (e) { }
+            try { if (normalizeBool(stFont.Bold) !== !!font.bold) issues.push('加粗') } catch (e) { }
+            try { if (normalizeBool(stFont.Italic) !== !!font.italic) issues.push('斜体') } catch (e) { }
             if (general && general.latinFont) {
-                try { if (style.Font.NameAscii !== general.latinFont) issues.push('西文字体') } catch (e) { }
-                try { if (style.Font.NameOther !== general.latinFont) issues.push('西文字体') } catch (e) { }
+                try { if (stFont.NameAscii !== general.latinFont) issues.push('西文字体') } catch (e) { }
+                try { if (stFont.NameOther !== general.latinFont) issues.push('西文字体') } catch (e) { }
             }
         }
 
