@@ -2,6 +2,19 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createSandbox, loadScript } = require('./helpers/load-addon')
 
+test('实测记录：命令与功能断言必须同时通过，各轮耗时独立保留', () => {
+    const { inspect } = require('../scripts/check-perf-results')
+    const rows = inspect({ results: [{ id: 'btnFullFormat', rounds: [
+        { ok: true, verify: { ok: true }, ms: 0, wall: 31 },
+        { ok: true, verify: { ok: false } }, { ok: true }, { ok: false, verify: { ok: true } }
+    ] }] })
+    assert.deepEqual(rows.map(row => row.ok), [true, false, false, false])
+    assert.equal(rows[0].ms, 0)
+    assert.equal(rows[0].wall, 31)
+    assert.equal(rows[1].ms, null)
+    assert.throws(() => inspect({ results: [] }))
+})
+
 test('日志：按自然日写入独立目录，临时文件清理不再删除日志', () => {
     const files = new Map()
     const removed = []

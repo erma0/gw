@@ -178,6 +178,8 @@ npm run verify    # check + test + build
 2. 改到安装器或发布流程时跑 `npm run build:exe`，解包确认 `install.ps1`、`install.bat`、`xkl-gw-wps_<version>/` 都在。改到 Linux 发布时跑 `npm run build:linux`，确认包含 `install.sh`、`uninstall.sh`、`installer/publish.sh`、`installer/xmldom/` 和 `xkl-gw-wps_<version>/`。将 `WPS_JSADDONS_DIR` 指向临时目录试装和卸载，检查其他加载项、调试版和损坏的原登记均保留。
 3. WPS 实机加载正常：Ribbon 分组与组启动器正常，相关弹窗/侧栏能打开并读写文档，选区与全文场景各测一次，撤销可用，无控制台报错。
 4. 涉及排版识别时，用本地 `samples/测试文件.docx` 回归对比。
+   - 在 `wps-addon/` 下运行 `node scripts/format-samples.js` 可在 `samples/format-regression/` 生成四份合成 DOCX，已有文件不覆盖。默认模板下各排版两次，检查副标题和主送机关之间只有一行空行、并列机关顶格、个人称呼和正文缩进两字符。长文档保留 2101 段。`npm run test:xml` 在内存中执行同组双轮回归。
+   - 用 `node scripts/check-perf-results.js ../samples/perf-suite/results/group-large.json` 复核已有实机记录，可传入多个文件。每轮命令及功能断言都需成功。分开比较首次与预热轮、命令耗时 `ms` 和端到端耗时 `wall`，勿将历史记录当作本轮实测。
 5. 更改网页安装页时，按 Pages 的子路径部署结构验证状态、切换、更新、卸载、权限被拒、元数据缺失、移动端和下载页降级。发布前在目标 WPS 客户端验证两次信任提示与重启加载。
 6. 功能有增减时同步更新 `README.md`，必要时更新 `AGENTS.md` 和网页安装页。
 

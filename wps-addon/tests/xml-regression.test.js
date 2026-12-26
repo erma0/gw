@@ -1186,7 +1186,7 @@ test('附件排版：XML 快路径识别附件区并写回格式', async () => {
         Content: {
             WordOpenXML: raw,
             Text: initialText,
-            InsertXML(xml) { inserted = xml }
+            InsertXML(xml) { inserted = xml; this.WordOpenXML = xml }
         },
         Paragraphs: { Count: 13 },
         TrackRevisions: false,
@@ -1317,7 +1317,7 @@ test('图片排版：XML 快路径图片居中单倍行距并识别图注', asyn
         Content: {
             WordOpenXML: raw,
             Text: initialText,
-            InsertXML(xml) { inserted = xml }
+            InsertXML(xml) { inserted = xml; this.WordOpenXML = xml }
         },
         Paragraphs: { Count: 5 },
         TrackRevisions: false,
@@ -1577,21 +1577,18 @@ test('汇编 XML：表格内空段不能作为篇间空段复用', () => {
     assert.equal(xml.canFormatCompileBlank(list[0]), false)
 })
 
-test('一键排版 XML：副标题、自动空行、主送机关重复排版保持顶格', async () => {
+test('一键排版 XML：关闭主送机关规则时只补空行，主送机关按正文缩进', async () => {
     const lines = ['关于安全生产的通知', '（征求意见稿）', '各单位：', '正文。']
     const after = [lines[0], lines[1], '', lines[2], lines[3]]
-    let raw = documentXml(lines.map(text => p(text)).join(''))
-    for (const input of [lines, after]) {
-        const loaded = compileXmlSandbox(raw, input, after, titleBlankSettings())
-        const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
-        assert.equal(result.viaXml, true)
-        raw = loaded.getInserted() || raw
-        const paras = raw.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
-        assert.equal(paras.length, 5)
-        assert.match(paras[3], /w:firstLineChars="0"/)
-        assert.match(paras[3], /各单位：/)
-        assert.match(paras[4], /w:firstLineChars="200"/)
-    }
+    const raw = documentXml(lines.map(text => p(text)).join(''))
+    const settings = titleBlankSettings({ rules: [{ id: 'addressee', enabled: false }] })
+    const loaded = compileXmlSandbox(raw, lines, after, settings)
+    const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+    assert.equal(result.viaXml, true)
+    const paras = loaded.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
+    assert.equal(paras.length, 5)
+    assert.match(paras[3], /各单位：/)
+    assert.match(paras[3], /w:firstLineChars="200"/)
 })
 
 test('一键排版 XML：表格、分页、连续分节都阻断主送机关识别', async () => {
@@ -1607,6 +1604,30 @@ test('一键排版 XML：表格、分页、连续分节都阻断主送机关识�
         assert.equal(result.viaXml, true)
         const paras = loaded.getInserted().match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
         assert.match(paras[2], /w:firstLineChars="200"/, barrier)
+    }
+})
+
+test('合成 DOCX 样本：连续排版两轮保持正文、顶格范围及空行数量', async () => {
+    const { cases, makeDocx } = require('../scripts/format-samples')
+    const JSZip = require('jszip')
+    for (const item of cases) {
+        const zip = await JSZip.loadAsync(await makeDocx(item.lines))
+        let raw = await zip.file('word/document.xml').async('string')
+        const after = item.lines.slice()
+        if (item.insertBlankAt !== undefined) after.splice(item.insertBlankAt, 0, '')
+        for (const input of [item.lines, after]) {
+            const loaded = compileXmlSandbox(raw, input, after, titleBlankSettings())
+            const result = await loaded.sandbox.GwRules.fullFormatAsync({ skipFontCheck: true })
+            assert.equal(result.viaXml, true, item.name)
+            raw = loaded.doc.Content.WordOpenXML
+            const { xml, session } = loadDoc(raw)
+            assert.equal(xml.fullText(session.documentNode), after.join('\n'), item.name)
+            const paras = xml.paragraphs(session, true)
+            for (const index of new Set([Math.max(2, item.recipient), after.length - 1])) {
+                const ind = paras[index].getElementsByTagNameNS(W, 'ind')[0]
+                assert.equal(ind.getAttributeNS(W, 'firstLineChars'), index === item.recipient ? '0' : '200', item.name)
+            }
+        }
     }
 })
 
@@ -1749,6 +1770,7 @@ function compileXmlSandbox(raw, lines, afterLines, settings) {
             Text: lines.join('\n'),
             InsertXML(xml) {
                 inserted = xml
+                doc.Content.WordOpenXML = xml
                 doc.Content.Text = afterLines.join('\n')
                 doc.Paragraphs.Count = afterLines.length
             }
