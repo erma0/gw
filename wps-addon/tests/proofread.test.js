@@ -307,6 +307,49 @@ test('校对：增量重算保留未变段落，dirty 段落的 AI 建议转失�
     assert.ok(result.issues.some(function (issue) { return issue.status === 'open' && issue.para === 1 }), 'dirty 段应重算基础项')
 })
 
+test('校对：应用后段落文本变化时 applied 按 afterText 保留并随段落位移', () => {
+    const proof = loadProof()
+    const config = { base: { typo: true, punct: true, format: true, spacing: false } }
+    const before = [textParagraph(1, '其它事项。'), textParagraph(2, '保持原样。')]
+    const issue = proof.reconcile([], before, config, { full: true }).issues
+        .find(function (item) { return item.original === '其它' })
+    assert.ok(issue, '应扫描出错别字')
+    const appliedIssue = Object.assign({}, issue, {
+        status: 'applied',
+        appliedAt: 1000,
+        applyMode: 'direct',
+        afterText: '其他事项。',
+        afterStart: 0,
+        afterEnd: 2
+    })
+    const after = [textParagraph(1, '新增前言。'), textParagraph(2, '其他事项。'), textParagraph(3, '保持原样。')]
+    const result = proof.reconcile({ paragraphs: before, issues: [appliedIssue] }, after, config, {})
+    const kept = result.issues.find(function (item) { return item.id === issue.id })
+    assert.ok(kept, '文本已变化的段落仍应保留 applied，供“已应用”页撤回')
+    assert.equal(kept.status, 'applied')
+    assert.equal(kept.para, 2, '段落位置变化后应指向新段号')
+    assert.equal(kept.afterText, '其他事项。')
+    assert.equal(result.issues.some(function (item) { return item.status === 'open' && item.original === '其它' }), false, '不应把已修正段落重新算成待处理')
+})
+
+test('校对：应用后段落又被修改时 applied 不再指向已变化的段落', () => {
+    const proof = loadProof()
+    const config = { base: { typo: true, punct: true, format: true, spacing: false } }
+    const before = [textParagraph(1, '其它事项。')]
+    const issue = proof.reconcile([], before, config, { full: true }).issues
+        .find(function (item) { return item.original === '其它' })
+    const appliedIssue = Object.assign({}, issue, {
+        status: 'applied',
+        appliedAt: 1000,
+        afterText: '其他事项。',
+        afterStart: 0,
+        afterEnd: 2
+    })
+    const after = [textParagraph(1, '后来又改过一次。')]
+    const result = proof.reconcile({ paragraphs: before, issues: [appliedIssue] }, after, config, {})
+    assert.equal(result.issues.some(function (item) { return item.id === issue.id }), false)
+})
+
 test('校对：全量重算保留文本未变段落的 AI 建议', () => {
     const proof = loadProof()
     const config = { base: { typo: true, punct: true, format: true, spacing: false } }

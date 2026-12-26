@@ -819,6 +819,9 @@
         }
 
         const applied = []
+        const appliedGroups = {}
+        const appliedOrder = []
+        const appliedClaimed = {}
         const ignoredPool = {}
         const ignoredList = []
         const stale = []
@@ -828,8 +831,18 @@
         for (let i = 0; i < prevIssues.length; i++) {
             const issue = prevIssues[i]
             if (issue.status === 'applied') {
-                const mapped = oldParaToNew[issue.para]
-                if (mapped != null) applied.push(Object.assign({}, issue, { para: mapped }))
+                let group = appliedGroups[issue.para]
+                if (!group) {
+                    group = { oldPara: issue.para, issues: [], afterText: '', appliedAt: -1 }
+                    appliedGroups[issue.para] = group
+                    appliedOrder.push(group)
+                }
+                group.issues.push(issue)
+                const appliedAt = Number(issue.appliedAt) || 0
+                if (issue.afterText && appliedAt >= group.appliedAt) {
+                    group.appliedAt = appliedAt
+                    group.afterText = issue.afterText
+                }
                 continue
             }
             if (issue.status === 'ignored') {
@@ -857,6 +870,31 @@
                 if (mapped != null && !dirtyParas[mapped]) {
                     prevBaseOpen.push(Object.assign({}, issue, { para: mapped }))
                 }
+            }
+        }
+
+        // 应用修正会改变段落文本：旧哈希映射不到时，按应用后的段落文本（afterText）重新定位
+        for (let i = 0; i < appliedOrder.length; i++) {
+            const group = appliedOrder[i]
+            let target = oldParaToNew[group.oldPara]
+            if (target == null && group.afterText) {
+                const targetHash = hashText(group.afterText)
+                let fallback = null
+                for (let j = 0; j < paragraphs.length; j++) {
+                    const p = paragraphs[j]
+                    if (p.hash !== targetHash) continue
+                    if (p.para === group.oldPara) {
+                        target = p.para
+                        break
+                    }
+                    if (fallback == null && !appliedClaimed[p.para]) fallback = p.para
+                }
+                if (target == null) target = fallback
+            }
+            if (target == null) continue
+            appliedClaimed[target] = true
+            for (let k = 0; k < group.issues.length; k++) {
+                applied.push(Object.assign({}, group.issues[k], { para: target }))
             }
         }
 
