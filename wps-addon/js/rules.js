@@ -301,7 +301,7 @@
             GwSettings.save(settings)
         }
         regexCache = Object.create(null)
-        fontWarningShown = false
+        confirmedFontWarning = ''
     }
 
     function resolveFont(rule) {
@@ -833,11 +833,9 @@
         }
     }
 
-    let fontWarningShown = false
+    let confirmedFontWarning = ''
 
     function checkMissingFonts(rules) {
-        if (fontWarningShown) return true
-
         const list = rules || getRules().filter(function (rule) { return rule.enabled !== false })
         const names = []
         list.forEach(function (rule) {
@@ -845,7 +843,7 @@
             if (font && font.name && names.indexOf(font.name) < 0) names.push(font.name)
         })
 
-        const installed = {}
+        const installed = Object.create(null)
         try {
             const names = typeof api.getInstalledFonts === 'function' ? api.getInstalledFonts() : null
             if (names) {
@@ -865,13 +863,15 @@
             return !installed[name.toLowerCase()]
         })
         if (!missing.length) {
-            fontWarningShown = true
+            confirmedFontWarning = ''
             return true
         }
 
+        const key = JSON.stringify([names.sort(), Object.keys(installed).sort()])
+        if (key === confirmedFontWarning) return true
         const ok = confirm('以下字体未安装，排版后会由系统替代显示：\n' +
             missing.join('、') + '\n\n建议安装后再排版。是否继续？')
-        if (ok) fontWarningShown = true
+        if (ok) confirmedFontWarning = key
         return ok
     }
 

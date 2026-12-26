@@ -902,13 +902,12 @@
         return removed
     }
 
-    let installedFonts = null
-    let installedFontsSig = ''
+    let fontCache = null
     const FONT_CACHE_KEY = 'gwInstalledFonts:v2'
     const FONT_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
 
     // 字体列表靠 FontNames 逐项枚举，一次要 8～12 秒，不能随设置保存（revision 变化）重来。
-    // 字体只在装/卸时变：读字体目录文件名算指纹（约 1ms），目录变了或读不到再退回过期时间。
+    // 文件名指纹只用于提前失效；同名替换、私有字体及无法读取目录时仍受最长有效期约束。
     function fontDirSignature() {
         try {
             const fs = getApp().FileSystem
@@ -919,7 +918,7 @@
             if (onWindows) {
                 dirs.push('C:\\Windows\\Fonts')
                 if (typeof fs.tmpdir === 'function') {
-                    const tmp = String(fs.tmpdir() || '')
+                    const tmp = String(fs.tmpdir() || '').replace(/\//g, '\\').replace(/\\+$/, '')
                     if (/\\Temp$/i.test(tmp)) dirs.push(tmp.replace(/\\Temp$/i, '\\Microsoft\\Windows\\Fonts'))
                 }
             }
@@ -934,7 +933,6 @@
             if (!text) return ''
             let hash = 0
             for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0
-            try { hash = (hash + ':' + String(getApp().Version || '')) } catch (e) { }
             return String(hash)
         } catch (e) {
             return ''
@@ -946,58 +944,63 @@
         try { return global.localStorage || null } catch (e) { return null }
     }
 
+    function fontCacheSignature() {
+        let version = ''
+        try { version = String(getApp().Version || '') } catch (e) { }
+        return version + ':' + fontDirSignature()
+    }
+
+    function validFontCache(data, sig) {
+        return data && data.sig === sig && Array.isArray(data.names) && data.names.length &&
+            data.names.every(function (name) { return typeof name === 'string' && name.trim() }) &&
+            Number.isFinite(data.time) && data.time <= Date.now() && Date.now() - data.time < FONT_CACHE_TTL
+    }
+
     function readFontCache(sig) {
+        // 设置窗口手动刷新后，主机页及已打开的侧栏也应使用新列表。
         const store = fontCacheStore()
-        if (!store) return null
-        try {
-            const raw = store.getItem(FONT_CACHE_KEY)
-            if (!raw) return null
-            const data = JSON.parse(raw)
-            if (!data || !Array.isArray(data.names) || !data.names.length) return null
-            if (sig) return data.sig === sig ? data.names : null
-            if (!data.time || Date.now() - data.time > FONT_CACHE_TTL) return null
-            return data.names
-        } catch (e) {
-            return null
+        if (store) {
+            try {
+                const data = JSON.parse(store.getItem(FONT_CACHE_KEY))
+                if (validFontCache(data, sig) && (!validFontCache(fontCache, sig) || data.time >= fontCache.time)) {
+                    fontCache = data
+                }
+            } catch (e) { }
         }
+        return validFontCache(fontCache, sig) ? fontCache.names : null
     }
 
     function writeFontCache(sig, names) {
+        fontCache = { sig: sig, time: Date.now(), names: names }
         const store = fontCacheStore()
         if (!store) return
         try {
-            store.setItem(FONT_CACHE_KEY, JSON.stringify({
-                sig: sig,
-                time: Date.now(),
-                names: names
-            }))
+            store.setItem(FONT_CACHE_KEY, JSON.stringify(fontCache))
         } catch (e) { }
     }
 
     function getInstalledFonts(force) {
-        const sig = fontDirSignature()
+        const sig = fontCacheSignature()
         if (!force) {
-            if (installedFonts && sig === installedFontsSig) return installedFonts
             const cached = readFontCache(sig)
-            if (cached) {
-                installedFonts = cached
-                installedFontsSig = sig
-                return cached
-            }
+            if (cached) return cached
         }
         const fallback = []
         try {
             const fontNames = getApp().FontNames
-            for (let i = 1; i <= fontNames.Count; i++) fallback.push(String(fontNames.Item(i)))
+            const count = Number(fontNames.Count)
+            for (let i = 1; i <= count; i++) {
+                const name = String(fontNames.Item(i) || '').trim()
+                if (name) fallback.push(name)
+            }
         } catch (e) {
             console.warn('读取字体列表失败', e)
             return []
         }
         fallback.sort(function (a, b) { return a.localeCompare(b, 'zh-CN') })
-        installedFonts = fallback
-        installedFontsSig = sig
+        if (!fallback.length) return []
         writeFontCache(sig, fallback)
-        return installedFonts
+        return fallback
     }
 
     function invalidateRibbon() {

@@ -133,3 +133,59 @@ test('字体列表缓存：存 localStorage，设置变更不失效，字体目�
     assert.equal(sandbox.GwApi.getInstalledFonts().length, 2)
     assert.equal(enumerated, 4, '字体目录变化后重新枚举')
 })
+
+test('字体缓存：用户目录、跨窗口刷新与有无指纹时的七天上限', () => {
+    let now = 1000000000
+    let names = ['宋体']
+    let files = []
+    let reads = 0
+    const store = new Map()
+    const localStorage = { getItem(key) { return store.get(key) }, setItem(key, value) { store.set(key, value) } }
+    const app = {
+        Version: '12.0',
+        FileSystem: {
+            tmpdir() { return 'D:/Users/U/AppData/Local/Temp/' },
+            readdirSync(path) {
+                if (path === 'D:\\Users\\U\\AppData\\Local\\Microsoft\\Windows\\Fonts') return files
+                return ['simsun.ttf']
+            }
+        },
+        FontNames: { get Count() { reads++; return names.length }, Item(i) { return names[i - 1] } }
+    }
+    function boot(windows, storage) {
+        const s = createSandbox({
+            Application: app, localStorage: storage, Date: { now: () => now },
+            GwPlatform: { detect: () => ({ windows }) },
+            addEventListener() {}, document: { addEventListener() {} }
+        })
+        loadScript(s, 'js/api.js')
+        loadScript(s, 'ui/font-combo.js')
+        return s
+    }
+    const host = boot(true, localStorage)
+    assert.equal(host.GwApi.getInstalledFonts().length, 1)
+    const dialog = boot(true, localStorage)
+    assert.equal(dialog.GwApi.getInstalledFonts().length, 1)
+    assert.equal(reads, 1)
+    names.push('用户字体')
+    files.push('new.ttf')
+    assert.equal(host.GwApi.getInstalledFonts().length, 2)
+    names.push('私有字体')
+    assert.equal(dialog.GwFontCombo.refresh(), 3)
+    assert.equal(host.GwApi.getInstalledFonts().length, 3)
+    assert.equal(reads, 3, '手动刷新后宿主复用新缓存')
+    const week = 7 * 86400000
+    names = ['黑体']
+    now += week
+    assert.deepEqual(Array.from(host.GwApi.getInstalledFonts()), names)
+    now += week
+    boot(true, localStorage).GwApi.getInstalledFonts()
+    assert.equal(reads, 5, '内存和跨会话缓存均有最长有效期')
+    const linux = boot(false, null)
+    linux.GwApi.getInstalledFonts()
+    linux.GwApi.getInstalledFonts()
+    assert.equal(reads, 6)
+    now += week
+    linux.GwApi.getInstalledFonts()
+    assert.equal(reads, 7, '无指纹和持久化存储时也会重新读取')
+})

@@ -491,6 +491,31 @@ test('附件识别：标识后若直接是正文标题则不误当附件标题',
     assert.equal(tracker.observe('具体要求如下。'), null)
 })
 
+test('缺失字体只对已确认的相同需求和字体列表去重', () => {
+    let installed = ['宋体']
+    let messages = 0
+    const sandbox = createSandbox({
+        GwApi: { getInstalledFonts: () => installed },
+        confirm() { messages++; return true }
+    })
+    loadScript(sandbox, 'js/rules.js')
+    const check = name => sandbox.GwRules.checkMissingFonts([{ font: { name } }])
+    check('宋体')
+    check('黑体')
+    check('黑体')
+    assert.equal(messages, 1)
+    check('楷体')
+    assert.equal(messages, 2)
+    installed = ['宋体', '黑体']
+    check('楷体')
+    assert.equal(messages, 3)
+    installed.push('楷体')
+    check('楷体')
+    installed.pop()
+    check('楷体')
+    assert.equal(messages, 4)
+})
+
 test('一键排版：取消缺失字体提示后再次执行仍会提示', async () => {
     const messages = []
     const app = {

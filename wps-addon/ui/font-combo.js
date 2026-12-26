@@ -2,17 +2,21 @@
     let fonts = null
     let active = null
 
-    function fontNames() {
-        if (fonts && fonts.length) return fonts
-        fonts = []
+    function fontNames(force) {
         try {
             if (global.GwApi && typeof global.GwApi.getInstalledFonts === 'function') {
-                fonts = global.GwApi.getInstalledFonts().slice()
+                return global.GwApi.getInstalledFonts(force).slice()
             }
         } catch (e) {
             console.warn('读取字体列表失败', e)
         }
-        return fonts
+        return []
+    }
+
+    function refresh() {
+        closeAll()
+        fonts = fontNames(true)
+        return fonts.length
     }
 
     function escapeHtml(value) {
@@ -57,13 +61,13 @@
 
     function render(state, filter) {
         const keyword = String(filter == null ? '' : filter).trim().toLowerCase()
-        const names = fontNames().filter(function (name) {
+        const names = fonts.filter(function (name) {
             return !keyword || name.toLowerCase().indexOf(keyword) >= 0
         })
 
         if (!names.length) {
             state.list.innerHTML = '<div class="combo-empty">' +
-                (fontNames().length ? '没有匹配的字体' : '未读取到字体') + '</div>'
+                (fonts.length ? '没有匹配的字体' : '未读取到字体') + '</div>'
             state.activeIndex = -1
             return
         }
@@ -124,6 +128,7 @@
     function open(state, filter) {
         if (state.input.disabled) return
         if (active && active !== state) close(active)
+        if (!state.open) fonts = fontNames()
         render(state, filter)
         state.open = true
         state.list.classList.add('open')
@@ -285,6 +290,7 @@
     global.addEventListener('blur', closeAll)
 
     global.GwFontCombo = {
+        refresh: refresh,
         attach: attach,
         setDisabled: setDisabled,
         closeAll: closeAll

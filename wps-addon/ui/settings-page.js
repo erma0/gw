@@ -259,6 +259,7 @@
 
     function showTab(name) {
         showError('')
+        $('refreshFonts').hidden = name !== 'fonts'
         document.querySelectorAll('.tab').forEach(function (tab) {
             const active = tab.getAttribute('data-tab') === name
             tab.classList.toggle('active', active)
@@ -267,6 +268,26 @@
         document.querySelectorAll('.panel').forEach(function (panel) {
             panel.classList.toggle('active', panel.id === name)
         })
+    }
+
+    function refreshFonts() {
+        const button = $('refreshFonts')
+        button.disabled = true
+        button.textContent = '正在读取字体…'
+        showError('')
+        // 先让按钮绘制忙碌状态，再同步枚举 WPS 字体，不重绘表单或覆盖未保存的输入。
+        setTimeout(function () {
+            try {
+                const count = GwFontCombo.refresh()
+                if (!count) throw new Error('未能从 WPS 读取字体列表，请稍后重试。')
+                GwApi.notify('已刷新 ' + count + ' 种字体')
+            } catch (error) {
+                GwApi.showError(error, '刷新字体列表失败')
+            } finally {
+                button.disabled = false
+                button.textContent = '刷新字体列表'
+            }
+        }, 30)
     }
 
     function reset() {
@@ -307,6 +328,7 @@
         $('save').addEventListener('click', save)
         $('cancel').addEventListener('click', closeDialog)
         $('reset').addEventListener('click', reset)
+        $('refreshFonts').addEventListener('click', refreshFonts)
         document.addEventListener('input', function () { dirty = true; showError('') })
         document.addEventListener('change', function () { dirty = true; showError('') })
         if (window.GwDialog) window.GwDialog.bind({ save: save, cancel: closeDialog })
