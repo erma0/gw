@@ -139,6 +139,7 @@ function createPartsLoader(options) {
     function newParagraph(text) {
         const paragraph = createHeaderParagraph()
         paragraph.Text = text || ''
+        Object.defineProperty(paragraph.Range, 'Start', { get() { return paragraphs.indexOf(paragraph) } })
         Object.defineProperty(paragraph.Range, 'End', { get() { return paragraphs.indexOf(paragraph) + 1 } })
         Object.defineProperty(paragraph.Range, 'Text', { get() { return paragraph.Text } })
         return paragraph
@@ -200,12 +201,14 @@ function createPartsLoader(options) {
             RelativeHorizontalPosition: null,
             RelativeVerticalPosition: null,
             Line: { Weight: null, DashStyle: null, ForeColor: {} },
-            Delete() { }
+            WrapFormat: {},
+            Delete() { this.deleted = true }
         }
     }
 
     const documentShapes = {
         get Count() { return shapes.length },
+        Item(i) { return shapes[i - 1] },
         AddTextbox(orient, left, top, width, height, anchor) {
             const box = {
                 Name: 'TextBox ' + (shapes.length + 1),
@@ -219,22 +222,29 @@ function createPartsLoader(options) {
                 Fill: { Visible: null, ForeColor: {} },
                 Line: { Visible: null },
                 TextFrame: createHeaderFrame(),
+                Delete() { this.deleted = true },
                 anchor: anchor
             }
             shapes.push(box)
             return box
         },
         AddLine(x1, y1, x2, y2, anchor) {
+            if (opts.failAt === shapes.length) throw new Error('画线失败')
             const line = createLine(x2, y2)
             line.anchor = anchor
             shapes.push(line)
             return line
         },
         Range(names) {
+            if (opts.noGroup) return null
             return {
                 Group() {
                     grouped.push(names)
-                    const group = { Name: 'Group 1' }
+                    const group = {
+                        Name: 'Group ' + (groups.length + 1),
+                        WrapFormat: {},
+                        Delete() { this.deleted = true }
+                    }
                     groups.push(group)
                     return group
                 }
@@ -345,37 +355,31 @@ function createPartsLoader(options) {
     }
 }
 
-test('公文部件：单行发文机关用版心宽×20mm 文本框，前后各 3 个 28pt 空段', () => {
+test('公文部件：单行发文机关按版心宽插入，锚点和下一段给文号留两行', () => {
     const loaded = createPartsLoader()
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
-
-    // 3 个 28pt 空段 + 锚点 + 3 个单倍空段 + 文号 + 正文段（复用原段落）
-    assert.equal(loaded.paragraphs.length, 9)
-    ;[0, 1, 2, 7, 8].forEach(function (index) {
-        assert.equal(loaded.paragraphs[index].LineSpacing, 28)
-        assert.equal(loaded.paragraphs[index].LineSpacingRule, 4)
-    })
-    // 第 4 段是文本框锚点，必须单倍行距才不会压住图形
-    assert.equal(loaded.paragraphs[3].LineSpacingRule, 0)
-    // 版头后面原版是 3 个单倍行距空段，不是 28pt
-    ;[4, 5, 6].forEach(function (index) {
-        assert.equal(loaded.paragraphs[index].LineSpacingRule, 0)
-    })
-
-    const number = loaded.paragraphs[7]
+    assert.equal(loaded.paragraphs.length, 7)
+    for (const paragraph of loaded.paragraphs) {
+        assert.equal(paragraph.LineSpacing, 28)
+        assert.equal(paragraph.LineSpacingRule, 4)
+    }
+    const number = loaded.paragraphs[5]
+    assert.equal(number.SpaceAfter, 65)
     assert.equal(number.Text, '××××〔20××〕×号')
     assert.equal(number.Alignment, 1)
-    assert.equal(number.Format.Borders.Item(-3).LineWidth, 18)
-    assert.equal(number.Format.Borders.Item(-3).Color, 255)
-    assert.equal(number.Format.Borders.DistanceFromBottom, 6)
+    const numberLine = loaded.shapes[1]
+    assert.equal(numberLine.Width, 442.2)
+    assert.equal(numberLine.Left, 0)
+    assert.equal(numberLine.Line.Weight, 2.25)
+    assert.equal(numberLine.Line.ForeColor.RGB, 255)
     // 正文段不继承红线
-    assert.notEqual(loaded.paragraphs[8].Format.Borders.Item(-3).LineStyle, 1)
+    assert.notEqual(loaded.paragraphs[6].Format.Borders.Item(-3).LineStyle, 1)
 
     const box = loaded.shapes[0]
-    assert.equal(loaded.shapes.length, 1)
+    assert.equal(loaded.shapes.length, 2)
     assert.equal(box.Width, 442.2)
     assert.equal(box.Height, 56.7)
-    assert.equal(box.Top, 0)
+    assert.equal(box.Top, 3)
     assert.equal(box.RelativeHorizontalPosition, 0)
     assert.equal(box.RelativeVerticalPosition, 3)
     assert.equal(box.WrapFormat.Type, 4)
@@ -404,13 +408,15 @@ test('公文部件：窄版心模板上版头跟着版心收窄', () => {
     assert.equal(box.TextFrame.TextRange.FitTextWidth, 413)
 })
 
-test('公文部件：装订线从版心宽度里扣掉', () => {
+test('公文部件：装订线从版心宽度里扣掉，版头起点不重复偏移', () => {
     const loaded = createPartsLoader({
         pageSetup: { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7, Gutter: 28.35 }
     })
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
     assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 413)
+    // WPS 的页边距参照系已经包含装订线，Left 再加 Gutter 会偏进版心
+    assert.equal(loaded.shapes[0].Left, 0)
 })
 
 test('公文部件：多节文档取不到版心时按国标 156mm 兜底', () => {
@@ -428,8 +434,8 @@ test('公文部件：在正文中间插入版头，原段落格式一行都不�
     const loaded = createPartsLoader({ bodyText: '这是文档里已经写好的正文段落。' })
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
-    assert.equal(loaded.paragraphs.length, 9)
-    const body = loaded.paragraphs[8]
+    assert.equal(loaded.paragraphs.length, 7)
+    const body = loaded.paragraphs[6]
     assert.equal(body.Text, '这是文档里已经写好的正文段落。')
     assert.equal(body.LineSpacingRule, null)
     assert.equal(body.LineSpacing, null)
@@ -443,7 +449,7 @@ test('公文部件：关掉文号开关只留原版版头', () => {
     const loaded = createPartsLoader({ redHeaderNumber: false })
     loaded.sandbox.GwInsert.insertRedHeaderSingle()
 
-    assert.equal(loaded.paragraphs.length, 8)
+    assert.equal(loaded.paragraphs.length, 6)
     assert.equal(loaded.typed.indexOf('××××〔20××〕×号'), -1)
 })
 
@@ -458,7 +464,7 @@ test('公文部件：选中文字直接填进单行文本框并从正文删掉',
     assert.equal(loaded.shapes[0].TextFrame.TextRange.Font.Size, 36)
 })
 
-test('公文部件：简洁版红头只插一段居中红字和底边线，不增空段和文号', () => {
+test('公文部件：简洁版红头插单位名和版心宽红线，不带文件字样和空行文号', () => {
     const loaded = createPartsLoader({ bodyText: '正文第一行' })
     const body = loaded.paragraphs[0]
     loaded.sandbox.GwInsert.insertSimpleRedHeader()
@@ -471,15 +477,22 @@ test('公文部件：简洁版红头只插一段居中红字和底边线，不�
     assert.equal(header.LineSpacingRule, 4)
     assert.equal(header.LineSpacing, 42)
     assert.equal(header.SpaceBefore, 0)
-    assert.equal(header.SpaceAfter, 0)
+    assert.equal(header.SpaceAfter, 22)
     assert.equal(header.CharacterUnitFirstLineIndent, 0)
     assert.equal(header.Range.Font.Name, '方正小标宋简体')
     assert.equal(header.Range.Font.Size, 36)
     assert.equal(header.Range.Font.Color, 255)
-    assert.equal(header.Format.Borders.Item(-3).LineStyle, 1)
-    assert.equal(header.Format.Borders.Item(-3).LineWidth, 18)
-    assert.equal(header.Format.Borders.Item(-3).Color, 255)
-    assert.equal(header.Format.Borders.DistanceFromBottom, 4)
+    assert.equal(loaded.shapes.length, 1)
+    const line = loaded.shapes[0]
+    assert.equal(line.Width, 442.2)
+    assert.equal(line.Height, 0)
+    assert.equal(line.Left, 0)
+    assert.equal(line.Top, 50.865)
+    assert.equal(line.RelativeHorizontalPosition, 0)
+    assert.equal(line.RelativeVerticalPosition, 2)
+    assert.equal(line.Line.Weight, 2.25)
+    assert.equal(line.Line.ForeColor.RGB, 255)
+    assert.equal(loaded.groups.length, 0)
     // 原正文段不受影响，也没有继承红线
     assert.equal(loaded.paragraphs[1], body)
     assert.equal(body.Text, '正文第一行')
@@ -487,7 +500,7 @@ test('公文部件：简洁版红头只插一段居中红字和底边线，不�
     assert.equal(body.Format.Borders.Item(-3).LineStyle, undefined)
 })
 
-test('公文部件：简洁版红头按单位信息预览，取消不写入', () => {
+test('公文部件：简洁版红头按单位名预览，忽略机关标志中的文件字样', () => {
     const asked = []
     const loaded = createPartsLoader({
         org: { name: 'XX市应急管理局', mark: '文件' }
@@ -497,36 +510,147 @@ test('公文部件：简洁版红头按单位信息预览，取消不写入', ()
 
     assert.equal(loaded.paragraphs.length, 1)
     assert.ok(asked.length === 1)
-    assert.match(asked[0], /XX市应急管理局文件/)
-    assert.match(asked[0], /无空行、无文号/)
+    assert.match(asked[0], /XX市应急管理局/)
+    assert.doesNotMatch(asked[0], /XX市应急管理局文件/)
+    assert.match(asked[0], /版心宽 2\.25pt 红色分隔线/)
 })
 
 test('公文部件：简洁版红头取单位信息，长名称用调整宽度压成一行', () => {
     const loaded = createPartsLoader({
-        org: { name: '中国共产党某某市委员会', mark: '文件' }
+        org: { name: '中国共产党某某市人民政府办公室', mark: '文件' }
     })
     loaded.sandbox.confirm = function () { return true }
     loaded.sandbox.GwInsert.insertSimpleRedHeader()
 
     const header = loaded.paragraphs[0]
-    assert.equal(header.Text, '中国共产党某某市委员会文件')
+    assert.equal(header.Text, '中国共产党某某市人民政府办公室')
     assert.equal(header.Range.Font.Size, 36)
     assert.equal(header.Range.FitTextWidth, 442)
-    assert.equal(header.Format.Borders.Item(-3).LineWidth, 18)
+    assert.equal(loaded.shapes[0].Width, 442.2)
 })
 
-test('公文部件：简洁版红头支持选中文字且短名称不压缩字距', () => {
+test('公文部件：简洁版红头支持选中文字且去除尾部文件字样', () => {
     const loaded = createPartsLoader({ selectionText: 'XX市应急管理局文件' })
     loaded.sandbox.GwInsert.insertSimpleRedHeader()
 
     const header = loaded.paragraphs[0]
-    assert.equal(header.Text, 'XX市应急管理局文件')
+    assert.equal(header.Text, 'XX市应急管理局')
     assert.equal(header.Range.Font.Size, 36)
     assert.equal(header.Range.FitTextWidth, undefined)
     assert.equal(loaded.selection.Text, '')
 })
 
-test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空段', () => {
+// 组合内坐标是局部坐标。按组和子线的相对位置核对最终几何，避免只检查传给 AddLine 的参数。
+function checkLetterPair(loaded, index, top, upper, vertical, left = 56.7) {
+    const group = loaded.groups[index]
+    const lines = loaded.grouped[index].map(name => loaded.shapes.find(shape => shape.Name === name))
+    lines.sort((a, b) => a.Top - b.Top)
+    assert.equal(group.RelativeHorizontalPosition, 1)
+    assert.equal(group.RelativeVerticalPosition, vertical)
+    assert.ok(Math.abs(group.Top - top) < 0.001)
+    assert.equal(group.Left, left)
+    assert.equal(group.WrapFormat.Type, 3)
+    for (const [i, line] of lines.entries()) {
+        assert.equal(line.Width, 481.9)
+        assert.equal(line.Height, 0)
+        assert.equal(line.Left, 0)
+        assert.equal(line.Top, i * 2.6)
+        assert.equal(line.Line.Weight, (i === 0) === upper ? 2 : 0.75)
+        assert.equal(line.Line.ForeColor.RGB, 255)
+    }
+}
+
+test('公文部件：信函首页保留正文和段前分页，重复插入不叠加', () => {
+    const loaded = createPartsLoader({
+        bodyText: '正文第一行',
+        selectionText: '正文',
+        org: { name: 'XX市应急管理局文件', mark: '文件' }
+    })
+    let previews = 0
+    loaded.sandbox.confirm = function () { previews++; return true }
+    const body = loaded.paragraphs[0]
+    body.PageBreakBefore = -1
+    loaded.sandbox.GwInsert.insertLetterFormat()
+    loaded.sandbox.GwInsert.insertLetterFormat()
+
+    assert.equal(previews, 1)
+    assert.equal(loaded.paragraphs.length, 1)
+    assert.equal(loaded.paragraphs[0], body)
+    assert.equal(body.Text, '正文第一行')
+    assert.equal(body.PageBreakBefore, -1)
+    assert.equal(body.LineSpacingRule, null)
+    assert.equal(loaded.shapes.length, 5)
+    const header = loaded.shapes[0]
+    assert.equal(header.Left, 76.55)
+    assert.equal(header.Top + 3.4, 85.05)
+    assert.equal(header.TextFrame.TextRange.FitTextWidth, undefined)
+    assert.equal(header.Width, 442.2)
+    assert.equal(header.Height, 56.7)
+    assert.equal(header.RelativeHorizontalPosition, 1)
+    assert.equal(header.RelativeVerticalPosition, 1)
+    assert.equal(header.WrapFormat.Type, 4)
+    assert.equal(header.Fill.Visible, 0)
+    assert.equal(header.Line.Visible, 0)
+    assert.equal(header.TextFrame.TextRange.Text, 'XX市应急管理局')
+    assert.equal(header.TextFrame.TextRange.Font.Size, 36)
+    assert.equal(header.TextFrame.TextRange.Font.Color, 255)
+    assert.equal(header.TextFrame.TextRange.ParagraphFormat.Alignment, 1)
+    assert.equal(header.TextFrame.TextRange.ParagraphFormat.LineSpacing, 42)
+
+    assert.equal(loaded.grouped.length, 2)
+    checkLetterPair(loaded, 0, 132.39, true, 1)
+    checkLetterPair(loaded, 1, 781.6, false, 1)
+    assert.ok(header.Top + header.Height + header.WrapFormat.DistanceBottom > 135)
+})
+
+test('公文部件：信函长名称压到一行，非标准纸张以页面为基准，双线仍长 170mm', () => {
+    const pageSetup = { PageWidth: 612, PageHeight: 792, LeftMargin: 72, RightMargin: 90 }
+    const loaded = createPartsLoader({ pageSetup, org: { name: '某某市应急管理局安全生产委员会办公室' } })
+    loaded.sandbox.confirm = () => true
+    loaded.sandbox.GwInsert.insertLetterFormat()
+    assert.equal(loaded.shapes[0].TextFrame.TextRange.FitTextWidth, 442)
+    assert.equal(loaded.shapes[0].Left, 84.9)
+    checkLetterPair(loaded, 0, 132.39, true, 1, 65.05)
+    checkLetterPair(loaded, 1, 731.7, false, 1, 65.05)
+    assert.equal(pageSetup.LeftMargin, 72)
+})
+
+test('公文部件：组合不可用时独立线条仍按页面定位', () => {
+    const loaded = createPartsLoader({ noGroup: true })
+    loaded.sandbox.confirm = () => true
+    loaded.sandbox.GwInsert.insertLetterFormat()
+    const lines = loaded.shapes.slice(1).sort((a, b) => a.Top - b.Top)
+    assert.deepEqual(lines.map(line => +line.Top.toFixed(2)), [132.39, 134.99, 781.6, 784.2])
+    assert.deepEqual(lines.map(line => line.Line.Weight), [2, 0.75, 0.75, 2])
+    assert.ok(lines.every(line => line.Left === 56.7 && line.RelativeVerticalPosition === 1))
+})
+
+test('公文部件：下双线创建中断时清理红头、上双线组合和未完成的线', () => {
+    const loaded = createPartsLoader({ failAt: 4 })
+    loaded.sandbox.confirm = () => true
+    assert.throws(() => loaded.sandbox.GwInsert.insertLetterFormat(), /画线失败/)
+    assert.equal(loaded.shapes[0].deleted, true)
+    assert.equal(loaded.groups[0].deleted, true)
+    assert.equal(loaded.shapes[3].deleted, true)
+    assert.equal(loaded.paragraphs.length, 1)
+})
+
+test('公文部件：简洁版红头不删除跨段选区', () => {
+    const loaded = createPartsLoader({ selectionText: '公司名称\r正文' })
+    loaded.sandbox.GwInsert.insertSimpleRedHeader()
+    assert.equal(loaded.selection.Text, '公司名称\r正文')
+    assert.equal(loaded.shapes.length, 0)
+})
+
+test('公文部件：信函格式预览取消时不插入版头或线条', () => {
+    const loaded = createPartsLoader({ org: { name: 'XX市应急管理局' } })
+    loaded.sandbox.confirm = function () { return false }
+    loaded.sandbox.GwInsert.insertLetterFormat()
+    assert.equal(loaded.paragraphs.length, 1)
+    assert.equal(loaded.shapes.length, 0)
+})
+
+test('公文部件：联合发文机关用 2 列表格，表后保留 2 个空段', () => {
     const loaded = createPartsLoader()
     loaded.sandbox.GwInsert.insertRedHeaderMulti()
 
@@ -551,13 +675,14 @@ test('公文部件：联合发文机关用 2 列表格，表后保留 3 个空�
     assert.equal(table.Cell(1, 2).Range.Font.Size, 20)
     assert.equal(table.Cell(1, 2).Range.FitTextWidth, undefined)
 
-    // 前 3 个空段 + 锚点 + 表后 3 个空段 + 文号 + 正文段（复用原段落）
-    assert.equal(loaded.paragraphs.length, 10)
-    ;[0, 1, 2, 5, 6, 7].forEach(function (index) {
+    assert.equal(agency.Range.ParagraphFormat.LineSpacing, 42)
+    assert.equal(loaded.paragraphs[2].SpaceAfter, 5.8)
+    assert.equal(loaded.paragraphs.length, 9)
+    ;[0, 1, 2, 5, 6].forEach(function (index) {
         assert.equal(loaded.paragraphs[index].LineSpacing, 28)
         assert.equal(loaded.paragraphs[index].LineSpacingRule, 4)
     })
-    assert.equal(loaded.paragraphs[8].Text, '××××〔20××〕×号')
+    assert.equal(loaded.paragraphs[7].Text, '××××〔20××〕×号')
     // 光标所在的原段落不能被改写
     assert.equal(loaded.paragraphs[4].LineSpacingRule, null)
 })
@@ -574,28 +699,11 @@ test('公文部件：函线上沿水平居中，放在当前段落文字下约 4
     loaded.sandbox.GwInsert.insertTopLetterLine()
 
     assert.equal(loaded.shapes.length, 2)
-    const thick = loaded.shapes[0]
-    const thin = loaded.shapes[1]
-    assert.equal(thick.Left, 56.7)
-    assert.equal(thick.Top, 28.94)
-    assert.equal(thick.Width, 481.9)
-    assert.equal(thick.Line.Weight, 2)
-    assert.ok(Math.abs(thin.Top - 31.54) < 0.01)
-    assert.equal(thin.Line.Weight, 0.75)
-    assert.equal(thick.Line.ForeColor.RGB, 255)
-    assert.equal(thick.RelativeHorizontalPosition, 1)
-    assert.equal(thick.RelativeVerticalPosition, 2)
-    assert.equal(loaded.grouped.length, 1)
-    assert.deepEqual(loaded.grouped[0], ['Line 1', 'Line 2'])
-    const group = loaded.groups[0]
-    assert.equal(group.RelativeHorizontalPosition, 1)
-    assert.equal(group.RelativeVerticalPosition, 2)
-    assert.equal(group.Left, 56.7)
-    assert.equal(group.Top, 28.94)
+    checkLetterPair(loaded, 0, 28.94, true, 2)
 })
 
 test('公文部件：函线上沿跟随红头段落的固定行距，放在字下约 4mm', () => {
-    // 36pt 红字、42pt 固定行距：42 - 7.2 + 11.34 = 46.14pt
+    // 小标宋字下留白约 3.6pt，4mm 净空之外再补粗线半宽。
     const loaded = createPartsLoader({ bodyText: 'XX市应急管理局文件' })
     const header = loaded.paragraphs[0]
     header.LineSpacingRule = 4
@@ -603,9 +711,27 @@ test('公文部件：函线上沿跟随红头段落的固定行距，放在字�
     header.Range.Font.Size = 36
     loaded.sandbox.GwInsert.insertTopLetterLine()
 
-    assert.equal(loaded.shapes[0].Top, 46.14)
-    assert.equal(loaded.shapes[1].Top, 48.74)
+    checkLetterPair(loaded, 0, 50.74, true, 2)
     assert.equal(loaded.paragraphs.length, 1)
+})
+
+test('公文部件：函线上沿覆盖末段多行高度，混合字号哨兵值回退到安全字号', () => {
+    const loaded = createPartsLoader({ bodyText: '一段较长的多行红头文字' })
+    const header = loaded.paragraphs[0]
+    header.LineSpacingRule = 4
+    header.LineSpacing = 42
+    header.Range.Font.Size = 36
+    header.Range.ComputeStatistics = function () { return 2 }
+    loaded.sandbox.GwInsert.insertTopLetterLine()
+    checkLetterPair(loaded, 0, 92.74, true, 2)
+
+    const sentinel = createPartsLoader({ bodyText: '机关名称' })
+    const sentinelHeader = sentinel.paragraphs[0]
+    sentinelHeader.LineSpacingRule = 4
+    sentinelHeader.LineSpacing = 30
+    sentinelHeader.Range.Font.Size = -9999999
+    sentinel.sandbox.GwInsert.insertTopLetterLine()
+    checkLetterPair(sentinel, 0, 38.14, true, 2)
 })
 
 test('公文部件：窄边距模板上函线仍按页面居中，上下沿不错位', () => {
@@ -613,8 +739,9 @@ test('公文部件：窄边距模板上函线仍按页面居中，上下沿不�
         pageSetup: { PageWidth: 595.3, PageHeight: 841.9, LeftMargin: 90.7, RightMargin: 90.7, Gutter: 0 }
     })
     loaded.sandbox.GwInsert.insertTopLetterLine()
-    assert.equal(loaded.shapes[0].Left, 56.7)
-    assert.equal(loaded.groups[0].Left, 56.7)
+    loaded.sandbox.GwInsert.insertBottomLetterLine()
+    checkLetterPair(loaded, 0, 28.94, true, 2)
+    checkLetterPair(loaded, 1, 781.6, false, 1)
 })
 
 test('公文部件：函线下沿距下页边 20mm，细线在上', () => {
@@ -623,44 +750,27 @@ test('公文部件：函线下沿距下页边 20mm，细线在上', () => {
     })
     loaded.sandbox.GwInsert.insertBottomLetterLine()
 
-    const thin = loaded.shapes[0]
-    const thick = loaded.shapes[1]
-    assert.equal(thin.Left, 56.7)
-    assert.equal(thin.Top, 782.6)
-    assert.equal(thin.Width, 481.9)
-    assert.equal(thin.Line.Weight, 0.75)
-    assert.ok(Math.abs(thick.Top - 785.2) < 0.01)
-    assert.equal(thick.Line.Weight, 2)
-    assert.equal(thin.RelativeHorizontalPosition, 1)
-    assert.equal(thin.RelativeVerticalPosition, 1)
-    assert.equal(loaded.grouped.length, 1)
-    // 组合后要把页面锚点钉回去，否则线条会跟着段落上下跑
-    const group = loaded.groups[0]
-    assert.equal(group.RelativeHorizontalPosition, 1)
-    assert.equal(group.RelativeVerticalPosition, 1)
-    assert.equal(group.Left, 56.7)
-    assert.equal(group.Top, 782.6)
+    checkLetterPair(loaded, 0, 781.6, false, 1)
 })
 
-test('公文部件：装订线两段 10mm 点划线，位置 5mm / 70mm 与 215mm', () => {
+test('公文部件：装订标记长 10mm，外订眼距上下页边 70mm', () => {
     const loaded = createPartsLoader()
     loaded.sandbox.GwInsert.insertBindLine()
-
-    const top = loaded.shapes[0]
-    const bottom = loaded.shapes[1]
-    assert.equal(top.Left, 14.2)
-    assert.equal(top.Top, 198.45)
-    assert.equal(bottom.Top, 609.42)
-    assert.equal(top.Height, 28.35)
-    assert.equal(top.Width, 0)
-    assert.equal(top.Line.Weight, 0.5)
-    assert.equal(top.Line.DashStyle, 5)
-    assert.equal(top.Line.ForeColor.RGB, 0)
-    assert.equal(top.RelativeHorizontalPosition, 1)
-    assert.equal(top.RelativeVerticalPosition, 1)
-    assert.equal(loaded.grouped.length, 1)
-    assert.equal(loaded.groups[0].Left, 14.2)
-    assert.equal(loaded.groups[0].Top, 198.45)
+    const group = loaded.groups[0]
+    const [bottom, top] = loaded.shapes
+    assert.equal(group.Left, 14.2)
+    assert.equal(group.Top, 198.45)
+    assert.equal(top.Top, 0)
+    assert.ok(Math.abs(group.Top + bottom.Top + bottom.Height - (841.9 - 198.45)) < 0.001)
+    for (const line of [top, bottom]) {
+        assert.equal(line.Height, 28.35)
+        assert.equal(line.Width, 0)
+        assert.equal(line.Line.Weight, 0.5)
+        assert.equal(line.Line.DashStyle, 5)
+        assert.equal(line.Line.ForeColor.RGB, 0)
+    }
+    assert.equal(group.RelativeHorizontalPosition, 1)
+    assert.equal(group.RelativeVerticalPosition, 1)
 })
 
 test('公文部件：装订线和函线挂在当前段落，不新增空段也不改写段落格式', () => {
@@ -680,17 +790,32 @@ test('公文部件：装订线和函线挂在当前段落，不新增空段也�
     assert.equal(loaded.typed.length, 0)
 })
 
-test('公文部件：间隔线只给当前段落加 2.25pt 红色底边线，不新增段落', () => {
+test('公文部件：间隔线与版心等宽，放在当前段落下约4mm且不改段落边框', () => {
     const loaded = createPartsLoader()
     const before = loaded.paragraphs.length
     loaded.sandbox.GwInsert.insertIntervalLine()
 
     assert.equal(loaded.paragraphs.length, before)
     assert.equal(loaded.typed.length, 0)
-    assert.equal(loaded.borders[-3].LineStyle, 1)
-    assert.equal(loaded.borders[-3].LineWidth, 18)
-    assert.equal(loaded.borders[-3].Color, 255)
-    assert.equal(loaded.selection.Range.ParagraphFormat.Borders.DistanceFromBottom, 6)
+    assert.equal(loaded.shapes.length, 1)
+    assert.equal(loaded.shapes[0].Width, 442.2)
+    assert.equal(loaded.shapes[0].Left, 0)
+    assert.equal(loaded.shapes[0].Top, 28.94)
+    assert.equal(loaded.shapes[0].Line.Weight, 2.25)
+    assert.equal(loaded.shapes[0].Line.ForeColor.RGB, 255)
+    assert.equal(loaded.shapes[0].RelativeHorizontalPosition, 0)
+    assert.equal(loaded.shapes[0].RelativeVerticalPosition, 2)
+    assert.equal(loaded.borders[-3], undefined)
+})
+
+test('公文部件：间隔线宽度扣除装订线，起点仍贴文本区左边界', () => {
+    const loaded = createPartsLoader({
+        pageSetup: { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7, Gutter: 28.35 }
+    })
+    loaded.sandbox.GwInsert.insertIntervalLine()
+    // 相对页边距的坐标原点已经包含装订线，不能再加一次 Gutter
+    assert.equal(loaded.shapes[0].Left, 0)
+    assert.ok(Math.abs(loaded.shapes[0].Width - 413.85) < 0.001)
 })
 
 test('单位信息：红头只按配置填充，文号保留占位，不自动生成年份', () => {

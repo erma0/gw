@@ -66,6 +66,35 @@ test('回归矩阵：制表位定义与内联文本框不算正文', () => {
     assert.equal(xml.fullText(session.documentNode), '标题\n\t正文\n\n/')
 })
 
+test('信函首页：正文二次排版保留首段的机关名称和两组页面定位双线', () => {
+    const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    function anchor(index, y, width, body) {
+        return '<w:r><w:drawing><wp:anchor xmlns:wp="' + wp + '">' +
+            '<wp:positionV relativeFrom="page"><wp:posOffset>' + y + '</wp:posOffset></wp:positionV>' +
+            '<wp:extent cx="' + width + '" cy="' + (index ? 33020 : 720090) + '"/>' +
+            '<wp:docPr id="' + (index + 1) + '" name="GwLetterFirstPage_' + index + '"/>' +
+            (body || '') + '</wp:anchor></w:drawing></w:r>'
+    }
+    const raw = documentXml('<w:p>' +
+        anchor(2, 9926320, 6120130) + anchor(1, 1681480, 6120130) +
+        anchor(0, 1036955, 5615940, '<w:txbxContent>' + p('某某科技有限公司') + '</w:txbxContent>') +
+        '<w:r><w:t>关于检查工作的函</w:t></w:r></w:p>')
+    const { xml, session } = loadDoc(raw)
+    const font = { name: '仿宋', size: 16, bold: false, italic: false }
+    for (let i = 0; i < 2; i++) {
+        const paragraphs = xml.paragraphs(session, true)
+        assert.equal(paragraphs.length, 1)
+        xml.applyParagraph(paragraphs[0], { paragraph: {} }, font, false, '', false)
+        assert.equal(xml.fullText(session.documentNode), '关于检查工作的函')
+        const out = xml.serialize(session)
+        assert.match(out, /txbxContent><w:p><w:r><w:t>某某科技有限公司/)
+        assert.equal((out.match(/name="GwLetterFirstPage_/g) || []).length, 3)
+        assert.equal((out.match(/cx="6120130" cy="33020"/g) || []).length, 2)
+        assert.match(out, /<wp:posOffset>9926320<\/wp:posOffset>/)
+        assert.match(out, /<wp:posOffset>1681480<\/wp:posOffset>/)
+    }
+})
+
 test('样式施加：不碰文本框内文字和修订删除内容，段落标记同步字体', () => {
     const wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
     const raw = documentXml(

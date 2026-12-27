@@ -97,15 +97,16 @@
                         <button id="btnPdfImport" label="插入 PDF" getImage="GetImage" onAction="OnAction" screentip="将 PDF 每页转为图片插入文档" supertip="选择 PDF 后逐页渲染为图片，插入到当前光标处，适合扫描件归档。" />
                         <button id="btnExcelImport" label="插入 Excel" getImage="GetImage" onAction="OnAction" screentip="将 Excel 工作簿嵌入当前文档" supertip="以 OLE 对象嵌入，双击可打开原表；不支持时回退为普通插入。" />
                     </menu>
-                    <menu id="mnuGongwenParts" label="公文部件" getImage="GetImage" screentip="红头、函线、装订线、版记与尾页" supertip="按国标和原版公文部件制作：版头、简洁版红头、函线、装订线与版记。" >
-                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="按当前文档版心宽度生成版头浮动文本框（高 20mm）：选中文字直接填入，未选中用占位文字；默认下接文号与间隔线。" />
-                        <button id="btnRedHeaderMulti" label="联合发文机关" getImage="GetImage" onAction="OnAction" screentip="插入联合发文机关" supertip="原版版头两列表格：选中文字按行填入，未选中用占位文字；默认下接文号与间隔线。" />
-                        <button id="btnSimpleRedHeader" label="简洁版红头" getImage="GetImage" onAction="OnAction" screentip="插入简洁版红头" supertip="居中红字加一条红色分隔线，不带空段和文号；选中文字直接填入，未选中用单位信息。" />
+                    <menu id="mnuGongwenParts" label="公文部件" getImage="GetImage" screentip="红头、信函格式、函线、装订线、版记与尾页" supertip="按国标和原版公文部件制作：版头、简洁版红头、信函格式首页、函线、装订线与版记。" >
+                        <button id="btnRedHeaderSingle" label="单行发文机关" getImage="GetImage" onAction="OnAction" screentip="插入单行发文机关" supertip="版头文本框按当前页面版心宽度适配，国标 A4 页面版心宽 156mm；选中文字直接填入，未选中用单位信息或占位文字；默认下接文号与间隔线。" />
+                        <button id="btnRedHeaderMulti" label="联合发文机关" getImage="GetImage" onAction="OnAction" screentip="插入联合发文机关" supertip="原版版头两列表格：选中文字按行填入，未选中用单位信息或占位文字；默认下接文号与间隔线。" />
+                        <button id="btnSimpleRedHeader" label="简洁版红头" getImage="GetImage" onAction="OnAction" screentip="插入简洁版红头" supertip="插入居中红色单位名称和一条与版心等宽的2.25pt红色分隔线，不带“文件”、空段和文号；适合单位内部简版，选中文字会去除末尾“文件”。" />
+                        <button id="btnLetterFormat" label="信函格式首页" getImage="GetImage" onAction="OnAction" screentip="插入信函格式首页" supertip="在文档首页插入红色单位名称和两组居中双线。红头距页顶约 30 mm，下方约 4 mm 为上粗下细双线，距页底 20 mm 为上细下粗双线，均长 170 mm。保留页面设置、正文和页码。" />
                         <menuSeparator id="sepGongwen1" />
-                        <button id="btnIntervalLine" label="间隔线" getImage="GetImage" onAction="OnAction" screentip="插入红色间隔线" supertip="给当前段落加 2.25pt 红色底边线，距文字约 4mm，不新增段落。" />
-                        <button id="btnTopLetterLine" label="函线（上沿）" getImage="GetImage" onAction="OnAction" screentip="插入双红线函线（上沿）" supertip="两条 170mm 红线水平居中，放在当前段落文字下约 4mm，粗线在上。" />
-                        <button id="btnBottomLetterLine" label="函线（下沿）" getImage="GetImage" onAction="OnAction" screentip="插入双红线函线（下沿）" supertip="两条 170mm 红线水平居中，距下页边 20mm，细线在上。" />
-                        <button id="btnBindLine" label="装订线" getImage="GetImage" onAction="OnAction" screentip="插入装订线" supertip="页面左侧两段 10mm 点划线：上段 70–80mm、下段 215–225mm，水平 5mm。" />
+                        <button id="btnIntervalLine" label="间隔线" getImage="GetImage" onAction="OnAction" screentip="插入红色间隔线" supertip="插入与当前版心等宽的2.25pt红线，放在当前段落文字下约4mm，不改段落缩进或边框；国标A4版心宽156mm。" />
+                        <button id="btnTopLetterLine" label="函线（上沿）" getImage="GetImage" onAction="OnAction" screentip="插入信函格式上双线" supertip="对应 GB/T 9704—2012 信函格式上双线，两条红线固定170mm并水平居中，放在当前段落文字下约4mm，粗线在上。" />
+                        <button id="btnBottomLetterLine" label="函线（下沿）" getImage="GetImage" onAction="OnAction" screentip="插入信函格式下双线" supertip="对应 GB/T 9704—2012 信函格式下双线，两条红线固定170mm并水平居中，距下页边20mm，细线在上。" />
+                        <button id="btnBindLine" label="装订线" getImage="GetImage" onAction="OnAction" screentip="插入装订线" supertip="页面左侧两段 10mm 点划线：外订眼距上下页边各70mm，水平距左页边5mm。" />
                         <menuSeparator id="sepGongwen2" />
                         <button id="btnProcessTail" label="尾页无正文" getImage="GetImage" onAction="OnAction" screentip="补空白页并标注“此页无正文”" supertip="当前页数为奇数时执行。" />
                         <menuSeparator id="sepGongwen3" />

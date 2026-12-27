@@ -1372,7 +1372,7 @@ test('清理向导：批量执行只包裹一次并汇总失败', () => {
     assert.equal(result.errors[1].name, 'notExist')
 })
 
-test('版记：固定 443pt 宽、28.5pt 行高、上下边线 1pt', () => {
+test('版记：按国标版心宽156mm、28.5pt行高、上下边线1pt', () => {
     const borders = {}
     const table = {
         PreferredWidth: 0,
@@ -1380,10 +1380,14 @@ test('版记：固定 443pt 宽、28.5pt 行高、上下边线 1pt', () => {
         Borders: { Item(type) { borders[type] = {}; return borders[type] } },
         Select() { }
     }
-    const selection = { Range: {}, Cells: {} }
+    const selection = {
+        Range: {},
+        Cells: {},
+        PageSetup: { PageWidth: 595.3, LeftMargin: 79.4, RightMargin: 73.7, Gutter: 0 }
+    }
     const sandbox = createSandbox({
         GwApi: {
-            ENUM: { lineStyleSingle: 1, lineWidth100pt: 6 },
+            ENUM: { lineStyleSingle: 1, lineWidth100pt: 8, alignCenter: 1 },
             FONTS: { foot: {} },
             getSelection() { return selection },
             getDocument() { return { Tables: { Add() { return table } } } },
@@ -1394,11 +1398,39 @@ test('版记：固定 443pt 宽、28.5pt 行高、上下边线 1pt', () => {
     loadScript(sandbox, 'js/commands/insert.js')
     sandbox.GwInsert.insertSingleFootTable()
 
-    assert.equal(table.PreferredWidth, 443)
+    assert.equal(table.PreferredWidth, 442.2)
     assert.equal(table.Rows.Height, 28.5)
     assert.equal(table.Rows.VerticalPosition, -999997)
-    assert.equal(borders[-1].LineWidth, 6)
-    assert.equal(borders[-3].LineWidth, 6)
+    assert.equal(table.Rows.Alignment, 1)
+    assert.equal(borders[-1].LineWidth, 8)
+    assert.equal(borders[-3].LineWidth, 8)
+})
+
+test('版记：非标准页边距时表格随当前版心宽度适配', () => {
+    const table = {
+        PreferredWidth: 0,
+        Rows: { Height: 0, RelativeVerticalPosition: 0, VerticalPosition: 0, Alignment: 0 },
+        Borders: { Item() { return {} } },
+        Select() { }
+    }
+    const selection = {
+        Range: {},
+        Cells: {},
+        PageSetup: { PageWidth: 595.3, LeftMargin: 90.7, RightMargin: 90.7, Gutter: 0 }
+    }
+    const sandbox = createSandbox({
+        GwApi: {
+            ENUM: { lineStyleSingle: 1, lineWidth100pt: 8, alignCenter: 1 },
+            FONTS: { foot: {} },
+            getSelection() { return selection },
+            getDocument() { return { Tables: { Add() { return table } } } },
+            withBulk(name, action) { action() },
+            setFont() { }
+        }
+    })
+    loadScript(sandbox, 'js/commands/insert.js')
+    sandbox.GwInsert.insertSingleFootTable()
+    assert.equal(Math.round(table.PreferredWidth * 10) / 10, 413.9)
 })
 
 test('对象转换：图片转浮动统计失败数量', () => {

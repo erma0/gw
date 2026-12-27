@@ -88,6 +88,25 @@ test('功能区：9 个分组、控件 id 唯一且全部已注册', () => {
     assert.equal(warnings.length, 1, '未注册控件应输出警告')
 })
 
+test('公文部件：正式与调试入口分别调用简洁版红头、信函首页和单独函线', () => {
+    const calls = []
+    const { sandbox, errors } = loadRibbon(null, {
+        GwInsert: {
+            insertSimpleRedHeader() { calls.push('简洁') },
+            insertLetterFormat() { calls.push('首页') },
+            insertTopLetterLine() { calls.push('上') },
+            insertBottomLetterLine() { calls.push('下') }
+        }
+    })
+    for (const prefix of ['', 'gwdev_']) {
+        for (const id of ['btnSimpleRedHeader', 'btnLetterFormat', 'btnTopLetterLine', 'btnBottomLetterLine']) {
+            sandbox.OnAction({ Id: prefix + id })
+        }
+    }
+    assert.deepEqual(errors, [])
+    assert.deepEqual(calls, ['简洁', '首页', '上', '下', '简洁', '首页', '上', '下'])
+})
+
 test('调试功能区：使用独立前缀和调试标签，命令分发兼容前缀', () => {
     const { DEV_ID_PREFIX, toDevRibbonXml } = require('../scripts/dev-ribbon.js')
     const xml = fs.readFileSync(RIBBON_XML, 'utf8')
@@ -275,7 +294,8 @@ test('功能区：插入组用插入文件、公文部件、符号、页码四�
     assert.match(insert, /id="btnPdfImport"[^>]*label="插入 PDF"/)
     assert.match(insert, /id="btnExcelImport"[^>]*label="插入 Excel"/)
     assert.match(insert, /id="mnuGongwenParts"[^>]*label="公文部件"/)
-    assert.match(insert, /id="btnSimpleRedHeader"/)
+    assert.match(insert, /id="btnSimpleRedHeader"[^>]*label="简洁版红头"/)
+    assert.match(insert, /id="btnLetterFormat"[^>]*label="信函格式首页"/)
     assert.match(insert, /id="btnIntervalLine"/)
     assert.match(insert, /id="btnBindLine"/)
     assert.match(insert, /id="mnuSymbols"[^>]*label="符号"/)
