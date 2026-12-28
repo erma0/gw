@@ -10,6 +10,43 @@
         .profile-tools .field-label { width: auto; }
         #profileEditRow { gap: 8px; margin-top: 8px; }
         #profileEditRow input { flex: 1; min-width: 140px; }
+        details.fold > summary {
+            margin: 0;
+            list-style: none;
+            cursor: pointer;
+            user-select: none;
+        }
+        details.fold > summary::-webkit-details-marker { display: none; }
+        details.fold > summary::after {
+            content: "";
+            width: 7px;
+            height: 7px;
+            margin-left: auto;
+            border-right: 1.6px solid var(--muted);
+            border-bottom: 1.6px solid var(--muted);
+            transform: rotate(45deg) translateY(-2px);
+            transition: transform 0.15s;
+        }
+        details.fold[open] > summary { margin-bottom: 10px; }
+        details.fold[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+        details.fold > summary:focus-visible {
+            outline: none;
+            border-radius: 6px;
+            box-shadow: 0 0 0 3px var(--accent-ring);
+        }
+        .section-note { color: var(--muted); font-size: 12px; font-weight: 400; }
+        .org-preview {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            margin: 10px 0 0;
+            padding-top: 8px;
+            border-top: 1px dashed var(--border);
+            color: var(--muted);
+            font-size: 12px;
+        }
+        .org-preview strong { color: var(--text); font-weight: 600; }
+        .org-preview strong.is-placeholder { color: var(--muted); font-weight: 400; }
     </style>
 </head>
 <body>
@@ -18,8 +55,8 @@
             <section class="panel active">
                 <div class="section">
                     <div class="profile-tools">
-                        <label class="field"><span class="field-label">单位配置</span>
-                            <select id="profileSelect" title="多套单位配置可分别保存，红头、文号、版记与识别词表使用当前选中的配置"></select>
+                        <label class="field"><span class="field-label">配置</span>
+                            <select id="profileSelect" title="多套单位配置可分别保存，红头、文号和标题识别使用当前选中的配置"></select>
                         </label>
                         <button id="profileAdd" type="button" class="ghost small" title="复制当前配置新建一套单位配置">新建</button>
                         <button id="profileRename" type="button" class="ghost small" title="重命名当前单位配置">重命名</button>
@@ -32,13 +69,12 @@
                     </div>
                 </div>
                 <div class="section">
-                    <div class="section-title">发文机关</div>
+                    <div class="section-title">红头</div>
                     <div class="form-grid single">
-                        <label class="field"><span class="field-label">机关全称</span><input id="name" maxlength="80" title="用于红头与识别；为空时红头保留原占位文字"></label>
-                        <label class="field"><span class="field-label">规范简称</span><input id="shortName" maxlength="80" title="全称为空时用于红头，也用于整行识别"></label>
-                        <label class="field"><span class="field-label">机关代字</span><input id="code" maxlength="20" title="文号中的机关代字，例如 ×应急"></label>
-                        <label class="field"><span class="field-label">机关标志字样</span>
-                            <input id="mark" maxlength="8" list="markOptions" placeholder="文件" title="常用“文件/函”，也可自定义短文本；选“无”则只显示机关名">
+                        <label class="field"><span class="field-label">单位名称</span><input id="name" maxlength="80" placeholder="如：XX市应急管理局" title="显示在红头上，也用于识别标题里的发文单位；为空时红头保留原占位文字"></label>
+                        <label class="field"><span class="field-label">单位简称</span><input id="shortName" maxlength="80" placeholder="如：市应急局" title="单位名称没填时用简称，也用于整行识别"></label>
+                        <label class="field"><span class="field-label">红头后缀</span>
+                            <input id="mark" maxlength="8" list="markOptions" placeholder="文件" title="单位名称后面紧跟的字样；选“无”则只显示单位名称">
                             <datalist id="markOptions">
                                 <option value="文件"></option>
                                 <option value="函"></option>
@@ -47,37 +83,40 @@
                                 <option value="无"></option>
                             </datalist>
                         </label>
-                        <label class="field"><span class="field-label">联合发文机关</span><textarea id="joint" rows="3" placeholder="一行一个，可多行" title="联合发文机关按行填入版头表格；超过两行会提示确认"></textarea></label>
+                        <label class="field"><span class="field-label">联合发文</span><textarea id="joint" rows="2" placeholder="一行一个单位，联合发文时填写" title="联合发文单位按行填入版头表格；超过两行会提示确认"></textarea></label>
                     </div>
+                    <p class="org-preview"><span>红头效果</span><strong id="redPreview"></strong></p>
                 </div>
                 <div class="section">
-                    <div class="section-title">发文字号</div>
+                    <div class="section-title">文号</div>
                     <div class="form-grid">
+                        <label class="field span-2"><span class="field-label">文号代字</span><input id="code" maxlength="20" placeholder="如：×应急" title="文号中的机关代字，例如 ×应急"></label>
                         <label class="field"><span class="field-label">年份</span><input id="year" maxlength="4" placeholder="20××" title="不填则保留占位；勾选使用当前日期并确认预览后才写入当年"></label>
-                        <label class="field"><span class="field-label">顺序号</span><input id="seq" maxlength="6" placeholder="×" title="为空时保留 ×，不拼出看似正式的完整文号"></label>
+                        <label class="field"><span class="field-label">序号</span><input id="seq" maxlength="6" placeholder="×" title="为空时保留 ×，不拼出看似正式的完整文号"></label>
                     </div>
                     <div class="check-row">
                         <label class="check" title="勾选后插入红头或填版记前先预览，确认后才写入年份和印发日期"><input id="useCurrentDate" type="checkbox">使用当前日期</label>
                     </div>
+                    <p class="org-preview"><span>文号效果</span><strong id="docPreview"></strong></p>
                 </div>
-                <div class="section">
-                    <div class="section-title">版记</div>
+                <details class="section fold">
+                    <summary class="section-title">版记<span class="section-note">文末的抄送、印发信息</span></summary>
                     <div class="form-grid single">
-                        <label class="field"><span class="field-label">抄送机关</span><textarea id="cc" rows="2" placeholder="一行一个或顿号分隔" title="用“填版记”按钮预览后写入抄送行"></textarea></label>
-                        <label class="field"><span class="field-label">印发机关</span><input id="printer" maxlength="80" title="用“填版记”按钮预览后写入印发行"></label>
+                        <label class="field"><span class="field-label">抄送单位</span><textarea id="cc" rows="2" placeholder="多个单位用顿号或换行分隔" title="用“填版记”按钮预览后写入抄送行"></textarea></label>
+                        <label class="field"><span class="field-label">印发单位</span><input id="printer" maxlength="80" placeholder="如：XX市人民政府办公室" title="用“填版记”按钮预览后写入印发行"></label>
                         <label class="field"><span class="field-label">印发日期</span><input id="issueDate" maxlength="20" placeholder="不填则留空" title="不自动取当天；手动填写，或勾选使用当前日期并确认预览"></label>
                         <label class="field"><span class="field-label">尾页标注</span><input id="tailNote" maxlength="60" placeholder="（此页无正文）" title="适用于版记页或需标注“此页无正文”的尾页；留空保持兼容文案"></label>
                     </div>
-                </div>
-                <div class="section">
-                    <div class="section-title">识别词表</div>
+                </details>
+                <details class="section fold">
+                    <summary class="section-title">标题识别词表<span class="section-note">高级，一般不用改</span></summary>
                     <div class="form-grid single">
-                        <label class="field"><span class="field-label">单位后缀</span><textarea id="wordsOrgSuffix" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
-                        <label class="field"><span class="field-label">职务</span><textarea id="wordsPosition" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
-                        <label class="field"><span class="field-label">文种</span><textarea id="wordsDocType" rows="2" placeholder="一行一个，逗号或顿号分隔"></textarea></label>
-                        <label class="field span-2"><span class="field-label">副标题自定义词</span><textarea id="wordsSubTitle" rows="2" placeholder="普通词可用顿号分隔，/正则/ 建议单独一行" title="例如 /（20\d{1,2}）年/，正则内部的逗号会保留"></textarea></label>
+                        <label class="field"><span class="field-label">单位后缀</span><textarea id="wordsOrgSuffix" rows="2" placeholder="如：局、厅、委员会" title="一行一个，逗号或顿号分隔"></textarea></label>
+                        <label class="field"><span class="field-label">职务</span><textarea id="wordsPosition" rows="2" placeholder="如：局长、主任" title="一行一个，逗号或顿号分隔"></textarea></label>
+                        <label class="field"><span class="field-label">文种</span><textarea id="wordsDocType" rows="2" placeholder="如：通知、决定" title="一行一个，逗号或顿号分隔"></textarea></label>
+                        <label class="field span-2"><span class="field-label">副标题自定义词</span><textarea id="wordsSubTitle" rows="2" placeholder="如：实施方案；正则单独一行 /.../" title="普通词可用顿号分隔，/正则/ 建议单独一行；例如 /（20\d{1,2}）年/，正则内部的逗号会保留"></textarea></label>
                     </div>
-                </div>
+                </details>
             </section>
         </main>
         <footer>

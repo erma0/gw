@@ -50,6 +50,19 @@
         $('wordsPosition').value = words.position || ''
         $('wordsDocType').value = words.docType || ''
         $('wordsSubTitle').value = words.subTitle || ''
+        refreshPreview()
+    }
+
+    function setPreview(id, result) {
+        const el = $(id)
+        el.textContent = result.text
+        el.classList.toggle('is-placeholder', !!result.placeholder)
+    }
+
+    function refreshPreview() {
+        const data = GwOrg.sanitize(collect())
+        setPreview('redPreview', GwOrg.resolve('redHeader', data))
+        setPreview('docPreview', GwOrg.resolve('docNumber', data))
     }
 
     function collect() {
@@ -81,7 +94,10 @@
         const wordError = GwOrg.validateWords(next)
         if (wordError) {
             showError(wordError)
-            $('wordsSubTitle').focus()
+            const subTitle = $('wordsSubTitle')
+            const fold = subTitle.closest ? subTitle.closest('details') : null
+            if (fold) fold.open = true
+            subTitle.focus()
             return
         }
         showError('')
@@ -204,11 +220,13 @@
         if (event && event.target && event.target.id === 'profileNameInput') return
         dirty = true
         showError('')
+        refreshPreview()
     })
     document.addEventListener('change', function (event) {
         if (event && event.target && (event.target.id === 'profileSelect' || event.target.id === 'profileNameInput')) return
         dirty = true
         showError('')
+        refreshPreview()
     })
     $('profileSelect').addEventListener('change', switchProfile)
     $('profileAdd').addEventListener('click', function () { beginProfileEdit('add') })
